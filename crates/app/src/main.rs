@@ -1,27 +1,58 @@
 //! Entrypoint for the **ZERTA** desktop binary (`zerta`).
 //!
-//! Phase 3 establishes CLI parsing, structured logging, XDG path resolution,
-//! typed TOML configuration/shortcuts/theme loading, SQLite state persistence,
-//! offline-first privacy transparency, and the optional `audio` feature wiring.
-//! Full `eframe`/`egui`/`wgpu` windowing begins in Phase 4.
+//! Phase 4 launches the native `eframe` / `egui` / `wgpu` desktop window
+//! (with automatic Vulkan → GLES/OpenGL fallback for Intel Haswell compatibility),
+//! enforces single-instance locking, registers bundled SIL OFL-1.1 typography
+//! (Saira + Fira Mono + Fira Code + `~/.config/zerta/fonts/`), renders the full
+//! responsive HUD layout across all 21 built-in themes and 6 presets, and
+//! persists window geometry in SQLite `StateDb`.
 
 #![forbid(unsafe_code)]
 
-use clap::Parser;
+mod app;
+mod instance_lock;
+
+use crate::app::{ZertaApp, ZertaAppInit};
+use crate::instance_lock::SingleInstanceLock;
+use clap::{Parser, ValueEnum};
+use egui::ViewportBuilder;
+use egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use tracing_subscriber::EnvFilter;
 use zerta_configuration::{
-    discover_custom_fonts, load_theme, AppConfig, AppPaths, ShortcutsConfig,
+    discover_custom_fonts, load_theme, AppConfig, AppPaths, RendererBackend, ShortcutsConfig,
 };
 use zerta_core::{
-    audio::is_audio_feature_compiled, AudioService, StateDb, BINARY_NAME, PRODUCT_NAME, VERSION,
-    WINDOW_TITLE,
+    audio::is_audio_feature_compiled, StateDb, BINARY_NAME, PRODUCT_NAME, VERSION, WINDOW_TITLE,
 };
+use zerta_ui::ResolvedVisualTheme;
+
+/// CLI override for GPU rendering backend.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliRenderer {
+    Auto,
+    Vulkan,
+    Opengl,
+}
+
+impl From<CliRenderer> for RendererBackend {
+    fn from(value: CliRenderer) -> Self {
+        match value {
+            CliRenderer::Auto => Self::Auto,
+            CliRenderer::Vulkan => Self::Vulkan,
+            CliRenderer::Opengl => Self::OpenGl,
+        }
+    }
+}
 
 /// Command-line flags for ZERTA (`zerta`).
 #[derive(Debug, Parser)]
-#[command(name = BINARY_NAME, version = VERSION, about = "ZERTA — Rust-native recreation of eDEX-UI")]
+#[command(
+    name = BINARY_NAME,
+    version = VERSION,
+    about = "ZERTA — Rust-native recreation of eDEX-UI"
+)]
 struct Cli {
     /// Skip the startup boot log and title glitch sequence.
     #[arg(long)]
@@ -38,6 +69,10 @@ struct Cli {
     /// Start in windowed mode instead of fullscreen.
     #[arg(long)]
     windowed: bool,
+
+    /// Override wgpu graphics backend (`auto`, `vulkan`, `opengl`).
+    #[arg(long, value_enum)]
+    renderer: Option<CliRenderer>,
 
     /// Override root directory for configuration and data files.
     #[arg(long)]
@@ -58,6 +93,20 @@ fn init_logging() {
         .with_env_filter(filter)
         .with_target(false)
         .try_init();
+}
+
+fn build_wgpu_configuration(backend: RendererBackend) -> WgpuConfiguration {
+    let mut setup = WgpuSetupCreateNew::without_display_handle();
+    setup.instance_descriptor.backends = match backend {
+        RendererBackend::Auto => wgpu::Backends::PRIMARY | wgpu::Backends::GL,
+        RendererBackend::Vulkan => wgpu::Backends::VULKAN,
+        RendererBackend::OpenGl => wgpu::Backends::GL,
+    };
+
+    WgpuConfiguration {
+        wgpu_setup: WgpuSetup::CreateNew(setup),
+        ..WgpuConfiguration::default()
+    }
 }
 
 fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
@@ -81,17 +130,18 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         config.force_fullscreen = false;
         config.allow_windowed = true;
     }
+    if let Some(renderer) = cli.renderer {
+        config.renderer_backend = renderer.into();
+    }
 
     let shortcuts = ShortcutsConfig::load_or_create(&paths)?;
     let theme = load_theme(&config.theme, Some(&paths.themes_dir))?;
-    let _ansi_palette = theme.resolve_ansi_palette()?;
+    let visual_theme = ResolvedVisualTheme::from_theme(&theme)?;
     let custom_fonts = discover_custom_fonts(&paths.fonts_dir);
 
     let state_db = StateDb::open(&paths.state_db_file)?;
     let version_rec = state_db.record_version_launch(VERSION)?;
-    let _window_state = state_db.load_window_state()?;
-
-    let audio = AudioService::silent(config.audio.clone());
+    let window_state = state_db.load_window_state()?;
 
     tracing::info!(
         product = PRODUCT_NAME,
@@ -105,9 +155,9 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         shortcuts = shortcuts.shortcuts.len(),
         launches = version_rec.launch_count,
         offline_first = config.privacy.is_strictly_offline(),
+        renderer = ?config.renderer_backend,
         audio_feature = is_audio_feature_compiled(),
-        audio_backend = audio.backend_name(),
-        "ZERTA core bootstrap verified"
+        "ZERTA bootstrap verified"
     );
 
     if cli.print_privacy_report {
@@ -142,9 +192,67 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    println!(
-        "{PRODUCT_NAME} v{VERSION} core architecture ready (Phase 3). Window/GUI rendering begins in Phase 4."
-    );
+    // Enforce single-instance exclusivity (matches eDEX-UI `requestSingleInstanceLock`)
+    let lock_path = paths.data_dir.join("zerta.lock");
+    let Some(instance_lock) = SingleInstanceLock::try_acquire(&lock_path)? else {
+        return Err(format!(
+            "Another instance of {PRODUCT_NAME} is already running (lock: {})",
+            lock_path.display()
+        )
+        .into());
+    };
+    tracing::debug!(lock = %instance_lock.path().display(), "Acquired single-instance lock");
+
+    let cli_windowed = cli.windowed;
+    let start_fullscreen = if cli_windowed {
+        false
+    } else if config.allow_windowed {
+        window_state.use_fullscreen
+    } else {
+        config.force_fullscreen
+    };
+
+    let init_w = window_state.width.unwrap_or(1280).max(640) as f32;
+    let init_h = window_state.height.unwrap_or(720).max(360) as f32;
+
+    let viewport = ViewportBuilder::default()
+        .with_title(WINDOW_TITLE)
+        .with_app_id(BINARY_NAME)
+        .with_fullscreen(start_fullscreen)
+        .with_decorations(config.allow_windowed)
+        .with_inner_size([init_w, init_h])
+        .with_min_inner_size([640.0, 360.0]);
+
+    let native_options = eframe::NativeOptions {
+        viewport,
+        renderer: eframe::Renderer::Wgpu,
+        wgpu_options: build_wgpu_configuration(config.renderer_backend),
+        ..eframe::NativeOptions::default()
+    };
+
+    eframe::run_native(
+        WINDOW_TITLE,
+        native_options,
+        Box::new(move |cc| {
+            Ok(Box::new(ZertaApp::new(
+                cc,
+                ZertaAppInit {
+                    paths,
+                    config,
+                    shortcuts,
+                    theme,
+                    visual_theme,
+                    state_db,
+                    window_state,
+                    start_fullscreen,
+                    cli_windowed,
+                    instance_lock,
+                },
+            )))
+        }),
+    )
+    .map_err(|err| format!("failed to start {PRODUCT_NAME} graphical window: {err}"))?;
+
     Ok(())
 }
 

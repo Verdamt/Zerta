@@ -6,7 +6,8 @@
 
 - **Phase 1 (Acquisition)**: Completed
 - **Phase 2 (Reverse Engineering & Audit)**: Completed
-- **Phase 3 (Architecture, Workspace Scaffolding & Core Crates)**: Completed (`fmt`, strict `clippy`, 41 tests, `cargo audit`, and `cargo deny` passing)
+- **Phase 3 (Architecture, Workspace Scaffolding & Core Crates)**: Completed
+- **Phase 4 (Visual Foundation)**: Completed (`eframe`/`egui`/`wgpu` native window verified live on Wayland + Intel Haswell GL fallback, bundled SIL OFL-1.1 Saira/Fira fonts, 21 themes + 6 layout presets, augmented-ui chrome, slanted 5-tab bar, draggable multi-modals; `fmt`, strict `clippy`, 54 tests, `cargo audit`, and `cargo deny` passing)
 
 See [`docs/`](docs/) for the full technical analysis, feature inventory, UI specification, Rust architecture, security audit, dependency analysis, implementation roadmap, and testing strategy.
 
@@ -18,7 +19,7 @@ See [`docs/`](docs/) for the full technical analysis, feature inventory, UI spec
 | `crates/core` | `zerta-core` | Shared domain types, ANSI color filter math, `RingSeries`, SQLite `StateDb`, `AudioBackend` trait |
 | `crates/security` | `zerta-security` | POSIX shell quoting, shell/file/symlink/size guards, strict offline-first `PrivacyPolicy`, log redaction |
 | `crates/configuration` | `zerta-configuration` | Typed TOML config/shortcuts/themes, 21 built-in themes, legacy eDEX-UI JSON importer, atomic persistence |
-| `crates/ui` | `zerta-ui` | Responsive `egui`/`wgpu` HUD, augmented-ui chrome, WGSL 3D globe, modals *(Phase 4+)* |
+| `crates/ui` | `zerta-ui` | Responsive `egui`/`wgpu` HUD, SIL OFL-1.1 font loader, augmented-ui chrome, slanted tabs, draggable modals *(Phase 4 complete; WGSL 3D globe in Phase 6)* |
 | `crates/terminal` | `zerta-terminal` | In-process `portable-pty` + `alacritty_terminal`, 5 tabs, direct `/proc` CWD & process tracking *(Phase 5)* |
 | `crates/system_monitor` | `zerta-system-monitor` | Unified CPU, RAM, swap, hardware, battery, GPU, and process telemetry *(Phase 6)* |
 | `crates/network_monitor` | `zerta-network-monitor` | Interface stats, RX/TX graphs, opt-in ping/IP, local GeoIP, `/proc/net` peer scanner *(Phase 6)* |
@@ -44,6 +45,27 @@ ZERTA operates strictly offline by default:
 - `allow_external_ip_lookup = false`
 - `allow_update_check = false`
 - Zero automatic GeoIP database downloads (loads only user-provided local `.mmdb` databases).
+
+## Running ZERTA (Phase 4 Visual Foundation)
+
+```bash
+# Validate configuration, themes, shortcuts, and SQLite state headlessly
+cargo run --bin zerta -- --check-config
+
+# Print network privacy & outbound activity transparency report
+cargo run --bin zerta -- --print-privacy-report
+
+# Launch in windowed mode (automatic Vulkan -> OpenGL fallback)
+cargo run --bin zerta -- --windowed
+
+# Optional overrides: --theme blade --renderer opengl --nointro --nocursor
+```
+
+**Phase 4 Interactive Hotkeys**:
+- `Ctrl+Shift+T`: Open Theme & Layout Matrix modal (live hot-switch all 21 themes & 6 presets)
+- `Ctrl+Shift+S`: Open Network Privacy & Activity Inspector modal
+- `Ctrl+1..5`, `Ctrl+Tab`, `Ctrl+Shift+Tab`: Switch between the 5 slanted terminal tabs
+- `F11`: Toggle fullscreen (when windowed mode is enabled)
 
 ## Development Commands
 

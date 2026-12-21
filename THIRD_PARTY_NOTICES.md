@@ -19,13 +19,13 @@ ZERTA is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [
 ## Third-Party Assets & Referenced Data
 
 ### Typography (SIL Open Font License 1.1)
-1. **Saira** (Default ZERTA UI Typeface — Medium & Light)
-   - **Authors**: Héctor Gatti & Omnibus-Type Team
+1. **Saira** (Default ZERTA UI Typeface — Static `Saira-Medium.ttf` (`wght=500`) & `Saira-Light.ttf` (`wght=300`), bundled in `assets/fonts/` alongside `SAIRA_OFL.txt`)
+   - **Authors**: Héctor Gatti & Omnibus-Type Team (`google/fonts`, no Reserved Font Name declared)
    - **License**: SIL Open Font License, Version 1.1 (OFL-1.1)
-2. **Fira Mono** (Terminal Monospace)
+2. **Fira Mono** (Terminal Monospace — `assets/fonts/FiraMono-Regular.ttf`, decompressed from SIL OFL-1.1 `FuraMono NF` v3.111)
    - **Copyright**: Copyright © 2012–2014 The Mozilla Foundation and Telefonica S.A.; Carrois Corporate GbR & Edenspiekermann AG
    - **License**: SIL Open Font License, Version 1.1 (OFL-1.1)
-3. **Fira Code** (Terminal Monospace with Ligatures)
+3. **Fira Code** (Terminal Monospace with Ligatures — `assets/fonts/FiraCode-Regular.ttf`)
    - **Copyright**: Copyright © 2012–2015 The Fira Code Project Authors (Nikita Prokopov, Carrois Corporate, Edenspiekermann AG)
    - **License**: SIL Open Font License, Version 1.1 (OFL-1.1)
 

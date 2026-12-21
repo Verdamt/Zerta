@@ -1,6 +1,6 @@
 # ZERTA — Dependency, Asset & Licensing Analysis
 
-**Document Status:** Initial Baseline (Phase 2/3 — Dependency & Legal Audit)  
+**Document Status:** Updated through Phase 4 (Visual Foundation Dependency & Font Audit)  
 **ZERTA License Obligation:** GNU General Public License v3.0 (`GPL-3.0`), preserving original copyright and attribution notices for all derivative/reused components from eDEX-UI.
 
 ---
@@ -55,8 +55,8 @@ All selected crates use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`
 
 | Domain | Recommended Crate(s) | Purpose | License | Risk / Notes |
 |---|---|---|---|---|
-| **GUI Framework** | `eframe`, `egui`, `egui_extras` | Desktop window, immediate-mode vector HUD, tables, text input | MIT / Apache-2.0 | Mature; `wgpu` backend supports Vulkan + GLES/GL fallback |
-| **GPU / 3D Rendering** | `wgpu`, `egui-wgpu`, `glam`, `bytemuck` | Native WGSL 3D ENCOM Globe shader & GPU UI rendering | MIT / Apache-2.0 | Explicitly enable `wgpu::Backends::PRIMARY \| wgpu::Backends::GL` for Haswell compatibility |
+| **GUI Framework** | `eframe 0.38.1`, `egui 0.38.1` (`default-features = false`, `wgpu`/`wayland`/`x11`/`clipboard`) | Desktop window, immediate-mode vector HUD, slanted tabs, modals | MIT / Apache-2.0 | Verified live on Wayland + Intel Haswell via automatic GL fallback (`Mesa Intel HD Graphics 4400 [Gl]`) |
+| **GPU / 3D Rendering** | `wgpu 30.0.2`, `egui-wgpu 0.38.1` (+ `glam`/`bytemuck` in Phase 6) | Native GPU UI rendering & upcoming WGSL 3D ENCOM Globe shader | MIT / Apache-2.0 | Configured with `wgpu::Backends::PRIMARY \| wgpu::Backends::GL` (auto-selects hardware GL over software `llvmpipe` on Haswell) |
 | **Async Runtime** | `tokio` (`rt-multi-thread`, `net`, `time`, `sync`, `macros`) | Telemetry collectors, async TCP ping, FS watcher bridge | MIT | Bounded worker threads (`<= 4`) |
 | **Terminal PTY** | `portable-pty` | Native PTY allocation & resize (`TIOCSWINSZ`) | MIT | Maintained as part of WezTerm |
 | **Terminal Emulator** | `alacritty_terminal` | Full VT100/xterm-256color/truecolor/alt-screen/scrollback/selection | Apache-2.0 | Industry standard; decoupled from Alacritty's renderer |
@@ -67,7 +67,7 @@ All selected crates use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`
 | **Audio SFX / Media** | `rodio` + `symphonia` (feature-gated `audio`) | 13 WAV UI sound effects + audio file player | MIT / Apache-2.0 / MPL-2.0 | On Linux, `cpal` (used by `rodio`) requires `libasound2-dev` at compile time! |
 | **Config & CLI** | `serde`, `toml`, `serde_json`, `clap`, `directories` | TOML config/themes/shortcuts, legacy JSON import, CLI flags, XDG dirs | MIT / Apache-2.0 | Zero hand-rolled parsers |
 | **Database** | `rusqlite` (`0.44+`, `features = ["bundled"]`) | SQLite state store (window state, version log, telemetry/bookmarks) | MIT | `bundled` compiles patched SQLite >= 3.54.0 via host `gcc` (remediating `RUSTSEC-2026-0459` / `CVE-2026-119375`); zero system `libsqlite3-dev` needed |
-| **Concurrency & Sync** | `parking_lot`, `fs2`, `arboard`, `jiff`, `thiserror` | Fast mutexes, single-instance file lock, clipboard, RFC 3339 time (`jiff` replaces unmaintained `chrono` per `RUSTSEC-2026-0543`), errors | MIT / Apache-2.0 / Unlicense | Minimal overhead |
+| **Concurrency & Sync** | `parking_lot`, `std::fs::File::try_lock`, `jiff 1.1.1`, `thiserror` | Fast mutexes, zero-dep single-instance lock (Rust 1.89+ stdlib, replaces `fs2`), local/RFC 3339 time (`jiff` replaces unmaintained `chrono` per `RUSTSEC-2026-0543`), errors | MIT / Apache-2.0 / Unlicense | Minimal overhead; clipboard provided via `eframe` `clipboard` feature |
 | **Logging** | `tracing`, `tracing-subscriber` | Structured, secret-redacted logging | MIT | File + stderr output |
 
 ### 3.1 Approved Optional Feature Flags (Audio & Video)

@@ -1,6 +1,6 @@
 # ZERTA — Implementation Roadmap (Phases 1–9)
 
-**Document Status:** Initial Baseline (Phase 3 — Planning)  
+**Document Status:** Updated through Phase 4 (Visual Foundation Completed)  
 **Methodology:** Incremental, compilation-checked, visually and functionally verified phases. No phase advances until its exit criteria pass on real hardware.
 
 ---
@@ -12,7 +12,7 @@
 | **Phase 1** | Acquisition | **COMPLETED** | Environment verified, `edex-ui-reference/` cloned untouched, `ZERTA/` initialized as independent Git repo |
 | **Phase 2** | Research & Reverse Engineering | **COMPLETED** | Full source, CSS, theme, keyboard, asset/license, and security audits completed |
 | **Phase 3** | Architecture & Scaffolding | **COMPLETED** | Workspace `Cargo.toml`, 10 crates, `LICENSE`/`THIRD_PARTY_NOTICES.md`, `core`, `configuration`, and `security` crates implemented & verified (`fmt`, `clippy`, 41 tests, `cargo audit`, `cargo deny`) |
-| **Phase 4** | Visual Foundation | Pending | `eframe`/`wgpu` (+GL fallback) window, dot grid, theme engine (21 themes + 6 layout presets), augmented-ui chrome, fonts, responsive layout |
+| **Phase 4** | Visual Foundation | **COMPLETED** | `eframe 0.38.1` / `egui 0.38.1` / `wgpu 30.0.2` (+GL fallback verified live on Intel Haswell), bundled SIL OFL-1.1 Saira/Fira fonts + `~/.config/zerta/fonts/`, dot grid, 21 themes + 6 layout presets, augmented-ui chrome, slanted 5-tab bar, draggable multi-modals, 54/54 tests |
 | **Phase 5** | Terminal Engine | Pending | `portable-pty` + `alacritty_terminal`, 5 slanted tabs, ANSI/truecolor/`colorFilter`, scrollback, clipboard, Linux `/proc` CWD & process tracker |
 | **Phase 6** | System & Network Monitoring | Pending | Clock, Sysinfo, HardwareInspector, Cpuinfo dual charts, RAM 440-dot matrix, Toplist + Active Processes modal, Netstat, 3D WGSL ENCOM Globe, Conninfo mirrored charts |
 | **Phase 7** | Remaining Features & Polish | Pending | Filesystem grid/list/disks/icons/viewers, Virtual Keyboard (19 layouts + dead keys + Password Mode), FuzzyFinder, Settings/Shortcuts modals, Boot log + ZERTA glitch intro, Audio SFX |

@@ -1,0 +1,196 @@
+use egui::{Color32, CornerRadius, Stroke, Visuals};
+use zerta_core::{CoreError, CursorStyle, LayoutPreset, Rgb, Rgba, Theme};
+
+/// Pre-parsed, GPU-ready `egui::Color32` color tokens for an active ZERTA [`Theme`].
+#[derive(Debug, Clone)]
+pub struct ResolvedVisualTheme {
+    pub name: String,
+    pub layout_preset: LayoutPreset,
+    pub cursor_style: CursorStyle,
+    pub font_main_name: String,
+    pub font_light_name: String,
+    pub font_mono_name: String,
+    pub accent_rgb: Rgb,
+    pub accent: Color32,
+    pub black: Color32,
+    pub light_black: Color32,
+    pub grey: Color32,
+    pub red: Color32,
+    pub yellow: Color32,
+    pub term_fg: Color32,
+    pub term_bg: Color32,
+    pub term_cursor: Color32,
+    pub term_cursor_accent: Color32,
+    pub term_selection: Color32,
+    pub ansi_16: [Color32; 16],
+    pub globe_base: Color32,
+    pub globe_marker: Color32,
+    pub globe_pin: Color32,
+    pub globe_satellite: Color32,
+    pub is_light_surface: bool,
+}
+
+impl ResolvedVisualTheme {
+    /// Resolves and validates a [`Theme`] into GPU-ready [`Color32`] tokens.
+    pub fn from_theme(theme: &Theme) -> Result<Self, CoreError> {
+        theme.validate()?;
+        let accent_rgb = theme.colors.accent();
+        let accent = rgb_to_c32(accent_rgb);
+        let black = rgba_to_c32(Rgba::parse(&theme.colors.black)?);
+        let light_black_rgba = Rgba::parse(&theme.colors.light_black)?;
+        let light_black = rgba_to_c32(light_black_rgba);
+        let grey = rgba_to_c32(Rgba::parse(&theme.colors.grey)?);
+        let red = match &theme.colors.red {
+            Some(s) => rgba_to_c32(Rgba::parse(s)?),
+            None => Color32::from_rgb(255, 45, 45),
+        };
+        let yellow = match &theme.colors.yellow {
+            Some(s) => rgba_to_c32(Rgba::parse(s)?),
+            None => Color32::from_rgb(255, 220, 40),
+        };
+
+        let term_fg = rgba_to_c32(Rgba::parse(&theme.terminal.foreground)?);
+        let term_bg = rgba_to_c32(Rgba::parse(&theme.terminal.background)?);
+        let term_cursor = rgba_to_c32(Rgba::parse(&theme.terminal.cursor)?);
+        let term_cursor_accent = match &theme.terminal.cursor_accent {
+            Some(s) => rgba_to_c32(Rgba::parse(s)?),
+            None => term_cursor,
+        };
+        let term_selection = match &theme.terminal.selection {
+            Some(s) => rgba_to_c32(Rgba::parse(s)?),
+            None => Color32::from_rgba_unmultiplied(accent_rgb.r, accent_rgb.g, accent_rgb.b, 77),
+        };
+
+        let palette = theme.resolve_ansi_palette()?;
+        let mut ansi_16 = [Color32::BLACK; 16];
+        for (i, c) in palette.colors.iter().enumerate() {
+            ansi_16[i] = rgb_to_c32(*c);
+        }
+
+        let globe_base = rgba_to_c32(Rgba::parse(&theme.globe.base)?);
+        let globe_marker = rgba_to_c32(Rgba::parse(&theme.globe.marker)?);
+        let globe_pin = rgba_to_c32(Rgba::parse(&theme.globe.pin)?);
+        let globe_satellite = rgba_to_c32(Rgba::parse(&theme.globe.satellite)?);
+
+        let luminance = 0.299 * f32::from(light_black_rgba.r)
+            + 0.587 * f32::from(light_black_rgba.g)
+            + 0.114 * f32::from(light_black_rgba.b);
+
+        Ok(Self {
+            name: theme.name.clone(),
+            layout_preset: theme.layout_preset,
+            cursor_style: theme.terminal.cursor_style,
+            font_main_name: theme.typography.font_main.clone(),
+            font_light_name: theme.typography.font_main_light.clone(),
+            font_mono_name: theme.terminal.font_family.clone(),
+            accent_rgb,
+            accent,
+            black,
+            light_black,
+            grey,
+            red,
+            yellow,
+            term_fg,
+            term_bg,
+            term_cursor,
+            term_cursor_accent,
+            term_selection,
+            ansi_16,
+            globe_base,
+            globe_marker,
+            globe_pin,
+            globe_satellite,
+            is_light_surface: luminance > 140.0,
+        })
+    }
+
+    /// Returns the primary theme accent color at fractional opacity `alpha` (`0.0..=1.0`).
+    #[must_use]
+    pub fn accent_alpha(&self, alpha: f32) -> Color32 {
+        let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+        Color32::from_rgba_unmultiplied(self.accent_rgb.r, self.accent_rgb.g, self.accent_rgb.b, a)
+    }
+
+    /// Applies this theme to `egui::Context` global visuals (scrollbars, buttons, text inputs).
+    pub fn apply_to_egui(&self, ctx: &egui::Context) {
+        let mut visuals = if self.is_light_surface {
+            Visuals::light()
+        } else {
+            Visuals::dark()
+        };
+
+        visuals.override_text_color = Some(self.accent);
+        visuals.panel_fill = self.light_black;
+        visuals.window_fill = self.light_black;
+        visuals.extreme_bg_color = self.black;
+        visuals.faint_bg_color = self.accent_alpha(0.08);
+        visuals.window_corner_radius = CornerRadius::ZERO;
+        visuals.window_stroke = Stroke::new(1.5, self.accent);
+        visuals.selection.bg_fill = self.accent_alpha(0.45);
+        visuals.selection.stroke = Stroke::new(1.0, self.accent);
+
+        visuals.widgets.noninteractive.bg_fill = self.light_black;
+        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, self.accent_alpha(0.3));
+        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, self.accent);
+        visuals.widgets.noninteractive.corner_radius = CornerRadius::ZERO;
+
+        visuals.widgets.inactive.bg_fill = self.light_black;
+        visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
+        visuals.widgets.inactive.bg_stroke = Stroke::new(1.5, self.accent_alpha(0.7));
+        visuals.widgets.inactive.fg_stroke = Stroke::new(1.5, self.accent);
+        visuals.widgets.inactive.corner_radius = CornerRadius::same(2);
+
+        visuals.widgets.hovered.bg_fill = self.accent_alpha(0.5);
+        visuals.widgets.hovered.weak_bg_fill = self.accent_alpha(0.45);
+        visuals.widgets.hovered.bg_stroke = Stroke::new(1.5, self.accent);
+        visuals.widgets.hovered.fg_stroke = Stroke::new(1.5, self.accent);
+        visuals.widgets.hovered.corner_radius = CornerRadius::same(2);
+
+        visuals.widgets.active.bg_fill = self.accent;
+        visuals.widgets.active.weak_bg_fill = self.accent;
+        visuals.widgets.active.bg_stroke = Stroke::new(1.5, self.accent);
+        visuals.widgets.active.fg_stroke = Stroke::new(1.5, self.light_black);
+        visuals.widgets.active.corner_radius = CornerRadius::same(2);
+
+        ctx.set_visuals(visuals);
+
+        ctx.global_style_mut(|style| {
+            style.spacing.scroll.bar_width = 8.0;
+            style.spacing.scroll.floating = false;
+            style.spacing.scroll.bar_inner_margin = 2.0;
+            style.spacing.scroll.bar_outer_margin = 1.0;
+            style.spacing.scroll.handle_min_length = 24.0;
+        });
+    }
+}
+
+#[must_use]
+const fn rgb_to_c32(c: Rgb) -> Color32 {
+    Color32::from_rgb(c.r, c.g, c.b)
+}
+
+#[must_use]
+fn rgba_to_c32(c: Rgba) -> Color32 {
+    Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use zerta_configuration::{list_builtin_themes, load_builtin_theme};
+
+    #[test]
+    fn resolves_all_21_builtin_themes_to_visual_tokens() {
+        for name in list_builtin_themes() {
+            let theme = load_builtin_theme(name).unwrap();
+            let resolved = ResolvedVisualTheme::from_theme(&theme).unwrap();
+            assert_eq!(resolved.name, *name);
+            if *name == "interstellar" {
+                assert!(resolved.is_light_surface);
+            } else {
+                assert!(!resolved.is_light_surface);
+            }
+        }
+    }
+}

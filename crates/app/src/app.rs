@@ -1,11 +1,18 @@
 use crate::instance_lock::SingleInstanceLock;
 use egui::{CentralPanel, CursorIcon, Frame, Key, ViewportCommand};
+use std::path::PathBuf;
 use std::time::Duration;
 use zerta_configuration::{load_theme, AppConfig, AppPaths, ShortcutsConfig};
-use zerta_core::{AudioCue, AudioService, StateDb, Theme, WindowState};
+use zerta_core::{
+    AudioCue, AudioService, ModalKind, StateDb, Theme, WindowState, PRODUCT_NAME, VERSION,
+};
+use zerta_terminal::{
+    RepaintCallback, SessionSpec, TerminalBackend, TerminalLifecycleEvent, TerminalManager,
+    MAX_TERMINAL_TABS,
+};
 use zerta_ui::{
-    build_font_definitions, clamp_16x9_window_size, render_hud, HudState, ModalAction,
-    ResolvedVisualTheme,
+    build_font_definitions, clamp_16x9_window_size, render_hud, HudActions, HudState, ModalAction,
+    ModalContent, ResolvedVisualTheme, TerminalAction,
 };
 
 /// Startup dependencies handed into [`ZertaApp::new`] inside `eframe`'s `CreationContext`.
@@ -106,6 +113,7 @@ pub(crate) struct ZertaApp {
     state_db: StateDb,
     window_state: WindowState,
     geometry_tracker: WindowGeometryTracker,
+    terminals: TerminalManager,
     audio: AudioService,
     hud: HudState,
     _instance_lock: SingleInstanceLock,
@@ -149,7 +157,28 @@ impl ZertaApp {
         tracing::info!(fonts = %fonts_summary, "Registered ZERTA SIL OFL-1.1 typography");
 
         let audio = AudioService::silent(config.audio.clone());
-        let hud = HudState::new(renderer_label, fonts_summary);
+        let mut hud = HudState::new(renderer_label, fonts_summary);
+
+        let repaint_ctx = cc.egui_ctx.clone();
+        let repaint = RepaintCallback::new(move || repaint_ctx.request_repaint());
+        let mut terminals = TerminalManager::new(repaint);
+
+        let initial_cwd = resolve_initial_cwd(config.cwd.as_ref());
+        let primary_spec = build_session_spec(&config, initial_cwd.clone(), 80, 24, true);
+        if let Err(err) = terminals.spawn_tab(0, primary_spec) {
+            tracing::error!(error = %err, "Failed to spawn primary PTY shell on Tab 0");
+            let msg = format!("Failed to start configured shell `{}`: {err}", config.shell);
+            hud.terminal_view.startup_error = Some(msg.clone());
+            hud.modals.open(
+                ModalKind::Error,
+                "Terminal Startup Error",
+                None,
+                ModalContent::Message(msg),
+            );
+        } else {
+            hud.active_cwd = Some(initial_cwd);
+            hud.tab_labels = terminals.tab_labels();
+        }
 
         Self {
             paths,
@@ -160,9 +189,45 @@ impl ZertaApp {
             state_db,
             window_state,
             geometry_tracker: WindowGeometryTracker::new(start_fullscreen, cli_windowed),
+            terminals,
             audio,
             hud,
             _instance_lock: instance_lock,
+        }
+    }
+
+    fn current_spawn_cwd(&self) -> PathBuf {
+        self.terminals
+            .active_cwd()
+            .unwrap_or_else(|| resolve_initial_cwd(self.config.cwd.as_ref()))
+    }
+
+    fn select_or_spawn_tab(&mut self, slot: usize) {
+        if slot >= MAX_TERMINAL_TABS {
+            return;
+        }
+        let (cols, rows) = self.hud.terminal_view.last_grid_size;
+        if self.terminals.is_slot_active(slot) {
+            if let Err(err) = self.terminals.focus_tab(slot) {
+                tracing::warn!(slot, error = %err, "Failed to focus terminal tab");
+            } else {
+                let _ = self.terminals.resize_tab(slot, cols, rows);
+            }
+            return;
+        }
+        if slot == 0 {
+            return;
+        }
+        let cwd = self.current_spawn_cwd();
+        let spec = build_session_spec(&self.config, cwd, cols, rows, false);
+        if let Err(err) = self.terminals.spawn_tab(slot, spec) {
+            tracing::error!(slot, error = %err, "Failed to spawn secondary PTY tab");
+            self.hud.modals.open(
+                ModalKind::Error,
+                format!("Shell Tab #{} Error", slot + 1),
+                None,
+                ModalContent::Message(format!("Could not spawn shell: {err}")),
+            );
         }
     }
 
@@ -209,9 +274,13 @@ impl ZertaApp {
         let mut toggle_fullscreen = false;
         let mut open_themes = false;
         let mut open_privacy = false;
+        let mut copy_selection = false;
+        let mut request_paste = false;
         let mut select_tab: Option<usize> = None;
         let mut next_tab = false;
         let mut prev_tab = false;
+
+        let modal_wants_kb = ctx.egui_wants_keyboard_input();
 
         ctx.input(|i| {
             let ctrl = i.modifiers.ctrl || i.modifiers.command;
@@ -222,6 +291,21 @@ impl ZertaApp {
             }
             if ctrl && shift && i.key_pressed(Key::S) {
                 open_privacy = true;
+            }
+            if ctrl && shift && i.key_pressed(Key::C) {
+                copy_selection = true;
+            }
+            if ctrl && shift && i.key_pressed(Key::V) {
+                request_paste = true;
+            }
+            if modal_wants_kb && ctrl && !shift {
+                if i.key_pressed(Key::C) {
+                    ctx.send_viewport_cmd(ViewportCommand::RequestCopy);
+                } else if i.key_pressed(Key::X) {
+                    ctx.send_viewport_cmd(ViewportCommand::RequestCut);
+                } else if i.key_pressed(Key::V) {
+                    ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
+                }
             }
             if ctrl && !shift {
                 if i.key_pressed(Key::Num1) {
@@ -248,16 +332,32 @@ impl ZertaApp {
 
         if open_themes {
             self.hud.modals.open_theme_switcher();
+            self.hud.terminal_view.focused = false;
         }
         if open_privacy {
             self.hud.modals.open_privacy_inspector();
+            self.hud.terminal_view.focused = false;
+        }
+        if copy_selection {
+            let active = self.terminals.active_tab();
+            if let Some(text) = self.terminals.selection_text(active) {
+                ctx.copy_text(text);
+                self.terminals.clear_selection(active);
+            }
+        }
+        if request_paste {
+            ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
         }
         if let Some(tab) = select_tab {
-            self.hud.active_tab = tab;
+            self.select_or_spawn_tab(tab);
         } else if next_tab {
-            self.hud.active_tab = (self.hud.active_tab + 1) % 5;
+            let active = self.terminals.focus_next_open_tab();
+            let (cols, rows) = self.hud.terminal_view.last_grid_size;
+            let _ = self.terminals.resize_tab(active, cols, rows);
         } else if prev_tab {
-            self.hud.active_tab = (self.hud.active_tab + 4) % 5;
+            let active = self.terminals.focus_prev_open_tab();
+            let (cols, rows) = self.hud.terminal_view.last_grid_size;
+            let _ = self.terminals.resize_tab(active, cols, rows);
         }
         if toggle_fullscreen {
             let new_fs = self
@@ -266,6 +366,82 @@ impl ZertaApp {
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(new_fs));
             if let Err(err) = self.state_db.save_window_state(&self.window_state) {
                 tracing::warn!(error = %err, "Failed to persist fullscreen toggle to SQLite");
+            }
+        }
+    }
+
+    fn apply_terminal_action(&mut self, ctx: &egui::Context, action: TerminalAction) {
+        let active = self.terminals.active_tab();
+        match action {
+            TerminalAction::SelectOrSpawnTab(slot) => self.select_or_spawn_tab(slot),
+            TerminalAction::CloseTab(slot) => {
+                if slot > 0 && self.terminals.is_slot_active(slot) {
+                    if let Err(err) = self.terminals.close_tab(slot) {
+                        tracing::warn!(slot, error = %err, "Failed to close terminal tab");
+                    }
+                }
+            }
+            TerminalAction::Resize { cols, rows } => {
+                if self.terminals.is_slot_active(active) {
+                    if let Err(err) = self.terminals.resize_tab(active, cols, rows) {
+                        tracing::warn!(active, cols, rows, error = %err, "Failed to resize PTY");
+                    }
+                }
+            }
+            TerminalAction::SendKey { key, mods } => {
+                if let Err(err) = self.terminals.send_key(active, key, mods) {
+                    tracing::debug!(active, error = %err, "Terminal key write skipped");
+                }
+            }
+            TerminalAction::SendText(text) => {
+                if let Err(err) = self.terminals.send_text(active, &text) {
+                    tracing::debug!(active, error = %err, "Terminal text write skipped");
+                }
+            }
+            TerminalAction::Paste(text) => {
+                if let Err(err) = self.terminals.send_paste(active, &text) {
+                    tracing::debug!(active, error = %err, "Terminal paste write skipped");
+                }
+            }
+            TerminalAction::CopySelection => {
+                if let Some(text) = self.terminals.selection_text(active) {
+                    ctx.copy_text(text);
+                    self.terminals.clear_selection(active);
+                }
+            }
+            TerminalAction::RequestPaste => {
+                ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
+            }
+            TerminalAction::ScrollDelta(delta) => {
+                self.terminals.scroll_display(active, delta);
+            }
+            TerminalAction::MouseReport {
+                button,
+                kind,
+                col,
+                row,
+                mods,
+            } => {
+                let _ = self
+                    .terminals
+                    .send_mouse(active, button, kind, col, row, mods);
+            }
+            TerminalAction::SelectionStart {
+                row,
+                col,
+                side,
+                kind,
+            } => {
+                self.terminals.start_selection(active, row, col, side, kind);
+            }
+            TerminalAction::SelectionUpdate { row, col, side } => {
+                self.terminals.update_selection(active, row, col, side);
+            }
+            TerminalAction::SelectionClear => {
+                self.terminals.clear_selection(active);
+            }
+            TerminalAction::FocusTerminal => {
+                self.hud.terminal_view.focused = true;
             }
         }
     }
@@ -296,22 +472,76 @@ impl ZertaApp {
 impl eframe::App for ZertaApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.terminals.acknowledge_repaint();
 
         if self.config.nocursor {
             ctx.set_cursor_icon(CursorIcon::None);
         }
 
+        for event in self.terminals.poll_lifecycle_and_proc() {
+            match event {
+                TerminalLifecycleEvent::PrimaryExited => {
+                    tracing::info!("Primary shell exited; closing ZERTA cleanly");
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+                TerminalLifecycleEvent::TabClosed(slot) => {
+                    tracing::info!(slot, "Secondary terminal tab closed and reset to EMPTY");
+                }
+                TerminalLifecycleEvent::ActiveCwdChanged(cwd) => {
+                    self.hud.active_cwd = cwd;
+                }
+                TerminalLifecycleEvent::Bell(_) => {
+                    let now_ms = (ctx.input(|i| i.time) * 1000.0) as u64;
+                    let _ = self.audio.trigger(AudioCue::Info, false, now_ms);
+                }
+            }
+        }
+
         self.handle_shortcuts(&ctx);
         self.sync_window_geometry(&ctx);
 
-        let mut modal_actions = Vec::new();
+        // Restore terminal focus automatically once all floating modals are dismissed
+        if self.hud.modals.is_empty() {
+            self.hud.terminal_view.focused = true;
+        }
+
+        let active_tab = self.terminals.active_tab();
+        if let Some(osc52_text) = self.terminals.take_clipboard_store(active_tab) {
+            ctx.copy_text(osc52_text);
+        }
+
+        self.hud.active_tab = active_tab;
+        self.hud.tab_labels = self.terminals.tab_labels();
+        if let Some(cwd) = self.terminals.active_cwd() {
+            self.hud.active_cwd = Some(cwd);
+        }
+        self.terminals.set_focused(
+            active_tab,
+            self.hud.modals.is_empty() && self.hud.terminal_view.focused,
+        );
+
+        let term_snapshot = self
+            .terminals
+            .snapshot(active_tab, self.visual_theme.cursor_style);
+
+        let mut hud_actions = HudActions::default();
         CentralPanel::default()
             .frame(Frame::NONE.fill(self.visual_theme.light_black))
             .show(ui, |ui| {
-                modal_actions = render_hud(ui, &mut self.hud, &self.visual_theme, &self.config);
+                hud_actions = render_hud(
+                    ui,
+                    &mut self.hud,
+                    &self.visual_theme,
+                    &self.config,
+                    term_snapshot.as_ref(),
+                );
             });
 
-        for action in modal_actions {
+        for action in hud_actions.terminal_actions {
+            self.apply_terminal_action(&ctx, action);
+        }
+
+        for action in hud_actions.modal_actions {
             match action {
                 ModalAction::SwitchTheme(name) => self.apply_theme_by_name(&ctx, &name),
                 ModalAction::OverrideLayout(preset) => self.hud.layout_override = preset,
@@ -321,20 +551,56 @@ impl eframe::App for ZertaApp {
                 ModalAction::OpenModal { kind, title, body } => {
                     self.hud
                         .modals
-                        .open(kind, title, None, zerta_ui::ModalContent::Message(body));
+                        .open(kind, title, None, ModalContent::Message(body));
                 }
             }
         }
 
-        // Gentle clock tick (4 Hz) keeps HH:MM:SS accurate with near-zero idle CPU
+        // Gentle clock & cursor-blink tick (4 Hz) keeps idle CPU near zero; PTY output wakes immediately
         ctx.request_repaint_after(Duration::from_millis(250));
     }
 
     fn on_exit(&mut self) {
+        self.terminals.close_all();
         if let Err(err) = self.state_db.save_window_state(&self.window_state) {
             tracing::warn!(error = %err, "Failed to persist final window state on exit");
         }
         tracing::info!("ZERTA shutting down cleanly");
+    }
+}
+
+fn resolve_initial_cwd(configured: Option<&PathBuf>) -> PathBuf {
+    if let Some(path) = configured {
+        if path.is_dir() {
+            return path.clone();
+        }
+    }
+    if let Some(home) = std::env::var_os("HOME") {
+        let p = PathBuf::from(home);
+        if p.is_dir() {
+            return p;
+        }
+    }
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"))
+}
+
+fn build_session_spec(
+    config: &AppConfig,
+    cwd: PathBuf,
+    cols: u16,
+    rows: u16,
+    with_welcome_banner: bool,
+) -> SessionSpec {
+    let welcome_banner = with_welcome_banner
+        .then(|| format!("\x1b[1mWelcome to {PRODUCT_NAME} v{VERSION} - Rust Native\x1b[0m\r\n"));
+    SessionSpec {
+        shell: PathBuf::from(&config.shell),
+        args: config.shell_args.clone(),
+        cwd,
+        env: config.env.clone(),
+        cols: cols.max(2),
+        rows: rows.max(1),
+        welcome_banner,
     }
 }
 

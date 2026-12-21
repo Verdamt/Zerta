@@ -28,6 +28,7 @@ video = []
 zerta-core.workspace = true
 zerta-security.workspace = true
 zerta-configuration.workspace = true
+zerta-terminal.workspace = true
 zerta-ui.workspace = true
 eframe.workspace = true
 egui.workspace = true
@@ -38,8 +39,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
-# Promoted to [dependencies] incrementally in Phases 5–7 as each subsystem activates in `zerta-app`.
-zerta-terminal.workspace = true
+# Promoted to [dependencies] incrementally in Phases 6–7 as each subsystem activates in `zerta-app`.
 zerta-system-monitor.workspace = true
 zerta-network-monitor.workspace = true
 zerta-filesystem.workspace = true

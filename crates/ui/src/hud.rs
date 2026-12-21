@@ -6,28 +6,40 @@ use crate::chrome::{
 use crate::fonts::{font_light, font_main, font_mono};
 use crate::layout::{LayoutGeometry, ViewportUnits};
 use crate::modals::{ModalAction, ModalManager, ModalRenderContext};
+use crate::terminal_view::{render_terminal_viewport, TerminalAction, TerminalViewState};
 use crate::theme_visuals::ResolvedVisualTheme;
 use egui::{Align2, Key, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
 use jiff::ZonedDateTime;
+use std::path::PathBuf;
 use zerta_configuration::{AppConfig, ClockFormat};
-use zerta_core::{LayoutPreset, PRODUCT_NAME, VERSION};
+use zerta_core::LayoutPreset;
+use zerta_terminal::TerminalRenderSnapshot;
 
-/// Runtime visual state owned by the Phase 4 HUD foundation.
+/// Interactive actions returned by [`render_hud`] back to `zerta-app`.
+#[derive(Debug, Default)]
+pub struct HudActions {
+    pub modal_actions: Vec<ModalAction>,
+    pub terminal_actions: Vec<TerminalAction>,
+}
+
+/// Runtime visual state owned by ZERTA's HUD.
 #[derive(Debug)]
 pub struct HudState {
     pub active_tab: usize,
-    pub tab_labels: [&'static str; 5],
+    pub tab_labels: [String; 5],
+    pub active_cwd: Option<PathBuf>,
     pub layout_override: Option<LayoutPreset>,
     pub solid_background: bool,
     pub renderer_label: String,
     pub active_fonts_summary: String,
     pub modals: ModalManager,
+    pub terminal_view: TerminalViewState,
     /// Deterministic pseudo-shuffled permutation for the 40×11 (440-dot) RAM preview matrix.
     ram_permutation: [u16; 440],
 }
 
 impl HudState {
-    /// Initializes Phase 4 HUD state with a shuffled 440-dot index permutation.
+    /// Initializes HUD state with a shuffled 440-dot index permutation.
     #[must_use]
     pub fn new(renderer_label: String, active_fonts_summary: String) -> Self {
         let mut perm = [0_u16; 440];
@@ -46,31 +58,41 @@ impl HudState {
 
         Self {
             active_tab: 0,
-            tab_labels: ["MAIN SHELL", "EMPTY", "EMPTY", "EMPTY", "EMPTY"],
+            tab_labels: [
+                "MAIN SHELL".to_owned(),
+                "EMPTY".to_owned(),
+                "EMPTY".to_owned(),
+                "EMPTY".to_owned(),
+                "EMPTY".to_owned(),
+            ],
+            active_cwd: None,
             layout_override: None,
             solid_background: false,
             renderer_label,
             active_fonts_summary,
             modals: ModalManager::default(),
+            terminal_view: TerminalViewState::default(),
             ram_permutation: perm,
         }
     }
 }
 
-/// Renders the complete Phase 4 Visual Foundation HUD matching `docs/UI_SPECIFICATION.md`.
-///
-/// Returns any [`ModalAction`] triggered by user interaction (theme switch, layout override, etc.).
+/// Renders ZERTA's complete HUD matching `docs/UI_SPECIFICATION.md`, including the live
+/// 5-tab terminal canvas inside `#main_shell`.
 pub fn render_hud(
     ui: &mut egui::Ui,
     state: &mut HudState,
     theme: &ResolvedVisualTheme,
     config: &AppConfig,
-) -> Vec<ModalAction> {
+    terminal_snapshot: Option<&TerminalRenderSnapshot>,
+) -> HudActions {
     let viewport = ui.max_rect();
     let units = ViewportUnits::from_size(viewport.width(), viewport.height());
     let active_preset = state.layout_override.unwrap_or(theme.layout_preset);
     let geom = LayoutGeometry::compute(units, active_preset);
     let origin = viewport.min;
+
+    let mut terminal_actions = Vec::new();
 
     // 1. Background (2.04vh dot-grid or solid light_black)
     draw_dot_grid_background(ui.painter(), viewport, theme, units, state.solid_background);
@@ -85,11 +107,15 @@ pub fn render_hud(
         units,
         geom.show_section_borders,
     );
+    let shell_right = state
+        .tab_labels
+        .get(state.active_tab)
+        .map_or("MAIN SHELL", String::as_str);
     draw_section_header(
         ui.painter(),
         geom.shell_header.to_egui_rect(origin),
         "TERMINAL",
-        "MAIN SHELL",
+        shell_right,
         theme,
         units,
         geom.show_section_borders,
@@ -123,19 +149,21 @@ pub fn render_hud(
         theme,
         config,
         units,
-        active_preset,
+        terminal_snapshot,
+        &mut terminal_actions,
     );
 
     // 5. Right column (`PANEL | NETWORK`), strictly clipped to column bounds
     let right_rect = geom.right_column.to_egui_rect(origin);
     render_right_column(&ui.painter_at(right_rect), right_rect, theme, config, units);
 
-    // 6. Bottom-left Filesystem frame (when visible in active layout & aspect class)
+    // 6. Bottom-left Filesystem frame (synchronized with live active terminal CWD)
     if let Some(fs_panel) = geom.filesystem {
         let fs_rect = fs_panel.to_egui_rect(origin);
         render_filesystem_foundation(
             &ui.painter_at(fs_rect),
             fs_rect,
+            state,
             theme,
             config,
             units,
@@ -156,7 +184,7 @@ pub fn render_hud(
     }
 
     // 8. Floating draggable modals layer
-    state.modals.render(
+    let modal_actions = state.modals.render(
         ui.ctx(),
         &ModalRenderContext {
             viewport,
@@ -166,7 +194,12 @@ pub fn render_hud(
             layout_override: state.layout_override,
             solid_background: state.solid_background,
         },
-    )
+    );
+
+    HudActions {
+        modal_actions,
+        terminal_actions,
+    }
 }
 
 fn render_left_column(
@@ -511,6 +544,7 @@ fn render_left_column(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_main_shell(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -518,7 +552,8 @@ fn render_main_shell(
     theme: &ResolvedVisualTheme,
     config: &AppConfig,
     units: ViewportUnits,
-    active_preset: LayoutPreset,
+    terminal_snapshot: Option<&TerminalRenderSnapshot>,
+    terminal_actions: &mut Vec<TerminalAction>,
 ) {
     // Chamfered augmented-ui container fill (`bl-clip tr-clip`); border drawn after tabs so corners stay crisp
     ui.painter().add(augmented_box_fill_shape(
@@ -537,7 +572,7 @@ fn render_main_shell(
         Pos2::new(rect.right() - border, rect.top() + border + tab_h),
     );
 
-    if let Some(clicked_tab) = draw_slanted_tabs(
+    let tab_click = draw_slanted_tabs(
         ui,
         tabs_rect,
         &state.tab_labels,
@@ -545,10 +580,40 @@ fn render_main_shell(
         theme,
         units,
         inner_clip,
-    ) {
-        state.active_tab = clicked_tab;
+    );
+    if let Some(clicked_tab) = tab_click.clicked {
+        terminal_actions.push(TerminalAction::SelectOrSpawnTab(clicked_tab));
+    }
+    if let Some(mid_tab) = tab_click.middle_clicked {
+        if mid_tab > 0 {
+            terminal_actions.push(TerminalAction::CloseTab(mid_tab));
+        }
     }
 
+    // Live interactive terminal viewport inset safely from borders & bottom-left chamfer
+    let pad = (0.74 * units.vh).max(6.0);
+    let bottom_pad = (pad.max(outer_clip * 0.55)).max(8.0);
+    let term_rect = Rect::from_min_max(
+        Pos2::new(rect.left() + border + pad, tabs_rect.bottom() + pad * 0.6),
+        Pos2::new(
+            rect.right() - border - pad,
+            rect.bottom() - border - bottom_pad,
+        ),
+    );
+
+    let accept_keyboard = state.modals.is_empty();
+    render_terminal_viewport(
+        ui,
+        term_rect,
+        terminal_snapshot,
+        &mut state.terminal_view,
+        theme,
+        config.term_font_size,
+        accept_keyboard,
+        terminal_actions,
+    );
+
+    // Draw outer chamfered border last so corners remain razor sharp
     draw_augmented_box_border(
         ui.painter(),
         rect,
@@ -557,136 +622,6 @@ fn render_main_shell(
         units,
         theme.accent_alpha(0.5),
     );
-
-    // Inner terminal canvas (Phase 4 visual foundation & live theme/ANSI verification)
-    let pad = (1.2 * units.vh).max(8.0);
-    let term_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + pad, tabs_rect.bottom() + pad * 0.7),
-        Pos2::new(rect.right() - pad, rect.bottom() - pad),
-    );
-    let painter = ui.painter_at(term_rect);
-    let mono_size = config.term_font_size.clamp(10.0, 24.0);
-    let f_mono = font_mono(mono_size);
-    let line_h = mono_size * 1.38;
-    let mut ty = term_rect.top();
-
-    let lines = [
-        (
-            format!("Welcome to {PRODUCT_NAME} v{VERSION} — Rust Native (Phase 4 Visual Foundation)"),
-            theme.term_fg,
-        ),
-        (
-            format!(
-                "Renderer: {}  |  Viewport: {:.0}x{:.0} ({:?})  |  Layout: {:?}",
-                state.renderer_label, units.width, units.height, units.aspect, active_preset
-            ),
-            theme.accent_alpha(0.85),
-        ),
-        (
-            format!("Typography: {}", state.active_fonts_summary),
-            theme.accent_alpha(0.85),
-        ),
-        (
-            format!(
-                "Privacy Mode: {}  |  Audio Feature: {}",
-                if config.privacy.is_strictly_offline() {
-                    "STRICT OFFLINE (0 outbound requests)"
-                } else {
-                    "CUSTOM OPT-IN"
-                },
-                if zerta_core::audio::is_audio_feature_compiled() {
-                    "COMPILED"
-                } else {
-                    "DISABLED (default)"
-                }
-            ),
-            theme.accent_alpha(0.85),
-        ),
-        (String::new(), theme.term_fg),
-        (
-            format!(
-                "Active Tab #{}: {}  [PTY shell execution activates in Phase 5]",
-                state.active_tab + 1,
-                state.tab_labels[state.active_tab]
-            ),
-            theme.term_fg,
-        ),
-        (
-            "Phase 4 Hotkeys:  [Ctrl+Shift+T] Theme & Layout Matrix  |  [Ctrl+Shift+S] Privacy Inspector  |  [Ctrl+1..5] Tabs  |  [F11] Fullscreen".to_owned(),
-            theme.accent_alpha(0.75),
-        ),
-    ];
-
-    for (line, color) in lines {
-        if !line.is_empty() {
-            painter.text(
-                Pos2::new(term_rect.left(), ty),
-                Align2::LEFT_TOP,
-                line,
-                f_mono.clone(),
-                color,
-            );
-        }
-        ty += line_h;
-    }
-
-    // Live 16-color ANSI colorFilter swatch bar (verifies `colorify` pipeline visually!)
-    ty += line_h * 0.5;
-    painter.text(
-        Pos2::new(term_rect.left(), ty),
-        Align2::LEFT_TOP,
-        "Resolved 16-Color ANSI Palette (active theme colorFilter):",
-        f_mono.clone(),
-        theme.accent_alpha(0.75),
-    );
-    ty += line_h * 1.1;
-
-    let swatch_w = (2.8 * units.vh).clamp(18.0, 34.0);
-    let swatch_h = (1.9 * units.vh).clamp(12.0, 22.0);
-    for row in 0..2 {
-        for col in 0..8 {
-            let color = theme.ansi_16[row * 8 + col];
-            let sx = term_rect.left() + (col as f32) * (swatch_w + 3.0);
-            let sy = ty + (row as f32) * (swatch_h + 3.0);
-            let sr = Rect::from_min_size(Pos2::new(sx, sy), Vec2::new(swatch_w, swatch_h));
-            painter.rect_filled(sr, 0.0, color);
-            painter.rect_stroke(
-                sr,
-                0.0,
-                Stroke::new(1.0, theme.accent_alpha(0.35)),
-                StrokeKind::Inside,
-            );
-        }
-    }
-
-    // Interactive Phase 4 toolbar buttons positioned strictly below ANSI swatches (never overlapping them)
-    let btn_y = ty + 2.0 * swatch_h + line_h * 0.7;
-    if btn_y + 22.0 <= term_rect.bottom() {
-        let mut child_ui = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(
-            Pos2::new(term_rect.left(), btn_y),
-            term_rect.max,
-        )));
-        child_ui.horizontal_wrapped(|ui| {
-            if ui
-                .button(
-                    egui::RichText::new("THEMES & LAYOUTS (Ctrl+Shift+T)")
-                        .font(font_main((1.35 * units.vh).clamp(10.0, 15.0))),
-                )
-                .clicked()
-            {
-                state.modals.open_theme_switcher();
-            }
-            if ui
-                .button(
-                    egui::RichText::new("NETWORK PRIVACY (Ctrl+Shift+S)")
-                        .font(font_main((1.35 * units.vh).clamp(10.0, 15.0))),
-                )
-                .clicked()
-            {
-                state.modals.open_privacy_inspector();
-            }
-        });
-    }
 }
 
 fn render_right_column(
@@ -899,9 +834,11 @@ fn render_right_column(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_filesystem_foundation(
     painter: &Painter,
     rect: Rect,
+    state: &HudState,
     theme: &ResolvedVisualTheme,
     config: &AppConfig,
     units: ViewportUnits,
@@ -910,16 +847,20 @@ fn render_filesystem_foundation(
 ) {
     let hdr_h = 1.65 * units.vh;
     let hdr_rect = Rect::from_min_size(rect.min, Vec2::new(rect.width(), hdr_h));
-    let right_path = config.cwd.as_ref().map_or_else(
-        || {
-            if hide_space_bar {
-                "PHASE 5/7".to_owned()
-            } else {
-                "(CWD tracking activates in Phase 5/7)".to_owned()
-            }
-        },
-        |p| p.display().to_string(),
-    );
+    let right_path = state
+        .active_cwd
+        .as_ref()
+        .or(config.cwd.as_ref())
+        .map_or_else(
+            || {
+                if hide_space_bar {
+                    "DETACHED".to_owned()
+                } else {
+                    "(Detached — CWD unavailable)".to_owned()
+                }
+            },
+            |p| p.display().to_string(),
+        );
     draw_section_header(
         painter,
         hdr_rect,

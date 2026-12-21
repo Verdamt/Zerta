@@ -227,6 +227,8 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         viewport,
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: build_wgpu_configuration(config.renderer_backend),
+        // Keep Ctrl+C/X/V routed to the terminal PTY; ZERTA binds Ctrl+Shift+C/V for clipboard.
+        clipboard_shortcuts: false,
         ..eframe::NativeOptions::default()
     };
 

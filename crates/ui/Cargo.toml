@@ -16,6 +16,7 @@ workspace = true
 zerta-core.workspace = true
 zerta-security.workspace = true
 zerta-configuration.workspace = true
+zerta-terminal.workspace = true
 egui.workspace = true
 serde.workspace = true
 jiff.workspace = true

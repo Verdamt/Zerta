@@ -7,7 +7,8 @@
 - **Phase 1 (Acquisition)**: Completed
 - **Phase 2 (Reverse Engineering & Audit)**: Completed
 - **Phase 3 (Architecture, Workspace Scaffolding & Core Crates)**: Completed
-- **Phase 4 (Visual Foundation)**: Completed (`eframe`/`egui`/`wgpu` native window verified live on Wayland + Intel Haswell GL fallback, bundled SIL OFL-1.1 Saira/Fira fonts, 21 themes + 6 layout presets, augmented-ui chrome, slanted 5-tab bar, draggable multi-modals; `fmt`, strict `clippy`, 54 tests, `cargo audit`, and `cargo deny` passing)
+- **Phase 4 (Visual Foundation)**: Completed
+- **Phase 5 (Terminal Engine)**: Completed (`portable-pty 0.9` + `alacritty_terminal 0.26` in-process 5-tab PTY pool with zero listening sockets, ANSI/256/truecolor/`colorFilter` renderer, 1,500-line scrollback, mouse selection & SGR/X10 reporting, `Ctrl+Shift+C`/`V` + safe bracketed paste, direct Linux `/proc` CWD & foreground tracker; `fmt`, strict `clippy`, 69 tests, `cargo audit`, and `cargo deny` passing)
 
 See [`docs/`](docs/) for the full technical analysis, feature inventory, UI specification, Rust architecture, security audit, dependency analysis, implementation roadmap, and testing strategy.
 
@@ -19,8 +20,8 @@ See [`docs/`](docs/) for the full technical analysis, feature inventory, UI spec
 | `crates/core` | `zerta-core` | Shared domain types, ANSI color filter math, `RingSeries`, SQLite `StateDb`, `AudioBackend` trait |
 | `crates/security` | `zerta-security` | POSIX shell quoting, shell/file/symlink/size guards, strict offline-first `PrivacyPolicy`, log redaction |
 | `crates/configuration` | `zerta-configuration` | Typed TOML config/shortcuts/themes, 21 built-in themes, legacy eDEX-UI JSON importer, atomic persistence |
-| `crates/ui` | `zerta-ui` | Responsive `egui`/`wgpu` HUD, SIL OFL-1.1 font loader, augmented-ui chrome, slanted tabs, draggable modals *(Phase 4 complete; WGSL 3D globe in Phase 6)* |
-| `crates/terminal` | `zerta-terminal` | In-process `portable-pty` + `alacritty_terminal`, 5 tabs, direct `/proc` CWD & process tracking *(Phase 5)* |
+| `crates/ui` | `zerta-ui` | Responsive `egui`/`wgpu` HUD, SIL OFL-1.1 font loader, augmented-ui chrome, slanted tabs, live terminal cell renderer, draggable modals *(WGSL 3D globe in Phase 6)* |
+| `crates/terminal` | `zerta-terminal` | In-process `portable-pty` + `alacritty_terminal`, 5 tabs, SGR/X10 mouse + bracketed paste, direct `/proc` CWD & process tracking *(Phase 5 complete)* |
 | `crates/system_monitor` | `zerta-system-monitor` | Unified CPU, RAM, swap, hardware, battery, GPU, and process telemetry *(Phase 6)* |
 | `crates/network_monitor` | `zerta-network-monitor` | Interface stats, RX/TX graphs, opt-in ping/IP, local GeoIP, `/proc/net` peer scanner *(Phase 6)* |
 | `crates/filesystem` | `zerta-filesystem` | CWD-synced dir viewer, watcher, icon matcher, safe viewers/editors *(Phase 7)* |
@@ -46,7 +47,7 @@ ZERTA operates strictly offline by default:
 - `allow_update_check = false`
 - Zero automatic GeoIP database downloads (loads only user-provided local `.mmdb` databases).
 
-## Running ZERTA (Phase 4 Visual Foundation)
+## Running ZERTA (Phase 5 Terminal Engine)
 
 ```bash
 # Validate configuration, themes, shortcuts, and SQLite state headlessly
@@ -61,10 +62,12 @@ cargo run --bin zerta -- --windowed
 # Optional overrides: --theme blade --renderer opengl --nointro --nocursor
 ```
 
-**Phase 4 Interactive Hotkeys**:
-- `Ctrl+Shift+T`: Open Theme & Layout Matrix modal (live hot-switch all 21 themes & 6 presets)
+**Interactive Hotkeys**:
+- `Ctrl+Shift+C` / `Ctrl+Shift+V` (or `Shift+Insert`): Copy terminal selection / Paste into PTY (`Ctrl+C`/`X`/`V` pass directly to the shell)
+- `Ctrl+1..5`, `Ctrl+Tab`, `Ctrl+Shift+Tab` (or click/middle-click tabs): Switch, spawn (`EMPTY`), or close secondary shell tabs
+- `Shift+PageUp` / `Shift+PageDown` (or mouse wheel): Scroll 1,500-line scrollback buffer (hold `Shift` to select text inside mouse-reporting TUIs)
+- `Ctrl+Shift+T`: Open Theme & Layout Matrix modal (live hot-switch all 21 themes & 6 presets without restarting shells)
 - `Ctrl+Shift+S`: Open Network Privacy & Activity Inspector modal
-- `Ctrl+1..5`, `Ctrl+Tab`, `Ctrl+Shift+Tab`: Switch between the 5 slanted terminal tabs
 - `F11`: Toggle fullscreen (when windowed mode is enabled)
 
 ## Development Commands

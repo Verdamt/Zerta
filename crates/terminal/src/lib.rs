@@ -1,10 +1,28 @@
-//! In-process terminal session contracts for **ZERTA**.
+//! In-process terminal engine for **ZERTA** (`portable-pty` + `alacritty_terminal`).
 //!
-//! Full `portable-pty` + `alacritty_terminal` execution and Linux `/proc` CWD/process
-//! tracking will be implemented in Phase 5. By design, ZERTA NEVER spawns local
-//! WebSocket servers for terminal I/O.
+//! By design, ZERTA NEVER spawns local WebSocket servers for terminal I/O and tracks
+//! CWD & foreground processes directly via Linux `/proc` without spawning `ps`/`lsof`.
 
 #![forbid(unsafe_code)]
+
+pub mod input;
+pub mod proc_tracker;
+pub mod session;
+pub mod snapshot;
+
+pub use input::{
+    encode_key, encode_mouse_event, encode_paste, TermKey, TermModifiers, TermMouseButton,
+    TermMouseKind,
+};
+pub use proc_tracker::{inspect_process, parse_proc_comm, parse_proc_stat_tpgid, ProcSnapshot};
+pub use session::{
+    resolve_shell_binary, RepaintCallback, SelectionKind, SelectionSide, TerminalLifecycleEvent,
+    TerminalManager,
+};
+pub use snapshot::{
+    format_tab_label, resolve_xterm_256, CursorSnapshot, RenderCell, TermCellFlags, TermColor,
+    TermNamedColor, TerminalModeFlags, TerminalRenderSnapshot,
+};
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -41,6 +59,9 @@ pub struct SessionSpec {
     pub env: BTreeMap<String, String>,
     pub cols: u16,
     pub rows: u16,
+    /// Optional ANSI welcome line rendered on startup (used for Tab 0).
+    #[serde(default)]
+    pub welcome_banner: Option<String>,
 }
 
 /// Observable metadata for one of ZERTA's 5 terminal tab slots.
@@ -56,7 +77,7 @@ pub enum TabStatus {
     },
 }
 
-/// Trait implemented by the Phase 5 `portable-pty` + `alacritty_terminal` session manager.
+/// Trait implemented by ZERTA's in-process `portable-pty` + `alacritty_terminal` session manager.
 pub trait TerminalBackend: Send {
     fn spawn_tab(&mut self, slot: usize, spec: SessionSpec) -> Result<(), TerminalError>;
     fn write_input(&self, slot: usize, bytes: &[u8]) -> Result<(), TerminalError>;

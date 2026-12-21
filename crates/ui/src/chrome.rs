@@ -474,20 +474,25 @@ pub fn slanted_tab_polygon(rect: Rect, tab_index: usize, slant: f32, tr_clip: f3
     }
 }
 
+/// Interaction outcome returned by [`draw_slanted_tabs`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct TabBarClick {
+    pub clicked: Option<usize>,
+    pub middle_clicked: Option<usize>,
+}
+
 /// Renders the 5 signature `35°`-slanted `#main_shell_tabs` across the top of `#main_shell`,
 /// aligning tab #5 cleanly with the `45°` top-right chamfer (`tr_clip`).
-///
-/// Returns `Some(tab_index)` when the user clicks a tab.
-pub fn draw_slanted_tabs(
+pub fn draw_slanted_tabs<S: AsRef<str>>(
     ui: &mut egui::Ui,
     rect: Rect,
-    labels: &[&str; 5],
+    labels: &[S; 5],
     active_idx: usize,
     theme: &ResolvedVisualTheme,
     units: ViewportUnits,
     tr_clip: f32,
-) -> Option<usize> {
-    let mut clicked = None;
+) -> TabBarClick {
+    let mut result = TabBarClick::default();
     let painter = ui.painter_at(rect);
 
     let tab_w = rect.width() / 5.0;
@@ -507,7 +512,10 @@ pub fn draw_slanted_tabs(
             Sense::click(),
         );
         if resp.clicked() {
-            clicked = Some(i);
+            result.clicked = Some(i);
+        }
+        if resp.middle_clicked() {
+            result.middle_clicked = Some(i);
         }
 
         let is_active = i == active_idx;
@@ -548,7 +556,7 @@ pub fn draw_slanted_tabs(
         painter.text(
             Pos2::new(label_cx, rect.center().y),
             Align2::CENTER_CENTER,
-            *label,
+            label.as_ref(),
             font.clone(),
             text_color,
         );
@@ -568,7 +576,7 @@ pub fn draw_slanted_tabs(
         divider_stroke,
     );
 
-    clicked
+    result
 }
 
 #[cfg(test)]

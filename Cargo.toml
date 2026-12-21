@@ -67,6 +67,11 @@ eframe = { version = "0.38.1", default-features = false, features = ["wgpu", "wa
 egui-wgpu = "0.38.1"
 wgpu = "30.0"
 
+# Terminal emulation & concurrency (Phase 5+)
+portable-pty = "0.9"
+alacritty_terminal = "0.26"
+parking_lot = "0.12"
+
 # Logging & diagnostics
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }

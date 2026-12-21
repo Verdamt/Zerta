@@ -4,6 +4,14 @@ All notable changes to **ZERTA** will be documented in this file.
 
 ## [0.1.0-dev] - Unreleased
 
+### Added (Phase 5 — Terminal Engine)
+- In-process multi-tab PTY engine (`crates/terminal/src/session.rs`) built on `portable-pty 0.9.0` + `alacritty_terminal 0.26.0` + `parking_lot 0.12.5` with zero localhost WebSocket servers (verified zero listening TCP sockets via `/proc/net/tcp*`).
+- 5 concurrent slanted tabs (`MAIN SHELL` / `MAIN - <proc>` + 4 spawnable `EMPTY` → `#N - <proc>` slots): clicking `EMPTY` or pressing `Ctrl+1..5` spawns a new shell in the active tab's live CWD; middle-clicking tabs 2–5 or exiting a secondary shell resets the slot to `EMPTY`; exiting Tab 0 closes ZERTA cleanly.
+- Direct Linux `/proc/<pid>/cwd` and `tcgetpgrp` / `/proc/<pid>/stat` (`tpgid`) foreground process tracker (`crates/terminal/src/proc_tracker.rs`) with zero `ps`/`lsof` subprocesses, graceful detached fallback, and live CWD sync into the Filesystem panel header.
+- Native hybrid ASCII-run + exact-column non-ASCII terminal cell renderer (`crates/ui/src/terminal_view.rs`) supporting bold, italic, dim, underline/double-underline/undercurl, strikeout, inverse, 16-color `colorFilter` ANSI palette, xterm-256, 24-bit truecolor, blinking `block`/`underline`/`bar` cursors, 1,500-line scrollback with visual scroll badge, mouse selection (Simple/Semantic/Lines/Block), SGR 1006 + X10 mouse reporting (`nvim`/`htop`/`ranger`), and live cell-metric PTY refit (`TIOCSWINSZ`).
+- Terminal-safe clipboard & input routing (`clipboard_shortcuts = false` so `Ctrl+C`/`X`/`V` pass directly to the PTY, `Ctrl+Shift+C` copies & clears selection, `Ctrl+Shift+V` / `Shift+Insert` pastes with bracketed-paste escape-injection sanitization, OSC 52 copy-only support).
+- 15 new unit & live PTY integration tests across `zerta-terminal`, `zerta-ui`, and `crates/app/tests/phase5_terminal_integration.rs` (69 total workspace tests).
+
 ### Added (Phase 4 — Visual Foundation)
 - Native desktop GUI window via `eframe 0.38.1`, `egui 0.38.1`, `egui-wgpu 0.38.1`, and `wgpu 30.0.2` with automatic Vulkan → OpenGL (`PRIMARY | GL`) backend fallback verified live on Wayland + Intel Haswell (`Mesa Intel(R) HD Graphics 4400 (HSW GT2) [Gl]`).
 - Bundled SIL OFL-1.1 typography in `assets/fonts/` (`Saira-Medium.ttf`, `Saira-Light.ttf`, `FiraMono-Regular.ttf`, `FiraCode-Regular.ttf`, `SAIRA_OFL.txt`) plus validated custom font discovery in `~/.config/zerta/fonts/` (SFNT magic check + 16 MiB size cap).

@@ -1,6 +1,6 @@
 # ZERTA — Dependency, Asset & Licensing Analysis
 
-**Document Status:** Updated through Phase 4 (Visual Foundation Dependency & Font Audit)  
+**Document Status:** Updated through Phase 5 (Terminal Engine Dependency Audit)  
 **ZERTA License Obligation:** GNU General Public License v3.0 (`GPL-3.0`), preserving original copyright and attribution notices for all derivative/reused components from eDEX-UI.
 
 ---
@@ -58,8 +58,8 @@ All selected crates use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`
 | **GUI Framework** | `eframe 0.38.1`, `egui 0.38.1` (`default-features = false`, `wgpu`/`wayland`/`x11`/`clipboard`) | Desktop window, immediate-mode vector HUD, slanted tabs, modals | MIT / Apache-2.0 | Verified live on Wayland + Intel Haswell via automatic GL fallback (`Mesa Intel HD Graphics 4400 [Gl]`) |
 | **GPU / 3D Rendering** | `wgpu 30.0.2`, `egui-wgpu 0.38.1` (+ `glam`/`bytemuck` in Phase 6) | Native GPU UI rendering & upcoming WGSL 3D ENCOM Globe shader | MIT / Apache-2.0 | Configured with `wgpu::Backends::PRIMARY \| wgpu::Backends::GL` (auto-selects hardware GL over software `llvmpipe` on Haswell) |
 | **Async Runtime** | `tokio` (`rt-multi-thread`, `net`, `time`, `sync`, `macros`) | Telemetry collectors, async TCP ping, FS watcher bridge | MIT | Bounded worker threads (`<= 4`) |
-| **Terminal PTY** | `portable-pty` | Native PTY allocation & resize (`TIOCSWINSZ`) | MIT | Maintained as part of WezTerm |
-| **Terminal Emulator** | `alacritty_terminal` | Full VT100/xterm-256color/truecolor/alt-screen/scrollback/selection | Apache-2.0 | Industry standard; decoupled from Alacritty's renderer |
+| **Terminal PTY** | `portable-pty 0.9.0` | Native in-process PTY allocation, `TIOCSWINSZ` resize, `tcgetpgrp` leader lookup | MIT | Zero localhost WebSockets; verified clean in `cargo deny` & `cargo audit` |
+| **Terminal Emulator** | `alacritty_terminal 0.26.0` (`vte 0.15.0`) | Full VT100/xterm-256color/truecolor/alt-screen/1,500-line scrollback/selection/mouse modes | Apache-2.0 | Decoupled from Alacritty's renderer; paired with ZERTA's hybrid `egui` cell renderer |
 | **System Monitoring** | `sysinfo` | Cross-platform CPU, RAM, swap, disks, processes, components | MIT | Augmented with direct Linux `/proc` & `/sys` helpers (DMI, battery, GPU DRM/hwmon, `tpgid`) |
 | **Network & GeoIP** | `maxminddb`, `reqwest` (optional, `rustls-tls`, no OpenSSL) | Local `.mmdb` GeoIP lookup; opt-in external IP / update check | ISC / MIT / Apache-2.0 | No system `libssl-dev` required with `rustls` |
 | **Filesystem & Icons** | `notify`, `resvg`, `usvg`, `tiny-skia`, `regex`, `mime_guess`, `infer`, `image` | FS change watcher, SVG icon rasterizer, fast icon matcher, image viewer | CC0 / MPL-2.0 / MIT / Apache-2.0 | Compile `file-icons-match` into a compact `RegexSet` + extension map (100× faster than JS!) |

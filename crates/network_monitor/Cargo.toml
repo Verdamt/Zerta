@@ -13,4 +13,19 @@ description = "Network interface, throughput, opt-in ping/external-IP, and local
 workspace = true
 
 [dependencies]
+zerta-core.workspace = true
+zerta-security.workspace = true
+sysinfo.workspace = true
+tokio.workspace = true
+maxminddb.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+rustls-native-certs.workspace = true
+rustls-pki-types.workspace = true
+url.workspace = true
 serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

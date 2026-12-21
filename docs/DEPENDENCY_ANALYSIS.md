@@ -1,6 +1,6 @@
 # ZERTA — Dependency, Asset & Licensing Analysis
 
-**Document Status:** Updated through Phase 5 (Terminal Engine Dependency Audit)  
+**Document Status:** Updated through Phase 6 (System & Network Monitoring + 3D WGSL Globe Dependency Audit)  
 **ZERTA License Obligation:** GNU General Public License v3.0 (`GPL-3.0`), preserving original copyright and attribution notices for all derivative/reused components from eDEX-UI.
 
 ---
@@ -56,12 +56,12 @@ All selected crates use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`
 | Domain | Recommended Crate(s) | Purpose | License | Risk / Notes |
 |---|---|---|---|---|
 | **GUI Framework** | `eframe 0.38.1`, `egui 0.38.1` (`default-features = false`, `wgpu`/`wayland`/`x11`/`clipboard`) | Desktop window, immediate-mode vector HUD, slanted tabs, modals | MIT / Apache-2.0 | Verified live on Wayland + Intel Haswell via automatic GL fallback (`Mesa Intel HD Graphics 4400 [Gl]`) |
-| **GPU / 3D Rendering** | `wgpu 30.0.2`, `egui-wgpu 0.38.1` (+ `glam`/`bytemuck` in Phase 6) | Native GPU UI rendering & upcoming WGSL 3D ENCOM Globe shader | MIT / Apache-2.0 | Configured with `wgpu::Backends::PRIMARY \| wgpu::Backends::GL` (auto-selects hardware GL over software `llvmpipe` on Haswell) |
-| **Async Runtime** | `tokio` (`rt-multi-thread`, `net`, `time`, `sync`, `macros`) | Telemetry collectors, async TCP ping, FS watcher bridge | MIT | Bounded worker threads (`<= 4`) |
+| **GPU / 3D Rendering** | `wgpu 30.0.2`, `egui-wgpu 0.38.1`, `glam 0.34.4`, `bytemuck 1.25.2` | Native GPU UI rendering & 3D WGSL ENCOM Globe shader (3,937 tiles, 15,745 triangles) | MIT / Apache-2.0 | Configured with `wgpu::Backends::PRIMARY \| wgpu::Backends::GL` (auto-selects hardware GL over software `llvmpipe` on Haswell) |
+| **Async Runtime** | `tokio 1.55.0` (`rt-multi-thread`, `net`, `time`, `sync`, `io-util`) | Telemetry collectors, async TCP ping, TLS external IP probe, FS watcher bridge | MIT | Bounded worker threads (`1..=4`) |
 | **Terminal PTY** | `portable-pty 0.9.0` | Native in-process PTY allocation, `TIOCSWINSZ` resize, `tcgetpgrp` leader lookup | MIT | Zero localhost WebSockets; verified clean in `cargo deny` & `cargo audit` |
 | **Terminal Emulator** | `alacritty_terminal 0.26.0` (`vte 0.15.0`) | Full VT100/xterm-256color/truecolor/alt-screen/1,500-line scrollback/selection/mouse modes | Apache-2.0 | Decoupled from Alacritty's renderer; paired with ZERTA's hybrid `egui` cell renderer |
-| **System Monitoring** | `sysinfo` | Cross-platform CPU, RAM, swap, disks, processes, components | MIT | Augmented with direct Linux `/proc` & `/sys` helpers (DMI, battery, GPU DRM/hwmon, `tpgid`) |
-| **Network & GeoIP** | `maxminddb`, `reqwest` (optional, `rustls-tls`, no OpenSSL) | Local `.mmdb` GeoIP lookup; opt-in external IP / update check | ISC / MIT / Apache-2.0 | No system `libssl-dev` required with `rustls` |
+| **System Monitoring** | `sysinfo 0.40.5` | Cross-platform CPU, RAM, swap, disks, processes, components | MIT | Augmented with direct Linux `/proc` & `/sys` helpers (DMI, battery, GPU DRM/hwmon, `cpufreq`, `tpgid`) |
+| **Network & GeoIP** | `maxminddb 0.34.0`, `tokio-rustls 0.26.6`, `rustls 0.23.49` (`ring 0.17.14`), `rustls-native-certs 0.8.5`, `rustls-pki-types 1.16.0` | Local `.mmdb` GeoIP lookup; strictly opt-in HTTPS external IP lookup | ISC / MIT / Apache-2.0 | Direct `tokio-rustls` + `ring` avoids `reqwest`/`aws-lc-sys` (no CMake build, no `MIT-0`, no system `libssl-dev`) |
 | **Filesystem & Icons** | `notify`, `resvg`, `usvg`, `tiny-skia`, `regex`, `mime_guess`, `infer`, `image` | FS change watcher, SVG icon rasterizer, fast icon matcher, image viewer | CC0 / MPL-2.0 / MIT / Apache-2.0 | Compile `file-icons-match` into a compact `RegexSet` + extension map (100× faster than JS!) |
 | **PDF Reader** | `hayro` (pure-Rust PDF renderer) — *or* optional `pdfium-render` | In-app modal PDF viewer | Apache-2.0 / MIT | `hayro` avoids shipping a 20 MB C++ `libpdfium.so`; verify text/font fidelity in Phase 7 |
 | **Audio SFX / Media** | `rodio` + `symphonia` (feature-gated `audio`) | 13 WAV UI sound effects + audio file player | MIT / Apache-2.0 / MPL-2.0 | On Linux, `cpal` (used by `rodio`) requires `libasound2-dev` at compile time! |

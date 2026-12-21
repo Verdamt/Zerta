@@ -17,8 +17,15 @@ zerta-core.workspace = true
 zerta-security.workspace = true
 zerta-configuration.workspace = true
 zerta-terminal.workspace = true
+zerta-system-monitor.workspace = true
+zerta-network-monitor.workspace = true
 egui.workspace = true
+egui-wgpu.workspace = true
+wgpu.workspace = true
+glam.workspace = true
+bytemuck.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 jiff.workspace = true
 tracing.workspace = true
 

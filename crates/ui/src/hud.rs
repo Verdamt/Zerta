@@ -4,15 +4,18 @@ use crate::chrome::{
     AugmentedStyle,
 };
 use crate::fonts::{font_light, font_main, font_mono};
-use crate::layout::{LayoutGeometry, ViewportUnits};
+use crate::globe::paint_globe_wgpu;
+use crate::layout::{AspectClass, LayoutGeometry, ViewportUnits};
 use crate::modals::{ModalAction, ModalManager, ModalRenderContext};
 use crate::terminal_view::{render_terminal_viewport, TerminalAction, TerminalViewState};
 use crate::theme_visuals::ResolvedVisualTheme;
-use egui::{Align2, Key, Painter, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
+use egui::{Align2, Key, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2};
 use jiff::ZonedDateTime;
 use std::path::PathBuf;
 use zerta_configuration::{AppConfig, ClockFormat};
 use zerta_core::LayoutPreset;
+use zerta_network_monitor::{format_bytes_compact, NetworkSnapshot};
+use zerta_system_monitor::{format_uptime_parts, PowerState, SystemSnapshot};
 use zerta_terminal::TerminalRenderSnapshot;
 
 /// Interactive actions returned by [`render_hud`] back to `zerta-app`.
@@ -34,7 +37,9 @@ pub struct HudState {
     pub active_fonts_summary: String,
     pub modals: ModalManager,
     pub terminal_view: TerminalViewState,
-    /// Deterministic pseudo-shuffled permutation for the 40×11 (440-dot) RAM preview matrix.
+    /// Set `true` when the native 3D WGSL ENCOM Globe GPU pipeline initialized successfully.
+    pub globe_gpu_ready: bool,
+    /// Deterministic pseudo-shuffled permutation for the 40×11 (440-dot) RAM matrix.
     ram_permutation: [u16; 440],
 }
 
@@ -72,19 +77,23 @@ impl HudState {
             active_fonts_summary,
             modals: ModalManager::default(),
             terminal_view: TerminalViewState::default(),
+            globe_gpu_ready: false,
             ram_permutation: perm,
         }
     }
 }
 
 /// Renders ZERTA's complete HUD matching `docs/UI_SPECIFICATION.md`, including the live
-/// 5-tab terminal canvas inside `#main_shell`.
+/// 5-tab terminal canvas, all 9 system/network telemetry widgets, and 3D WGSL ENCOM Globe.
+#[allow(clippy::too_many_arguments)]
 pub fn render_hud(
     ui: &mut egui::Ui,
     state: &mut HudState,
     theme: &ResolvedVisualTheme,
     config: &AppConfig,
     terminal_snapshot: Option<&TerminalRenderSnapshot>,
+    system_snapshot: &SystemSnapshot,
+    network_snapshot: &NetworkSnapshot,
 ) -> HudActions {
     let viewport = ui.max_rect();
     let units = ViewportUnits::from_size(viewport.width(), viewport.height());
@@ -132,14 +141,7 @@ pub fn render_hud(
 
     // 3. Left column (`PANEL | SYSTEM`), strictly clipped to column bounds
     let left_rect = geom.left_column.to_egui_rect(origin);
-    render_left_column(
-        &ui.painter_at(left_rect),
-        left_rect,
-        state,
-        theme,
-        config,
-        units,
-    );
+    render_left_column(ui, left_rect, state, theme, config, units, system_snapshot);
 
     // 4. Center terminal container (`#main_shell` with chamfered tr-clip/bl-clip & 5 slanted tabs)
     render_main_shell(
@@ -155,7 +157,15 @@ pub fn render_hud(
 
     // 5. Right column (`PANEL | NETWORK`), strictly clipped to column bounds
     let right_rect = geom.right_column.to_egui_rect(origin);
-    render_right_column(&ui.painter_at(right_rect), right_rect, theme, config, units);
+    render_right_column(
+        ui,
+        right_rect,
+        state.globe_gpu_ready,
+        theme,
+        config,
+        units,
+        network_snapshot,
+    );
 
     // 6. Bottom-left Filesystem frame (synchronized with live active terminal CWD)
     if let Some(fs_panel) = geom.filesystem {
@@ -193,6 +203,8 @@ pub fn render_hud(
             privacy: &config.privacy,
             layout_override: state.layout_override,
             solid_background: state.solid_background,
+            processes: &system_snapshot.processes,
+            exclude_threads_from_toplist: config.exclude_threads_from_toplist,
         },
     );
 
@@ -202,14 +214,17 @@ pub fn render_hud(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_left_column(
-    painter: &Painter,
+    ui: &mut egui::Ui,
     rect: Rect,
-    state: &HudState,
+    state: &mut HudState,
     theme: &ResolvedVisualTheme,
     config: &AppConfig,
     units: ViewportUnits,
+    sys: &SystemSnapshot,
 ) {
+    let painter = ui.painter_at(rect);
     let pad = (1.1 * units.vh).max(6.0);
     let inner = rect.shrink2(Vec2::new(pad, 0.0));
     if inner.width() < 20.0 || inner.height() < 60.0 {
@@ -226,7 +241,7 @@ fn render_left_column(
         Pos2::new(inner.left(), y),
         Vec2::new(inner.width(), clock_h),
     );
-    draw_module_divider(painter, clock_rect, theme, units);
+    draw_module_divider(&painter, clock_rect, theme, units);
 
     let (hour_val, ampm) = match config.clock_hours {
         ClockFormat::H24 => (now.hour(), None),
@@ -267,7 +282,7 @@ fn render_left_column(
     // ── Module 2: Sysinfo (5.556vh) ──
     let sys_h = 5.556 * units.vh;
     let sys_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), sys_h));
-    draw_module_divider(painter, sys_rect, theme, units);
+    draw_module_divider(&painter, sys_rect, theme, units);
     let month_short = match now.month() {
         1 => "JAN",
         2 => "FEB",
@@ -284,11 +299,24 @@ fn render_left_column(
     };
     let year_str = format!("{}", now.year());
     let day_str = format!("{month_short} {}", now.day());
+    let (up_d, up_h, up_m) = format_uptime_parts(sys.uptime_secs);
+    let uptime_str = format!("{up_d}d{up_h:02}:{up_m:02}");
+    let os_type = if sys.hardware.os_label.is_empty() {
+        std::env::consts::OS
+    } else {
+        sys.hardware.os_label.as_str()
+    };
+    let power_str = match sys.power {
+        PowerState::Charging => "CHARGE".to_owned(),
+        PowerState::Wired => "WIRED".to_owned(),
+        PowerState::Discharging(pct) => format!("{pct}%"),
+        PowerState::DesktopOn => "ON".to_owned(),
+    };
     let sys_cols = [
         (year_str.as_str(), day_str.as_str()),
-        ("UPTIME", "0d00:00"),
-        ("TYPE", std::env::consts::OS),
-        ("POWER", "--%"),
+        ("UPTIME", uptime_str.as_str()),
+        ("TYPE", os_type),
+        ("POWER", power_str.as_str()),
     ];
     let col_w = sys_rect.width() / 4.0;
     let f_sys = font_light((1.15 * units.vh).clamp(8.5, 14.0));
@@ -314,11 +342,26 @@ fn render_left_column(
     // ── Module 3: Hardware Inspector (~4.8vh) ──
     let hw_h = 4.8 * units.vh;
     let hw_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), hw_h));
-    draw_module_divider(painter, hw_rect, theme, units);
+    draw_module_divider(&painter, hw_rect, theme, units);
+    let mfr = if sys.hardware.manufacturer.is_empty() {
+        "PROBING"
+    } else {
+        sys.hardware.manufacturer.as_str()
+    };
+    let model = if sys.hardware.model.is_empty() {
+        "..."
+    } else {
+        sys.hardware.model.as_str()
+    };
+    let chassis = if sys.hardware.chassis.is_empty() {
+        "LINUX"
+    } else {
+        sys.hardware.chassis.as_str()
+    };
     let hw_cols = [
-        ("MANUFACTURER", "PHASE 6"),
-        ("MODEL", "PROBE"),
-        ("CHASSIS", "NATIVE"),
+        ("MANUFACTURER", mfr),
+        ("MODEL", model),
+        ("CHASSIS", chassis),
     ];
     let hw_col_w = hw_rect.width() / 3.0;
     let f_hw = font_light((1.25 * units.vh).clamp(8.5, 14.0));
@@ -339,12 +382,27 @@ fn render_left_column(
             theme.accent_alpha(0.5),
         );
     }
+    if let Some(ref gpu) = sys.gpu {
+        let hw_resp = ui.interact(
+            hw_rect,
+            ui.scope_id().with("zerta_hw_inspector_hover"),
+            Sense::hover(),
+        );
+        hw_resp.on_hover_text(format!(
+            "GPU: {}{}{}",
+            gpu.name,
+            gpu.utilization_pct
+                .map_or_else(String::new, |u| format!(" | {u:.0}%")),
+            gpu.temp_celsius
+                .map_or_else(String::new, |t| format!(" | {t:.0}°C"))
+        ));
+    }
     y += hw_h + 0.7 * units.vh;
 
-    // ── Module 4: CPU Usage Dual-Bank Frame (~16.5vh) ──
+    // ── Module 4: CPU Usage Dual-Bank Streaming Charts (~16.5vh) ──
     let cpu_h = 16.5 * units.vh;
     let cpu_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), cpu_h));
-    draw_module_divider(painter, cpu_rect, theme, units);
+    draw_module_divider(&painter, cpu_rect, theme, units);
     let f_mod_hdr = font_light((1.42 * units.vh).clamp(10.0, 16.0));
     let f_mod_sub = font_light((1.15 * units.vh).clamp(8.5, 13.5));
 
@@ -355,19 +413,50 @@ fn render_left_column(
         f_mod_hdr.clone(),
         theme.accent,
     );
-    painter.text(
-        Pos2::new(cpu_rect.right() - 3.0, cpu_rect.top() + 1.2 * units.vh),
-        Align2::RIGHT_CENTER,
-        "TELEMETRY PHASE 6",
-        f_mod_sub.clone(),
-        theme.accent_alpha(0.5),
-    );
+    if units.aspect != AspectClass::Narrow4x3 {
+        let brand = if sys.hardware.cpu_brand.is_empty() {
+            "CPU"
+        } else {
+            sys.hardware.cpu_brand.as_str()
+        };
+        painter.text(
+            Pos2::new(cpu_rect.right() - 3.0, cpu_rect.top() + 1.2 * units.vh),
+            Align2::RIGHT_CENTER,
+            brand,
+            f_mod_sub.clone(),
+            theme.accent_alpha(0.5),
+        );
+    }
 
     let dashed = Stroke::new(units.hairline(), theme.accent_alpha(0.3));
     let chart_h = 4.167 * units.vh;
-    for bank in 0..2 {
+    let total_cores = sys
+        .cpu
+        .per_core_load_pct
+        .len()
+        .max(sys.hardware.logical_cores)
+        .max(1);
+    let half = (total_cores / 2).max(1);
+    let bank_ranges = [
+        (0..half.min(total_cores), sys.cpu.bank_0_avg_pct),
+        (
+            if half < total_cores {
+                half..total_cores
+            } else {
+                0..total_cores
+            },
+            sys.cpu.bank_1_avg_pct,
+        ),
+    ];
+
+    let trace_stroke = Stroke::new(1.7, theme.accent);
+    for (bank, (core_range, avg_pct)) in bank_ranges.iter().enumerate() {
         let cy = cpu_rect.top() + 2.6 * units.vh + (bank as f32) * (chart_h + 0.9 * units.vh);
-        let bank_label = if bank == 0 { "# 1 - 2" } else { "# 3 - 4" };
+        let bank_label = if core_range.start + 1 >= core_range.end {
+            format!("# {}", core_range.start + 1)
+        } else {
+            format!("# {} - {}", core_range.start + 1, core_range.end)
+        };
         painter.text(
             Pos2::new(cpu_rect.left() + 3.0, cy + chart_h * 0.32),
             Align2::LEFT_CENTER,
@@ -378,27 +467,64 @@ fn render_left_column(
         painter.text(
             Pos2::new(cpu_rect.left() + 3.0, cy + chart_h * 0.72),
             Align2::LEFT_CENTER,
-            "Avg. --%",
+            format!("Avg. {avg_pct}%"),
             f_mod_sub.clone(),
             theme.accent_alpha(0.5),
         );
         let cx0 = cpu_rect.left() + cpu_rect.width() * 0.25;
         let cx1 = cpu_rect.right();
-        draw_dashed_hline(painter, cy, cx0, cx1, dashed, 4.0, 3.0);
-        draw_dashed_hline(painter, cy + chart_h, cx0, cx1, dashed, 4.0, 3.0);
-        // Subtle baseline wave guide
-        painter.line_segment(
-            [
-                Pos2::new(cx0, cy + chart_h * 0.72),
-                Pos2::new(cx1, cy + chart_h * 0.72),
-            ],
-            Stroke::new(1.5, theme.accent_alpha(0.45)),
-        );
+        let chart_w = (cx1 - cx0).max(10.0);
+        draw_dashed_hline(&painter, cy, cx0, cx1, dashed, 4.0, 3.0);
+        draw_dashed_hline(&painter, cy + chart_h, cx0, cx1, dashed, 4.0, 3.0);
+
+        // `50 ms/px` horizontal streaming window matching eDEX-UI's SmoothieChart cadence
+        let window_secs = (f64::from(chart_w) * 0.05).max(5.0);
+        let now_t = sys.sample_clock_secs;
+        let chart_clip = painter.with_clip_rect(Rect::from_min_max(
+            Pos2::new(cx0, cy),
+            Pos2::new(cx1, cy + chart_h),
+        ));
+
+        let mut drew_any = false;
+        for core_idx in core_range.clone() {
+            let Some(series) = sys.cpu_history.get(core_idx) else {
+                continue;
+            };
+            if series.len() < 2 {
+                continue;
+            }
+            let pts: Vec<Pos2> = series
+                .iter()
+                .filter_map(|&(t, load)| {
+                    let age = now_t - t;
+                    if age > window_secs + 1.0 {
+                        return None;
+                    }
+                    let x = cx1 - ((age / window_secs) as f32) * chart_w;
+                    let norm = (load / 100.0).clamp(0.0, 1.0);
+                    let py = cy + chart_h - norm * (chart_h - 2.0) - 1.0;
+                    Some(Pos2::new(x, py))
+                })
+                .collect();
+            if pts.len() >= 2 {
+                chart_clip.add(Shape::line(pts, trace_stroke));
+                drew_any = true;
+            }
+        }
+        if !drew_any {
+            chart_clip.line_segment(
+                [
+                    Pos2::new(cx0, cy + chart_h - 2.0),
+                    Pos2::new(cx1, cy + chart_h - 2.0),
+                ],
+                Stroke::new(1.5, theme.accent_alpha(0.35)),
+            );
+        }
     }
 
     let footer_y = cpu_rect.bottom() - 3.2 * units.vh;
     draw_dashed_hline(
-        painter,
+        &painter,
         footer_y,
         cpu_rect.left() + 4.0,
         cpu_rect.right() - 4.0,
@@ -406,11 +532,30 @@ fn render_left_column(
         4.0,
         3.0,
     );
+    let temp_str = sys
+        .cpu
+        .temp_celsius
+        .map_or_else(|| "--°C".to_owned(), |t| format!("{t:.0}°C"));
+    let spd_str = if sys.cpu.speed_ghz > 0.0 {
+        format!("{:.2}GHz", sys.cpu.speed_ghz)
+    } else {
+        "--GHz".to_owned()
+    };
+    let max_str = if sys.cpu.max_speed_ghz > 0.0 {
+        format!("{:.2}GHz", sys.cpu.max_speed_ghz)
+    } else {
+        "--GHz".to_owned()
+    };
+    let tasks_str = if sys.cpu.total_tasks > 0 {
+        sys.cpu.total_tasks.to_string()
+    } else {
+        "---".to_owned()
+    };
     let cpu_stats = [
-        ("TEMP", "--°C"),
-        ("SPD", "--GHz"),
-        ("MAX", "--GHz"),
-        ("TASKS", "---"),
+        ("TEMP", temp_str.as_str()),
+        ("SPD", spd_str.as_str()),
+        ("MAX", max_str.as_str()),
+        ("TASKS", tasks_str.as_str()),
     ];
     for (i, (lbl, val)) in cpu_stats.iter().enumerate() {
         let cx = cpu_rect.left() + (i as f32 + 0.5) * (cpu_rect.width() / 4.0);
@@ -431,10 +576,10 @@ fn render_left_column(
     }
     y += cpu_h + 0.7 * units.vh;
 
-    // ── Module 5: RAM 40×11 (440-dot) Matrix + Swap Bar (~11.5vh) ──
+    // ── Module 5: RAM 40×11 (440-dot) Live Matrix + Swap Bar (~11.5vh) ──
     let ram_h = 11.2 * units.vh;
     let ram_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), ram_h));
-    draw_module_divider(painter, ram_rect, theme, units);
+    draw_module_divider(&painter, ram_rect, theme, units);
     painter.text(
         Pos2::new(ram_rect.left() + 3.0, ram_rect.top() + 1.2 * units.vh),
         Align2::LEFT_CENTER,
@@ -442,13 +587,23 @@ fn render_left_column(
         f_mod_hdr.clone(),
         theme.accent,
     );
-    painter.text(
-        Pos2::new(ram_rect.right() - 3.0, ram_rect.top() + 1.2 * units.vh),
-        Align2::RIGHT_CENTER,
-        "440-DOT MATRIX",
-        f_mod_sub.clone(),
-        theme.accent_alpha(0.5),
-    );
+    let gib = 1024.0_f64 * 1024.0 * 1024.0;
+    let used_gib = sys.memory.active_bytes as f64 / gib;
+    let total_gib = sys.memory.total_bytes as f64 / gib;
+    let mem_sub = if sys.memory.total_bytes > 0 {
+        format!("USING {used_gib:.1} OUT OF {total_gib:.1} GiB")
+    } else {
+        "PROBING RAM...".to_owned()
+    };
+    if units.aspect != AspectClass::Narrow4x3 {
+        painter.text(
+            Pos2::new(ram_rect.right() - 3.0, ram_rect.top() + 1.2 * units.vh),
+            Align2::RIGHT_CENTER,
+            mem_sub,
+            f_mod_sub.clone(),
+            theme.accent_alpha(0.5),
+        );
+    }
 
     let grid_top = ram_rect.top() + 2.4 * units.vh;
     let grid_h = 5.6 * units.vh;
@@ -459,6 +614,9 @@ fn render_left_column(
     let c_active = theme.accent;
     let c_avail = theme.accent_alpha(0.3);
     let c_free = theme.accent_alpha(0.1);
+    let dist = sys.memory.dot_distribution();
+    let active_end = usize::from(dist.active);
+    let avail_end = active_end.saturating_add(usize::from(dist.available));
 
     let mut dots = Vec::with_capacity(440);
     for (rank, &slot) in state.ram_permutation.iter().enumerate() {
@@ -466,14 +624,14 @@ fn render_left_column(
         let row = (slot % 11) as f32;
         let x = ram_rect.left() + 3.0 + col * cell_w + (cell_w - dot_w) * 0.5;
         let dy = grid_top + row * cell_h + (cell_h - dot_h) * 0.5;
-        let color = if rank < 160 {
+        let color = if rank < active_end {
             c_active
-        } else if rank < 280 {
+        } else if rank < avail_end {
             c_avail
         } else {
             c_free
         };
-        dots.push(egui::Shape::rect_filled(
+        dots.push(Shape::rect_filled(
             Rect::from_min_size(Pos2::new(x, dy), Vec2::new(dot_w, dot_h)),
             0.0,
             color,
@@ -493,6 +651,12 @@ fn render_left_column(
     let bar_x0 = ram_rect.left() + ram_rect.width() * 0.18;
     let bar_w = ram_rect.width() * 0.58;
     let track_h = (0.25 * units.vh).max(2.0);
+    let fill_h = (0.40 * units.vh).max(3.0);
+    let swap_ratio = if sys.memory.swap_total_bytes > 0 {
+        (sys.memory.swap_used_bytes as f32 / sys.memory.swap_total_bytes as f32).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     painter.rect_filled(
         Rect::from_min_size(
             Pos2::new(bar_x0, swap_y - track_h * 0.5),
@@ -501,6 +665,16 @@ fn render_left_column(
         0.0,
         theme.accent_alpha(0.4),
     );
+    if swap_ratio > 0.0 {
+        painter.rect_filled(
+            Rect::from_min_size(
+                Pos2::new(bar_x0, swap_y - fill_h * 0.5),
+                Vec2::new(bar_w * swap_ratio, fill_h),
+            ),
+            0.0,
+            theme.accent,
+        );
+    }
     painter.line_segment(
         [
             Pos2::new(bar_x0 + bar_w, swap_y - 0.5 * units.vh),
@@ -508,19 +682,35 @@ fn render_left_column(
         ],
         Stroke::new(units.hairline(), theme.accent_alpha(0.8)),
     );
+    let swap_gib = sys.memory.swap_used_bytes as f64 / gib;
     painter.text(
         Pos2::new(ram_rect.right() - 3.0, swap_y),
         Align2::RIGHT_CENTER,
-        "0.0 GiB",
+        format!("{swap_gib:.1} GiB"),
         f_mod_sub.clone(),
         theme.accent_alpha(0.5),
     );
     y += ram_h + 0.7 * units.vh;
 
-    // ── Module 6: Top Processes (remaining height) ──
+    // ── Module 6: Top 5 Processes (clickable -> opens Active Processes modal) ──
     let top_h = (inner.bottom() - y).max(6.0 * units.vh);
     let top_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), top_h));
-    draw_module_divider(painter, top_rect, theme, units);
+    draw_module_divider(&painter, top_rect, theme, units);
+
+    let top_resp = ui.interact(
+        top_rect,
+        ui.scope_id().with("zerta_toplist_click"),
+        Sense::click(),
+    );
+    if top_resp.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        painter.rect_filled(top_rect, 0.0, theme.accent_alpha(0.06));
+    }
+    if top_resp.clicked() {
+        state.modals.open_active_processes();
+        state.terminal_view.focused = false;
+    }
+
     painter.text(
         Pos2::new(top_rect.left() + 3.0, top_rect.top() + 1.2 * units.vh),
         Align2::LEFT_CENTER,
@@ -528,20 +718,75 @@ fn render_left_column(
         f_mod_hdr,
         theme.accent,
     );
-    painter.text(
-        Pos2::new(top_rect.right() - 3.0, top_rect.top() + 1.2 * units.vh),
-        Align2::RIGHT_CENTER,
-        "PID | NAME | CPU | MEM",
-        f_mod_sub,
-        theme.accent_alpha(0.5),
-    );
-    painter.text(
-        Pos2::new(top_rect.left() + 3.0, top_rect.top() + 3.6 * units.vh),
-        Align2::LEFT_CENTER,
-        "Awaiting Phase 6 telemetry collector...",
-        font_mono((1.15 * units.vh).clamp(8.5, 13.0)),
-        theme.accent_alpha(0.5),
-    );
+    if units.aspect != AspectClass::Narrow4x3 {
+        painter.text(
+            Pos2::new(top_rect.right() - 3.0, top_rect.top() + 1.2 * units.vh),
+            Align2::RIGHT_CENTER,
+            "PID | NAME | CPU | MEM",
+            f_mod_sub,
+            theme.accent_alpha(0.5),
+        );
+    }
+
+    let row_font = font_mono((1.22 * units.vh).clamp(8.5, 13.5));
+    let row_step = (1.65 * units.vh).clamp(11.0, 19.0);
+    let row_start_y = top_rect.top() + 2.9 * units.vh;
+    if sys.processes.is_empty() {
+        painter.text(
+            Pos2::new(top_rect.left() + 3.0, row_start_y),
+            Align2::LEFT_CENTER,
+            "Collecting process table...",
+            row_font,
+            theme.accent_alpha(0.5),
+        );
+    } else {
+        for (idx, proc) in sys.processes.iter().take(5).enumerate() {
+            let ry = row_start_y + (idx as f32) * row_step;
+            if ry > top_rect.bottom() - 4.0 {
+                break;
+            }
+            let pid_x = top_rect.left() + 3.0;
+            let name_x = top_rect.left() + top_rect.width() * 0.21;
+            let cpu_x = top_rect.right() - top_rect.width() * 0.24;
+            let mem_x = top_rect.right() - 3.0;
+
+            painter.text(
+                Pos2::new(pid_x, ry),
+                Align2::LEFT_CENTER,
+                proc.pid.to_string(),
+                row_font.clone(),
+                theme.accent_alpha(0.75),
+            );
+            let name_short: String = if proc.name.chars().count() > 14 {
+                let mut s: String = proc.name.chars().take(13).collect();
+                s.push('…');
+                s
+            } else {
+                proc.name.clone()
+            };
+            painter.text(
+                Pos2::new(name_x, ry),
+                Align2::LEFT_CENTER,
+                name_short,
+                row_font.clone(),
+                theme.accent,
+            );
+            painter.text(
+                Pos2::new(cpu_x, ry),
+                Align2::RIGHT_CENTER,
+                format!("{:.0}%", proc.cpu_pct),
+                row_font.clone(),
+                theme.accent,
+            );
+            painter.text(
+                Pos2::new(mem_x, ry),
+                Align2::RIGHT_CENTER,
+                format!("{:.0}%", proc.mem_pct),
+                row_font.clone(),
+                theme.accent_alpha(0.75),
+            );
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -624,13 +869,17 @@ fn render_main_shell(
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_right_column(
-    painter: &Painter,
+    ui: &egui::Ui,
     rect: Rect,
+    globe_gpu_ready: bool,
     theme: &ResolvedVisualTheme,
     config: &AppConfig,
     units: ViewportUnits,
+    net: &NetworkSnapshot,
 ) {
+    let painter = ui.painter_at(rect);
     let pad = (1.1 * units.vh).max(6.0);
     let inner = rect.shrink2(Vec2::new(pad, 0.0));
     if inner.width() < 20.0 || inner.height() < 60.0 {
@@ -645,7 +894,7 @@ fn render_right_column(
     // ── Module 1: Network Status (~7.2vh) ──
     let net_h = 7.2 * units.vh;
     let net_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), net_h));
-    draw_module_divider(painter, net_rect, theme, units);
+    draw_module_divider(&painter, net_rect, theme, units);
     painter.text(
         Pos2::new(net_rect.left() + 3.0, net_rect.top() + 1.2 * units.vh),
         Align2::LEFT_CENTER,
@@ -653,21 +902,34 @@ fn render_right_column(
         f_hdr.clone(),
         theme.accent,
     );
-    painter.text(
-        Pos2::new(net_rect.right() - 3.0, net_rect.top() + 1.2 * units.vh),
-        Align2::RIGHT_CENTER,
-        if config.privacy.is_strictly_offline() {
-            "Mode: Offline-First"
-        } else {
-            "Interface: Auto"
-        },
-        f_sub.clone(),
-        theme.accent_alpha(0.5),
-    );
+    let iface_label = match net.selected_iface.as_deref() {
+        Some(iface) => format!("Interface: {iface}"),
+        None if config.privacy.is_strictly_offline() => "Mode: Offline-First".to_owned(),
+        None => "Interface: None".to_owned(),
+    };
+    if units.aspect != AspectClass::Narrow4x3 {
+        painter.text(
+            Pos2::new(net_rect.right() - 3.0, net_rect.top() + 1.2 * units.vh),
+            Align2::RIGHT_CENTER,
+            iface_label,
+            f_sub.clone(),
+            theme.accent_alpha(0.5),
+        );
+    }
+
+    let state_val = if net.online { "ONLINE" } else { "OFFLINE" };
+    let ip_val = net
+        .external_ipv4
+        .or(net.local_ipv4)
+        .map_or_else(|| "--.--.--.--".to_owned(), |ip| ip.to_string());
+    let ping_val = net
+        .ping_ms
+        .map_or_else(|| "--ms".to_owned(), |ms| format!("{ms:.0}ms"));
+
     let cols = [
-        ("STATE", "OFFLINE", 0.0),
-        ("IPv4", "--.--.--.--", 0.27),
-        ("PING", "--ms", 0.76),
+        ("STATE", state_val, 0.0),
+        ("IPv4", ip_val.as_str(), 0.27),
+        ("PING", ping_val.as_str(), 0.76),
     ];
     for (lbl, val, x_frac) in cols {
         let cx = net_rect.left() + net_rect.width() * x_frac + 3.0;
@@ -688,14 +950,14 @@ fn render_right_column(
     }
     y += net_h + 0.8 * units.vh;
 
-    // ── Module 2: World View Globe Frame (square viewport) ──
+    // ── Module 2: World View Native 3D WGSL ENCOM Globe ──
     let globe_side = inner.width().min(28.0 * units.vh);
     let globe_h = globe_side + 4.0 * units.vh;
     let globe_rect = Rect::from_min_size(
         Pos2::new(inner.left(), y),
         Vec2::new(inner.width(), globe_h),
     );
-    draw_module_divider(painter, globe_rect, theme, units);
+    draw_module_divider(&painter, globe_rect, theme, units);
     painter.text(
         Pos2::new(globe_rect.left() + 3.0, globe_rect.top() + 1.2 * units.vh),
         Align2::LEFT_CENTER,
@@ -703,13 +965,15 @@ fn render_right_column(
         f_hdr.clone(),
         theme.accent,
     );
-    painter.text(
-        Pos2::new(globe_rect.right() - 3.0, globe_rect.top() + 1.2 * units.vh),
-        Align2::RIGHT_CENTER,
-        "GLOBAL NETWORK MAP",
-        f_sub.clone(),
-        theme.accent_alpha(0.5),
-    );
+    if units.aspect != AspectClass::Narrow4x3 {
+        painter.text(
+            Pos2::new(globe_rect.right() - 3.0, globe_rect.top() + 1.2 * units.vh),
+            Align2::RIGHT_CENTER,
+            "GLOBAL NETWORK MAP",
+            f_sub.clone(),
+            theme.accent_alpha(0.5),
+        );
+    }
     painter.text(
         Pos2::new(globe_rect.left() + 3.0, globe_rect.top() + 2.8 * units.vh),
         Align2::LEFT_CENTER,
@@ -717,55 +981,81 @@ fn render_right_column(
         f_sub.clone(),
         theme.accent_alpha(0.5),
     );
+    let coord_label = match net.endpoint_geo {
+        Some(geo) => format!("{:.2}, {:.2}", geo.latitude, geo.longitude),
+        None if net.online => "(LOCAL)".to_owned(),
+        None => "(OFFLINE)".to_owned(),
+    };
     painter.text(
         Pos2::new(globe_rect.right() - 3.0, globe_rect.top() + 2.8 * units.vh),
         Align2::RIGHT_CENTER,
-        "(OFFLINE)",
+        coord_label,
         f_sub.clone(),
         theme.accent_alpha(0.5),
     );
 
-    // Subtle geometric globe wireframe preview (replaced by live WGSL 3D ENCOM shader in Phase 6)
-    let center = Pos2::new(
-        globe_rect.center().x,
-        globe_rect.top() + 3.6 * units.vh + globe_side * 0.5,
+    let globe_vp = Rect::from_center_size(
+        Pos2::new(
+            globe_rect.center().x,
+            globe_rect.top() + 3.6 * units.vh + globe_side * 0.5,
+        ),
+        Vec2::splat(globe_side),
     );
-    let radius = (globe_side * 0.40).max(16.0);
-    let globe_stroke = Stroke::new(1.0, theme.accent_alpha(0.28));
-    painter.circle_stroke(center, radius, globe_stroke);
-    painter.circle_stroke(
-        center,
-        radius * 0.72,
-        Stroke::new(1.0, theme.accent_alpha(0.14)),
-    );
-    painter.line_segment(
-        [
-            Pos2::new(center.x - radius, center.y),
-            Pos2::new(center.x + radius, center.y),
-        ],
-        globe_stroke,
-    );
-    painter.line_segment(
-        [
-            Pos2::new(center.x, center.y - radius),
-            Pos2::new(center.x, center.y + radius),
-        ],
-        globe_stroke,
-    );
-    painter.text(
-        center,
-        Align2::CENTER_CENTER,
-        "OFFLINE",
-        font_main((1.8 * units.vh).clamp(11.0, 20.0)),
-        theme.accent,
-    );
+
+    let elapsed_secs = ui.input(|i| i.time) as f32;
+    if globe_gpu_ready {
+        paint_globe_wgpu(
+            &painter,
+            globe_vp,
+            theme,
+            elapsed_secs,
+            net.online,
+            net.endpoint_geo,
+            &net.active_peers,
+        );
+    } else {
+        let center = globe_vp.center();
+        let radius = (globe_side * 0.40).max(16.0);
+        let alpha = if net.online { 0.45 } else { 0.22 };
+        let globe_stroke = Stroke::new(1.0, theme.accent_alpha(alpha));
+        painter.circle_stroke(center, radius, globe_stroke);
+        painter.circle_stroke(
+            center,
+            radius * 0.72,
+            Stroke::new(1.0, theme.accent_alpha(alpha * 0.5)),
+        );
+        painter.line_segment(
+            [
+                Pos2::new(center.x - radius, center.y),
+                Pos2::new(center.x + radius, center.y),
+            ],
+            globe_stroke,
+        );
+        painter.line_segment(
+            [
+                Pos2::new(center.x, center.y - radius),
+                Pos2::new(center.x, center.y + radius),
+            ],
+            globe_stroke,
+        );
+    }
+
+    if !net.online {
+        painter.text(
+            globe_vp.center(),
+            Align2::CENTER_CENTER,
+            "OFFLINE",
+            font_main((1.8 * units.vh).clamp(11.0, 20.0)),
+            theme.accent,
+        );
+    }
     y += globe_h + 0.8 * units.vh;
 
-    // ── Module 3: Network Traffic Mirrored Chart Frame ──
+    // ── Module 3: Network Traffic Mirrored Charts (`70 ms/px`) ──
     let conn_h = (inner.bottom() - y).max(14.0 * units.vh);
     let conn_rect =
         Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), conn_h));
-    draw_module_divider(painter, conn_rect, theme, units);
+    draw_module_divider(&painter, conn_rect, theme, units);
     painter.text(
         Pos2::new(conn_rect.left() + 3.0, conn_rect.top() + 1.2 * units.vh),
         Align2::LEFT_CENTER,
@@ -776,7 +1066,7 @@ fn render_right_column(
     painter.text(
         Pos2::new(conn_rect.right() - 3.0, conn_rect.top() + 1.2 * units.vh),
         Align2::RIGHT_CENTER,
-        "UP / DOWN, MB/S",
+        format!("UP {:.2} DOWN {:.2}", net.tx_mbps, net.rx_mbps),
         f_sub.clone(),
         theme.accent_alpha(0.5),
     );
@@ -790,48 +1080,133 @@ fn render_right_column(
     painter.text(
         Pos2::new(conn_rect.right() - 3.0, conn_rect.top() + 2.8 * units.vh),
         Align2::RIGHT_CENTER,
-        "0B OUT, 0B IN",
+        format!(
+            "{} OUT, {} IN",
+            format_bytes_compact(net.tx_bytes_total),
+            format_bytes_compact(net.rx_bytes_total)
+        ),
         f_sub,
         theme.accent_alpha(0.5),
     );
 
     let graph_top = conn_rect.top() + 4.2 * units.vh;
     let graph_h = (conn_rect.bottom() - graph_top - 0.5 * units.vh).clamp(40.0, 17.4 * units.vh);
-    let mid_y = graph_top + graph_h * 0.5;
-    let dashed = Stroke::new(units.hairline(), theme.accent_alpha(0.3));
-    draw_dashed_hline(
-        painter,
-        graph_top,
-        conn_rect.left(),
-        conn_rect.right(),
-        dashed,
-        4.0,
-        3.0,
-    );
-    draw_dashed_hline(
-        painter,
-        graph_top + graph_h,
-        conn_rect.left(),
-        conn_rect.right(),
-        dashed,
-        4.0,
-        3.0,
-    );
-    // Solid center axis (0.139vh at 0.4 alpha)
+    let half_h = graph_h * 0.5;
+    let mid_y = graph_top + half_h;
+    let gx0 = conn_rect.left();
+    let gx1 = conn_rect.right();
+    let gw = (gx1 - gx0).max(10.0);
+
+    let net_alpha = if net.online { 1.0 } else { 0.30 };
+    let dashed = Stroke::new(units.hairline(), theme.accent_alpha(0.3 * net_alpha));
+    draw_dashed_hline(&painter, graph_top, gx0, gx1, dashed, 4.0, 3.0);
+    draw_dashed_hline(&painter, graph_top + graph_h, gx0, gx1, dashed, 4.0, 3.0);
+
+    // 70 ms/px streaming window & 5000ms vertical grid lines matching `conninfo.class.js`
+    let window_secs = (f64::from(gw) * 0.07).max(10.0);
+    let now_t = net.sample_clock_secs;
+    let grid_stroke = Stroke::new(1.0, theme.accent_alpha(0.18 * net_alpha));
+    let mut grid_t = (now_t / 5.0).floor() * 5.0;
+    while grid_t >= now_t - window_secs {
+        let age = now_t - grid_t;
+        let x = gx1 - ((age / window_secs) as f32) * gw;
+        if x >= gx0 && x <= gx1 {
+            painter.line_segment(
+                [Pos2::new(x, graph_top), Pos2::new(x, graph_top + graph_h)],
+                grid_stroke,
+            );
+        }
+        grid_t -= 5.0;
+    }
+
+    // 3 horizontal subdivisions per half-graph
+    for step in 1..3 {
+        let dy = (step as f32 / 3.0) * half_h;
+        painter.line_segment(
+            [Pos2::new(gx0, mid_y - dy), Pos2::new(gx1, mid_y - dy)],
+            grid_stroke,
+        );
+        painter.line_segment(
+            [Pos2::new(gx0, mid_y + dy), Pos2::new(gx1, mid_y + dy)],
+            grid_stroke,
+        );
+    }
+
+    // Synchronized symmetric Y-scale (`[0..+max_rate]` top upload, `[0..-max_rate]` bottom download)
+    let max_rate = net
+        .traffic_history
+        .iter()
+        .filter(|&&(t, _, _)| now_t - t <= window_secs + 1.0)
+        .fold(0.10_f32, |acc, &(_, up, dn)| acc.max(up).max(dn));
+
+    let graph_clip = painter.with_clip_rect(Rect::from_min_max(
+        Pos2::new(gx0, graph_top),
+        Pos2::new(gx1, graph_top + graph_h),
+    ));
+    let line_stroke = Stroke::new(1.7, theme.accent_alpha(net_alpha));
+    if net.traffic_history.len() >= 2 {
+        let mut up_pts = Vec::with_capacity(net.traffic_history.len());
+        let mut dn_pts = Vec::with_capacity(net.traffic_history.len());
+        for &(t, up, dn) in &net.traffic_history {
+            let age = now_t - t;
+            if age > window_secs + 2.0 {
+                continue;
+            }
+            let x = gx1 - ((age / window_secs) as f32) * gw;
+            let up_norm = (up / max_rate).clamp(0.0, 1.0);
+            let dn_norm = (dn / max_rate).clamp(0.0, 1.0);
+            up_pts.push(Pos2::new(x, mid_y - up_norm * (half_h - 2.0)));
+            dn_pts.push(Pos2::new(x, mid_y + dn_norm * (half_h - 2.0)));
+        }
+        if up_pts.len() >= 2 {
+            graph_clip.add(Shape::line(up_pts, line_stroke));
+            graph_clip.add(Shape::line(dn_pts, line_stroke));
+        }
+    }
+
+    // Solid center axis (`0.139vh` at 0.4 alpha)
     painter.line_segment(
-        [
-            Pos2::new(conn_rect.left(), mid_y),
-            Pos2::new(conn_rect.right(), mid_y),
-        ],
-        Stroke::new((0.139 * units.vh).max(1.25), theme.accent_alpha(0.4)),
+        [Pos2::new(gx0, mid_y), Pos2::new(gx1, mid_y)],
+        Stroke::new(
+            (0.139 * units.vh).max(1.25),
+            theme.accent_alpha(0.4 * net_alpha),
+        ),
+    );
+
+    // Right-edge numeric scale labels (`+max`, `0.00`, `-max`)
+    let scale_font = font_mono(9.5);
+    let scale_color = theme.accent_alpha(0.55 * net_alpha);
+    painter.text(
+        Pos2::new(gx1 - 2.0, graph_top + 6.0),
+        Align2::RIGHT_CENTER,
+        format!("{max_rate:.2}"),
+        scale_font.clone(),
+        scale_color,
     );
     painter.text(
-        Pos2::new(conn_rect.center().x, mid_y),
-        Align2::CENTER_CENTER,
-        "OFFLINE",
-        font_main((1.8 * units.vh).clamp(11.0, 20.0)),
-        theme.accent,
+        Pos2::new(gx1 - 2.0, mid_y - 6.0),
+        Align2::RIGHT_CENTER,
+        "0.00",
+        scale_font.clone(),
+        scale_color,
     );
+    painter.text(
+        Pos2::new(gx1 - 2.0, graph_top + graph_h - 6.0),
+        Align2::RIGHT_CENTER,
+        format!("-{max_rate:.2}"),
+        scale_font,
+        scale_color,
+    );
+
+    if !net.online {
+        painter.text(
+            Pos2::new(conn_rect.center().x, mid_y),
+            Align2::CENTER_CENTER,
+            "OFFLINE",
+            font_main((1.8 * units.vh).clamp(11.0, 20.0)),
+            theme.accent,
+        );
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

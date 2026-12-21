@@ -8,7 +8,8 @@
 - **Phase 2 (Reverse Engineering & Audit)**: Completed
 - **Phase 3 (Architecture, Workspace Scaffolding & Core Crates)**: Completed
 - **Phase 4 (Visual Foundation)**: Completed
-- **Phase 5 (Terminal Engine)**: Completed (`portable-pty 0.9` + `alacritty_terminal 0.26` in-process 5-tab PTY pool with zero listening sockets, ANSI/256/truecolor/`colorFilter` renderer, 1,500-line scrollback, mouse selection & SGR/X10 reporting, `Ctrl+Shift+C`/`V` + safe bracketed paste, direct Linux `/proc` CWD & foreground tracker; `fmt`, strict `clippy`, 69 tests, `cargo audit`, and `cargo deny` passing)
+- **Phase 5 (Terminal Engine)**: Completed (`portable-pty 0.9` + `alacritty_terminal 0.26` in-process 5-tab PTY pool with zero listening sockets, ANSI/256/truecolor/`colorFilter` renderer, 1,500-line scrollback, mouse selection & SGR/X10 reporting, `Ctrl+Shift+C`/`V` + safe bracketed paste, direct Linux `/proc` CWD & foreground tracker)
+- **Phase 6 (System & Network Monitoring + 3D WGSL Globe)**: Completed (unified Tokio system & offline-first network actors, all 9 live HUD monitoring widgets, 440-dot RAM matrix + Swap bar, clickable 8-column sortable `Active Processes` modal, native 3D WGSL ENCOM Globe with 3,937 hex/pent tiles from MIT `grid.json`, mirrored `70 ms/px` UP/DOWN traffic charts; `fmt`, strict `clippy -D warnings`, 82 tests, `cargo audit`, and `cargo deny` passing)
 
 See [`docs/`](docs/) for the full technical analysis, feature inventory, UI specification, Rust architecture, security audit, dependency analysis, implementation roadmap, and testing strategy.
 
@@ -20,10 +21,10 @@ See [`docs/`](docs/) for the full technical analysis, feature inventory, UI spec
 | `crates/core` | `zerta-core` | Shared domain types, ANSI color filter math, `RingSeries`, SQLite `StateDb`, `AudioBackend` trait |
 | `crates/security` | `zerta-security` | POSIX shell quoting, shell/file/symlink/size guards, strict offline-first `PrivacyPolicy`, log redaction |
 | `crates/configuration` | `zerta-configuration` | Typed TOML config/shortcuts/themes, 21 built-in themes, legacy eDEX-UI JSON importer, atomic persistence |
-| `crates/ui` | `zerta-ui` | Responsive `egui`/`wgpu` HUD, SIL OFL-1.1 font loader, augmented-ui chrome, slanted tabs, live terminal cell renderer, draggable modals *(WGSL 3D globe in Phase 6)* |
+| `crates/ui` | `zerta-ui` | Responsive `egui`/`wgpu` HUD, SIL OFL-1.1 font loader, augmented-ui chrome, slanted tabs, live terminal cell renderer, 3D WGSL ENCOM Globe, live telemetry widgets, draggable modals |
 | `crates/terminal` | `zerta-terminal` | In-process `portable-pty` + `alacritty_terminal`, 5 tabs, SGR/X10 mouse + bracketed paste, direct `/proc` CWD & process tracking *(Phase 5 complete)* |
-| `crates/system_monitor` | `zerta-system-monitor` | Unified CPU, RAM, swap, hardware, battery, GPU, and process telemetry *(Phase 6)* |
-| `crates/network_monitor` | `zerta-network-monitor` | Interface stats, RX/TX graphs, opt-in ping/IP, local GeoIP, `/proc/net` peer scanner *(Phase 6)* |
+| `crates/system_monitor` | `zerta-system-monitor` | Unified Tokio CPU, RAM 440-dot, swap, DMI hardware, battery, optional DRM/hwmon GPU, and process telemetry *(Phase 6 complete)* |
+| `crates/network_monitor` | `zerta-network-monitor` | Offline-first Tokio interface stats, RX/TX graphs, opt-in TCP ping & `rustls` external IP, local `.mmdb` GeoIP, `/proc/net/tcp*` peer scanner *(Phase 6 complete)* |
 | `crates/filesystem` | `zerta-filesystem` | CWD-synced dir viewer, watcher, icon matcher, safe viewers/editors *(Phase 7)* |
 | `crates/keyboard` | `zerta-keyboard` | 19 layouts, 13 dead-key composer, physical/virtual sync, Password Mode *(Phase 7)* |
 
@@ -47,7 +48,7 @@ ZERTA operates strictly offline by default:
 - `allow_update_check = false`
 - Zero automatic GeoIP database downloads (loads only user-provided local `.mmdb` databases).
 
-## Running ZERTA (Phase 5 Terminal Engine)
+## Running ZERTA (Phase 6 Telemetry & 3D Globe)
 
 ```bash
 # Validate configuration, themes, shortcuts, and SQLite state headlessly

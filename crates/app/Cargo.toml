@@ -29,19 +29,20 @@ zerta-core.workspace = true
 zerta-security.workspace = true
 zerta-configuration.workspace = true
 zerta-terminal.workspace = true
+zerta-system-monitor.workspace = true
+zerta-network-monitor.workspace = true
 zerta-ui.workspace = true
 eframe.workspace = true
 egui.workspace = true
 egui-wgpu.workspace = true
 wgpu.workspace = true
+tokio.workspace = true
 clap.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
-# Promoted to [dependencies] incrementally in Phases 6–7 as each subsystem activates in `zerta-app`.
-zerta-system-monitor.workspace = true
-zerta-network-monitor.workspace = true
+# Promoted to [dependencies] in Phase 7 as each subsystem activates in `zerta-app`.
 zerta-filesystem.workspace = true
 zerta-keyboard.workspace = true
 tempfile.workspace = true

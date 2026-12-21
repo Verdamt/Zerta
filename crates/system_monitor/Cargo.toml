@@ -13,4 +13,7 @@ description = "Unified system telemetry data contracts (CPU, RAM 440-dot map, sw
 workspace = true
 
 [dependencies]
+sysinfo.workspace = true
+tokio.workspace = true
 serde.workspace = true
+tracing.workspace = true

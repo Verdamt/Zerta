@@ -1,8 +1,21 @@
-//! System telemetry domain models and math contracts for **ZERTA**.
-//!
-//! Unified `sysinfo` + Linux `/proc` & `/sys` collectors will be implemented in Phase 6.
+//! Unified system telemetry service, domain models, Linux `/sys` hardware/power/GPU
+//! probes, and process aggregation/sorting for **ZERTA**.
 
 #![forbid(unsafe_code)]
+
+pub mod collector;
+pub mod linux_sys;
+pub mod processes;
+
+pub use collector::{SystemMonitorConfig, SystemMonitorHandle};
+pub use linux_sys::{
+    format_cpu_brand_short, format_hardware_model, parse_power_state_entries, read_dmi_strings,
+    read_linux_gpu_snapshot, read_power_state, smbios_chassis_label, PowerSupplyEntry,
+};
+pub use processes::{
+    aggregate_and_sort_processes, format_runtime_ddhhmmss, format_uptime_parts, ProcessSortColumn,
+    SortDirection,
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -105,7 +118,7 @@ impl MemorySnapshot {
     }
 }
 
-/// Optional GPU telemetry snapshot (populated where Linux DRM/hwmon/NVML reports metrics).
+/// Optional GPU telemetry snapshot (populated where Linux DRM/hwmon reports metrics).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GpuSnapshot {
     pub name: String,
@@ -125,6 +138,8 @@ pub struct ProcessEntry {
     pub mem_pct: f32,
     pub state: String,
     pub started_unix_secs: u64,
+    #[serde(default)]
+    pub runtime_secs: u64,
 }
 
 /// Immutable system telemetry snapshot shared with the UI thread.
@@ -134,6 +149,10 @@ pub struct SystemSnapshot {
     pub uptime_secs: u64,
     pub power: PowerState,
     pub cpu: CpuSnapshot,
+    /// Per-core timestamped `(elapsed_secs, load_pct)` history for dual-bank streaming charts.
+    pub cpu_history: Vec<Vec<(f64, f32)>>,
+    /// Monotonic collector clock (seconds) matching the latest sample timestamps.
+    pub sample_clock_secs: f64,
     pub memory: MemorySnapshot,
     pub gpu: Option<GpuSnapshot>,
     pub processes: Vec<ProcessEntry>,

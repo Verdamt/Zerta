@@ -1,0 +1,352 @@
+//! Unified Tokio background actor collecting CPU, RAM, swap, DMI hardware, battery,
+//! optional GPU, and process telemetry with zero duplicate polling.
+
+use crate::linux_sys::{
+    format_cpu_brand_short, read_cpu_max_freq_ghz, read_dmi_strings, read_linux_gpu_snapshot,
+    read_power_state,
+};
+use crate::processes::{aggregate_and_sort_processes, ProcessSortColumn, SortDirection};
+use crate::{CpuSnapshot, HardwareInfo, MemorySnapshot, ProcessEntry, SystemSnapshot};
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use sysinfo::{
+    Components, CpuRefreshKind, MemoryRefreshKind, ProcessRefreshKind, ProcessesToUpdate,
+    RefreshKind, System, UpdateKind, Users,
+};
+use tokio::sync::watch;
+
+/// Maximum per-core history samples retained (`120 × 500ms = 60s` sliding window).
+const MAX_CPU_HISTORY_SAMPLES: usize = 120;
+
+/// Configuration options for spawning [`SystemMonitorHandle`].
+#[derive(Debug, Clone)]
+pub struct SystemMonitorConfig {
+    pub exclude_threads_from_toplist: bool,
+}
+
+impl Default for SystemMonitorConfig {
+    fn default() -> Self {
+        Self {
+            exclude_threads_from_toplist: true,
+        }
+    }
+}
+
+/// Handle owning the background system telemetry actor and latest immutable [`SystemSnapshot`].
+#[derive(Debug)]
+pub struct SystemMonitorHandle {
+    rx: watch::Receiver<Arc<SystemSnapshot>>,
+    active_processes_open: Arc<AtomicBool>,
+    exclude_threads: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl SystemMonitorHandle {
+    /// Spawns the unified system telemetry collector onto `rt`.
+    #[must_use]
+    pub fn spawn(
+        rt: &tokio::runtime::Handle,
+        config: SystemMonitorConfig,
+        on_update: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        let active_processes_open = Arc::new(AtomicBool::new(false));
+        let exclude_threads = Arc::new(AtomicBool::new(config.exclude_threads_from_toplist));
+        let stop = Arc::new(AtomicBool::new(false));
+
+        let initial = Arc::new(SystemSnapshot::default());
+        let (tx, rx) = watch::channel(initial);
+
+        let proc_flag = Arc::clone(&active_processes_open);
+        let group_flag = Arc::clone(&exclude_threads);
+        let stop_flag = Arc::clone(&stop);
+
+        let task = rt.spawn(async move {
+            run_collector_loop(tx, proc_flag, group_flag, stop_flag, Arc::new(on_update)).await;
+        });
+
+        Self {
+            rx,
+            active_processes_open,
+            exclude_threads,
+            stop,
+            task: Some(task),
+        }
+    }
+
+    /// Returns the most recent immutable system telemetry snapshot without blocking the UI thread.
+    #[must_use]
+    pub fn latest(&self) -> Arc<SystemSnapshot> {
+        Arc::clone(&self.rx.borrow())
+    }
+
+    /// Raises process polling cadence from 2s to 1s while the `Active Processes` modal is open.
+    pub fn set_active_processes_open(&self, open: bool) {
+        self.active_processes_open.store(open, Ordering::Relaxed);
+    }
+
+    /// Updates thread/name grouping mode dynamically.
+    pub fn set_exclude_threads(&self, exclude: bool) {
+        self.exclude_threads.store(exclude, Ordering::Relaxed);
+    }
+
+    /// Stops the background telemetry task cleanly.
+    pub fn shutdown(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(handle) = self.task.take() {
+            handle.abort();
+        }
+    }
+}
+
+impl Drop for SystemMonitorHandle {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+async fn run_collector_loop(
+    tx: watch::Sender<Arc<SystemSnapshot>>,
+    active_processes_open: Arc<AtomicBool>,
+    exclude_threads: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    on_update: Arc<dyn Fn() + Send + Sync>,
+) {
+    let mut sys = match System::new_with_specifics(
+        RefreshKind::nothing()
+            .with_cpu(CpuRefreshKind::everything())
+            .with_memory(MemoryRefreshKind::everything()),
+    ) {
+        Ok(s) => s,
+        Err(err) => {
+            tracing::error!(error = %err, "Failed to initialize sysinfo::System");
+            return;
+        }
+    };
+
+    let mut components = Components::new_with_refreshed_list().ok();
+    let mut users = Users::new_with_refreshed_list().ok();
+
+    // Cached static hardware info (queried ONCE at startup, fixing eDEX-UI's 20s DMI polling)
+    let (manufacturer, model, chassis) = read_dmi_strings();
+    let raw_cpu_brand = sys
+        .cpus()
+        .first()
+        .map_or_else(|| "CPU".to_owned(), |c| c.brand().to_owned());
+    let cpu_brand = format_cpu_brand_short(&raw_cpu_brand);
+    let logical_cores = sys.cpus().len().max(1);
+    let max_speed_ghz = read_cpu_max_freq_ghz().unwrap_or_else(|| {
+        let max_mhz = sys.cpus().iter().map(|c| c.frequency()).max().unwrap_or(0);
+        (max_mhz as f32) / 1000.0
+    });
+    let os_label = std::env::consts::OS.to_owned();
+
+    let hardware = HardwareInfo {
+        manufacturer,
+        model,
+        chassis,
+        cpu_brand,
+        logical_cores,
+        os_label,
+    };
+
+    let start_instant = Instant::now();
+    let mut per_core_history: Vec<VecDeque<(f64, f32)>> =
+        vec![VecDeque::with_capacity(MAX_CPU_HISTORY_SAMPLES); logical_cores];
+
+    let mut cached_memory = read_memory_snapshot(&sys);
+    let mut cached_power = read_power_state();
+    let mut cached_gpu = read_linux_gpu_snapshot();
+    let mut cached_processes: Vec<ProcessEntry> = Vec::new();
+    let mut cached_total_tasks: usize = 0;
+
+    let mut tick: u64 = 0;
+    let mut interval = tokio::time::interval(Duration::from_millis(500));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    while !stop.load(Ordering::Acquire) {
+        interval.tick().await;
+        if stop.load(Ordering::Acquire) {
+            break;
+        }
+
+        let elapsed_secs = start_instant.elapsed().as_secs_f64();
+
+        // 1. CPU usage & frequency (every 500ms)
+        sys.refresh_cpu_specifics(CpuRefreshKind::nothing().with_usage().with_frequency());
+        let cpus = sys.cpus();
+        let mut loads = Vec::with_capacity(cpus.len());
+        let mut freq_sum_mhz: u64 = 0;
+        for (idx, cpu) in cpus.iter().enumerate() {
+            let load = cpu.usage().clamp(0.0, 100.0);
+            loads.push(load);
+            freq_sum_mhz = freq_sum_mhz.saturating_add(cpu.frequency());
+            if let Some(hist) = per_core_history.get_mut(idx) {
+                if hist.len() >= MAX_CPU_HISTORY_SAMPLES {
+                    hist.pop_front();
+                }
+                hist.push_back((elapsed_secs, load));
+            }
+        }
+        let speed_ghz = if cpus.is_empty() {
+            0.0
+        } else {
+            (freq_sum_mhz as f32 / cpus.len() as f32) / 1000.0
+        };
+        let effective_max_ghz = max_speed_ghz.max(speed_ghz);
+
+        let split = (loads.len() / 2).max(1);
+        let bank_0_avg_pct = avg_pct(&loads[..split.min(loads.len())]);
+        let bank_1_avg_pct = if split < loads.len() {
+            avg_pct(&loads[split..])
+        } else {
+            bank_0_avg_pct
+        };
+
+        // 2. Memory, Swap, Battery, Temperature & GPU (every 1.5s = every 3 ticks, plus tick 0)
+        if tick == 0 || tick.is_multiple_of(3) {
+            sys.refresh_memory_specifics(MemoryRefreshKind::everything());
+            cached_memory = read_memory_snapshot(&sys);
+            cached_power = read_power_state();
+            cached_gpu = read_linux_gpu_snapshot();
+            if let Some(ref mut comps) = components {
+                comps.refresh(false);
+            }
+        }
+
+        let temp_celsius = components.as_ref().and_then(pick_cpu_temp_celsius);
+
+        // 3. Processes (every 1s when Active Processes modal open, else every 2s, plus tick 0)
+        let proc_period = if active_processes_open.load(Ordering::Relaxed) {
+            2
+        } else {
+            4
+        };
+        if tick == 0 || tick.is_multiple_of(proc_period) {
+            let proc_kind = ProcessRefreshKind::nothing()
+                .with_cpu()
+                .with_memory()
+                .with_user(UpdateKind::OnlyIfNotSet);
+            sys.refresh_processes_specifics(ProcessesToUpdate::All, true, proc_kind);
+            if tick.is_multiple_of(40) {
+                if let Some(ref mut u) = users {
+                    u.refresh();
+                }
+            }
+            let total_mem_f = cached_memory.total_bytes.max(1) as f64;
+            let raw_procs: Vec<ProcessEntry> = sys
+                .processes()
+                .values()
+                .map(|p| {
+                    let user_name = p
+                        .user_id()
+                        .and_then(|uid| users.as_ref().and_then(|u| u.get_user_by_id(uid)))
+                        .map_or_else(|| "-".to_owned(), |u| u.name().to_owned());
+                    let mem_pct =
+                        ((p.memory() as f64 / total_mem_f) * 100.0).clamp(0.0, 100.0) as f32;
+                    ProcessEntry {
+                        pid: p.pid().as_u32(),
+                        name: p.name().to_string_lossy().into_owned(),
+                        user: user_name,
+                        cpu_pct: p.cpu_usage().max(0.0),
+                        mem_pct,
+                        state: format!("{:?}", p.status()),
+                        started_unix_secs: p.start_time(),
+                        runtime_secs: p.run_time(),
+                    }
+                })
+                .collect();
+            cached_total_tasks = raw_procs.len();
+            cached_processes = aggregate_and_sort_processes(
+                &raw_procs,
+                exclude_threads.load(Ordering::Relaxed),
+                ProcessSortColumn::DefaultScore,
+                SortDirection::Descending,
+            );
+        }
+
+        let uptime_secs = System::uptime().unwrap_or(0);
+        let cpu_history = per_core_history
+            .iter()
+            .map(|dq| dq.iter().copied().collect())
+            .collect();
+
+        let snapshot = Arc::new(SystemSnapshot {
+            hardware: hardware.clone(),
+            uptime_secs,
+            power: cached_power,
+            cpu: CpuSnapshot {
+                per_core_load_pct: loads,
+                bank_0_avg_pct,
+                bank_1_avg_pct,
+                temp_celsius,
+                speed_ghz,
+                max_speed_ghz: effective_max_ghz,
+                total_tasks: cached_total_tasks,
+            },
+            cpu_history,
+            sample_clock_secs: elapsed_secs,
+            memory: cached_memory.clone(),
+            gpu: cached_gpu.clone(),
+            processes: cached_processes.clone(),
+        });
+
+        if tx.send(snapshot).is_err() {
+            break;
+        }
+        on_update();
+        tick = tick.wrapping_add(1);
+    }
+}
+
+fn read_memory_snapshot(sys: &System) -> MemorySnapshot {
+    let total = sys.total_memory();
+    let available = sys.available_memory();
+    let free = sys.free_memory();
+    let active = total.saturating_sub(available);
+    MemorySnapshot {
+        total_bytes: total,
+        active_bytes: active,
+        available_bytes: available,
+        free_bytes: free,
+        swap_total_bytes: sys.total_swap(),
+        swap_used_bytes: sys.used_swap(),
+    }
+}
+
+fn avg_pct(slice: &[f32]) -> u8 {
+    if slice.is_empty() {
+        return 0;
+    }
+    let sum: f32 = slice.iter().copied().sum();
+    (sum / slice.len() as f32).round().clamp(0.0, 100.0) as u8
+}
+
+fn pick_cpu_temp_celsius(components: &Components) -> Option<f32> {
+    let mut best_preferred: Option<f32> = None;
+    let mut best_any: Option<f32> = None;
+
+    for comp in components {
+        let Some(temp) = comp.temperature() else {
+            continue;
+        };
+        if !temp.is_finite() || temp <= 0.0 || temp >= 150.0 {
+            continue;
+        }
+        let label = comp.label().to_ascii_lowercase();
+        if label.contains("package")
+            || label.contains("tctl")
+            || label.contains("tdie")
+            || label.contains("core")
+            || label.contains("cpu")
+        {
+            best_preferred = Some(best_preferred.map_or(temp, |prev| prev.max(temp)));
+        } else {
+            best_any = Some(best_any.map_or(temp, |prev| prev.max(temp)));
+        }
+    }
+
+    best_preferred.or(best_any)
+}

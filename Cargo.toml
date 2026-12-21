@@ -71,6 +71,17 @@ wgpu = "30.0"
 portable-pty = "0.9"
 alacritty_terminal = "0.26"
 parking_lot = "0.12"
+tokio = { version = "1.55", features = ["rt-multi-thread", "net", "time", "sync", "io-util"] }
+
+# System & network telemetry + 3D globe math (Phase 6+)
+sysinfo = "0.40"
+maxminddb = "0.34"
+glam = "0.34"
+bytemuck = "1.25"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rustls-native-certs = "0.8"
+rustls-pki-types = "1.15"
 
 # Logging & diagnostics
 tracing = "0.1"

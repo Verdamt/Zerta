@@ -6,6 +6,7 @@
 
 pub mod chrome;
 pub mod fonts;
+pub mod globe;
 pub mod hud;
 pub mod layout;
 pub mod modals;
@@ -20,6 +21,10 @@ pub use chrome::{
 pub use fonts::{
     build_font_definitions, font_light, font_main, font_mono, LoadedFontsReport, FAMILY_LIGHT,
     FAMILY_MAIN, FAMILY_MONO,
+};
+pub use globe::{
+    init_globe_gpu_resources, map_lat_lon_to_xyz, paint_globe_wgpu, parse_globe_mesh,
+    resolve_globe_tile_rgb, GlobeFrameParams, GlobeGpuResources, ParsedGlobeMesh, GLOBE_RADIUS,
 };
 pub use hud::{render_hud, HudActions, HudState};
 pub use layout::{clamp_16x9_window_size, AspectClass, LayoutGeometry, PanelRect, ViewportUnits};

@@ -8,8 +8,12 @@ use egui::{
 use zerta_configuration::list_builtin_themes;
 use zerta_core::{LayoutPreset, ModalKind, VERSION};
 use zerta_security::PrivacyPolicy;
+use zerta_system_monitor::{
+    aggregate_and_sort_processes, format_runtime_ddhhmmss, ProcessEntry, ProcessSortColumn,
+    SortDirection,
+};
 
-/// Shared read-only viewport, theme, and privacy context passed into [`ModalManager::render`].
+/// Shared read-only viewport, theme, privacy, and telemetry context passed into [`ModalManager::render`].
 #[derive(Debug)]
 pub struct ModalRenderContext<'a> {
     pub viewport: Rect,
@@ -18,6 +22,8 @@ pub struct ModalRenderContext<'a> {
     pub privacy: &'a PrivacyPolicy,
     pub layout_override: Option<LayoutPreset>,
     pub solid_background: bool,
+    pub processes: &'a [ProcessEntry],
+    pub exclude_threads_from_toplist: bool,
 }
 
 /// Duration of the eDEX-UI modal close blink animation (`modal.class.js:65`).
@@ -33,6 +39,7 @@ pub enum ModalAction {
     SwitchTheme(String),
     OverrideLayout(Option<LayoutPreset>),
     ToggleSolidBackground,
+    ToggleExcludeThreads,
     OpenModal {
         kind: ModalKind,
         title: String,
@@ -46,6 +53,10 @@ pub enum ModalContent {
     Message(String),
     ThemeAndLayoutSwitcher,
     PrivacyInspector,
+    ActiveProcesses {
+        sort_column: ProcessSortColumn,
+        sort_direction: SortDirection,
+    },
 }
 
 /// Runtime state of a single floating draggable ZERTA modal.
@@ -93,11 +104,16 @@ impl ModalManager {
         content: ModalContent,
     ) -> ModalId {
         // Avoid duplicating single-instance utility modals
-        if matches!(
+        let is_singleton = matches!(
             content,
-            ModalContent::ThemeAndLayoutSwitcher | ModalContent::PrivacyInspector
-        ) {
-            if let Some(idx) = self.modals.iter().position(|m| m.content == content) {
+            ModalContent::ThemeAndLayoutSwitcher
+                | ModalContent::PrivacyInspector
+                | ModalContent::ActiveProcesses { .. }
+        );
+        if is_singleton {
+            if let Some(idx) = self.modals.iter().position(|m| {
+                std::mem::discriminant(&m.content) == std::mem::discriminant(&content)
+            }) {
                 let id = self.modals[idx].id;
                 self.focus(id);
                 return id;
@@ -275,10 +291,10 @@ impl ModalManager {
                             .id_salt(("zerta_modal_scroll", id.0))
                             .max_height(max_body_h)
                             .auto_shrink([false, true])
-                            .show(ui, |ui| match &modal.content {
+                            .show(ui, |ui| match &mut modal.content {
                                 ModalContent::Message(msg) => {
                                     ui.label(
-                                        egui::RichText::new(msg)
+                                        egui::RichText::new(msg.as_str())
                                             .font(font_light((1.8 * units.vh).clamp(12.0, 20.0)))
                                             .color(theme.accent),
                                     );
@@ -295,6 +311,21 @@ impl ModalManager {
                                 }
                                 ModalContent::PrivacyInspector => {
                                     render_privacy_inspector_body(ui, theme, units, privacy);
+                                }
+                                ModalContent::ActiveProcesses {
+                                    sort_column,
+                                    sort_direction,
+                                } => {
+                                    render_active_processes_body(
+                                        ui,
+                                        theme,
+                                        units,
+                                        rctx.processes,
+                                        rctx.exclude_threads_from_toplist,
+                                        sort_column,
+                                        sort_direction,
+                                        &mut actions,
+                                    );
                                 }
                             });
 
@@ -377,6 +408,27 @@ impl ModalManager {
             Some(format!("v{VERSION}")),
             ModalContent::PrivacyInspector,
         )
+    }
+
+    /// Helper to open the draggable 8-column sortable `Active Processes` modal (`SYS-09`).
+    pub fn open_active_processes(&mut self) -> ModalId {
+        self.open(
+            ModalKind::Custom,
+            "Active Processes",
+            Some("1s LIVE".to_owned()),
+            ModalContent::ActiveProcesses {
+                sort_column: ProcessSortColumn::DefaultScore,
+                sort_direction: SortDirection::Descending,
+            },
+        )
+    }
+
+    /// Returns `true` while the `Active Processes` modal is open (enables 1s process polling).
+    #[must_use]
+    pub fn has_active_processes_open(&self) -> bool {
+        self.modals
+            .iter()
+            .any(|m| matches!(m.content, ModalContent::ActiveProcesses { .. }))
     }
 }
 
@@ -574,6 +626,148 @@ fn render_privacy_inspector_body(
             theme.accent_alpha(0.65),
         );
         ui.add_space(4.0);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_active_processes_body(
+    ui: &mut egui::Ui,
+    theme: &ResolvedVisualTheme,
+    units: ViewportUnits,
+    processes: &[ProcessEntry],
+    exclude_threads: bool,
+    sort_col: &mut ProcessSortColumn,
+    sort_dir: &mut SortDirection,
+    actions: &mut Vec<ModalAction>,
+) {
+    let hdr_font = font_main((1.35 * units.vh).clamp(10.0, 15.0));
+    let row_font = font_mono((1.25 * units.vh).clamp(9.5, 14.0));
+
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(format!("PROCESSES: {}", processes.len()))
+                .font(hdr_font.clone())
+                .color(theme.accent_alpha(0.8)),
+        );
+        ui.add_space(12.0);
+        let grp_label = if exclude_threads {
+            "GROUP BY NAME: ON"
+        } else {
+            "GROUP BY NAME: OFF"
+        };
+        if modal_button(ui, grp_label, theme, units).clicked() {
+            actions.push(ModalAction::ToggleExcludeThreads);
+        }
+    });
+    ui.add_space(0.6 * units.vh);
+
+    let sorted = aggregate_and_sort_processes(processes, false, *sort_col, *sort_dir);
+
+    let columns: [(&str, ProcessSortColumn); 8] = [
+        ("PID", ProcessSortColumn::Pid),
+        ("NAME", ProcessSortColumn::Name),
+        ("USER", ProcessSortColumn::User),
+        ("CPU", ProcessSortColumn::Cpu),
+        ("MEM", ProcessSortColumn::Memory),
+        ("STATE", ProcessSortColumn::State),
+        ("STARTED", ProcessSortColumn::Started),
+        ("RUNTIME", ProcessSortColumn::Runtime),
+    ];
+
+    egui::Grid::new("zerta_active_processes_grid")
+        .num_columns(8)
+        .striped(true)
+        .spacing(Vec2::new(10.0, 3.0))
+        .show(ui, |ui| {
+            for (title, col) in columns {
+                let indicator = if *sort_col == col {
+                    match *sort_dir {
+                        SortDirection::Descending => " ▼",
+                        SortDirection::Ascending => " ▲",
+                    }
+                } else {
+                    ""
+                };
+                let btn = egui::Button::new(
+                    egui::RichText::new(format!("{title}{indicator}"))
+                        .font(hdr_font.clone())
+                        .color(theme.accent),
+                )
+                .frame(false);
+                if ui.add(btn).clicked() {
+                    if *sort_col == col {
+                        if *sort_dir == SortDirection::Descending {
+                            *sort_dir = SortDirection::Ascending;
+                        } else {
+                            *sort_col = ProcessSortColumn::DefaultScore;
+                            *sort_dir = SortDirection::Descending;
+                        }
+                    } else {
+                        *sort_col = col;
+                        *sort_dir = SortDirection::Descending;
+                    }
+                }
+            }
+            ui.end_row();
+
+            for proc in sorted.iter().take(120) {
+                let short_name = truncate_str(&proc.name, 22);
+                let short_user = truncate_str(&proc.user, 12);
+                let started = format_unix_hhmmss(proc.started_unix_secs);
+                let runtime = format_runtime_ddhhmmss(proc.runtime_secs);
+
+                ui.label(egui::RichText::new(proc.pid.to_string()).font(row_font.clone()));
+                ui.label(egui::RichText::new(short_name).font(row_font.clone()));
+                ui.label(
+                    egui::RichText::new(short_user)
+                        .font(row_font.clone())
+                        .color(theme.accent_alpha(0.75)),
+                );
+                ui.label(
+                    egui::RichText::new(format!("{:.1}%", proc.cpu_pct)).font(row_font.clone()),
+                );
+                ui.label(
+                    egui::RichText::new(format!("{:.1}%", proc.mem_pct)).font(row_font.clone()),
+                );
+                ui.label(
+                    egui::RichText::new(truncate_str(&proc.state, 8))
+                        .font(row_font.clone())
+                        .color(theme.accent_alpha(0.7)),
+                );
+                ui.label(
+                    egui::RichText::new(started)
+                        .font(row_font.clone())
+                        .color(theme.accent_alpha(0.7)),
+                );
+                ui.label(
+                    egui::RichText::new(runtime)
+                        .font(row_font.clone())
+                        .color(theme.accent_alpha(0.8)),
+                );
+                ui.end_row();
+            }
+        });
+}
+
+fn truncate_str(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        s.to_owned()
+    } else {
+        let mut out: String = s.chars().take(max_chars.saturating_sub(1)).collect();
+        out.push('…');
+        out
+    }
+}
+
+fn format_unix_hhmmss(unix_secs: u64) -> String {
+    if unix_secs == 0 {
+        return "--:--:--".to_owned();
+    }
+    if let Ok(ts) = jiff::Timestamp::from_second(unix_secs as i64) {
+        let zdt = ts.to_zoned_datetime(jiff::tz::TimeZone::system());
+        format!("{:02}:{:02}:{:02}", zdt.hour(), zdt.minute(), zdt.second())
+    } else {
+        "--:--:--".to_owned()
     }
 }
 

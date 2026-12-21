@@ -1,6 +1,6 @@
 # ZERTA — Implementation Roadmap (Phases 1–9)
 
-**Document Status:** Updated through Phase 5 (Terminal Engine Completed)  
+**Document Status:** Updated through Phase 6 (System & Network Monitoring + 3D WGSL ENCOM Globe Completed)  
 **Methodology:** Incremental, compilation-checked, visually and functionally verified phases. No phase advances until its exit criteria pass on real hardware.
 
 ---
@@ -14,7 +14,7 @@
 | **Phase 3** | Architecture & Scaffolding | **COMPLETED** | Workspace `Cargo.toml`, 10 crates, `LICENSE`/`THIRD_PARTY_NOTICES.md`, `core`, `configuration`, and `security` crates implemented & verified (`fmt`, `clippy`, 41 tests, `cargo audit`, `cargo deny`) |
 | **Phase 4** | Visual Foundation | **COMPLETED** | `eframe 0.38.1` / `egui 0.38.1` / `wgpu 30.0.2` (+GL fallback verified live on Intel Haswell), bundled SIL OFL-1.1 Saira/Fira fonts + `~/.config/zerta/fonts/`, dot grid, 21 themes + 6 layout presets, augmented-ui chrome, slanted 5-tab bar, draggable multi-modals, 54/54 tests |
 | **Phase 5** | Terminal Engine | **COMPLETED** | In-process `portable-pty 0.9` + `alacritty_terminal 0.26` (zero listening sockets), 5 slanted tabs, ANSI/256/truecolor/`colorFilter` renderer, 1,500-line scrollback, mouse selection & SGR/X10 reporting, `Ctrl+Shift+C`/`V` + safe bracketed paste, direct Linux `/proc` CWD & `tpgid` tracker, 69/69 tests |
-| **Phase 6** | System & Network Monitoring | Pending | Clock, Sysinfo, HardwareInspector, Cpuinfo dual charts, RAM 440-dot matrix, Toplist + Active Processes modal, Netstat, 3D WGSL ENCOM Globe, Conninfo mirrored charts |
+| **Phase 6** | System & Network Monitoring | **COMPLETED** | Unified Tokio `zerta-system-monitor` & offline-first `zerta-network-monitor` actors, Clock, Sysinfo, HardwareInspector (+ DRM/hwmon GPU tooltip), Cpuinfo dual `50 ms/px` charts, 440-dot RAM matrix + Swap bar, Toplist + sortable 8-column `Active Processes` modal, Netstat, native 3D WGSL ENCOM Globe (3,937 MIT `grid.json` tiles, 6 satellites, peer pins), Conninfo mirrored `70 ms/px` charts, 82/82 tests |
 | **Phase 7** | Remaining Features & Polish | Pending | Filesystem grid/list/disks/icons/viewers, Virtual Keyboard (19 layouts + dead keys + Password Mode), FuzzyFinder, Settings/Shortcuts modals, Boot log + ZERTA glitch intro, Audio SFX |
 | **Phase 8** | Verification & Benchmarking | Pending | Side-by-side screenshot parity audit, full test & security suite, `cargo audit`/`deny`, real Haswell/3.7 GiB RAM benchmarks |
 | **Phase 9** | Release & Packaging | Pending | Linux `.deb` + AppImage + tarball, `.desktop` & ZERTA icon set, user/admin docs, tagged release build |

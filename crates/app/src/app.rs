@@ -6,13 +6,15 @@ use zerta_configuration::{load_theme, AppConfig, AppPaths, ShortcutsConfig};
 use zerta_core::{
     AudioCue, AudioService, ModalKind, StateDb, Theme, WindowState, PRODUCT_NAME, VERSION,
 };
+use zerta_network_monitor::{NetworkMonitorConfig, NetworkMonitorHandle, NetworkSnapshot};
+use zerta_system_monitor::{SystemMonitorConfig, SystemMonitorHandle, SystemSnapshot};
 use zerta_terminal::{
     RepaintCallback, SessionSpec, TerminalBackend, TerminalLifecycleEvent, TerminalManager,
     MAX_TERMINAL_TABS,
 };
 use zerta_ui::{
-    build_font_definitions, clamp_16x9_window_size, render_hud, HudActions, HudState, ModalAction,
-    ModalContent, ResolvedVisualTheme, TerminalAction,
+    build_font_definitions, clamp_16x9_window_size, init_globe_gpu_resources, render_hud,
+    HudActions, HudState, ModalAction, ModalContent, ResolvedVisualTheme, TerminalAction,
 };
 
 /// Startup dependencies handed into [`ZertaApp::new`] inside `eframe`'s `CreationContext`.
@@ -114,6 +116,10 @@ pub(crate) struct ZertaApp {
     window_state: WindowState,
     geometry_tracker: WindowGeometryTracker,
     terminals: TerminalManager,
+    telemetry_runtime: Option<tokio::runtime::Runtime>,
+    system_monitor: Option<SystemMonitorHandle>,
+    network_monitor: Option<NetworkMonitorHandle>,
+    last_terminal_gen_scanned: u64,
     audio: AudioService,
     hud: HudState,
     _instance_lock: SingleInstanceLock,
@@ -159,6 +165,12 @@ impl ZertaApp {
         let audio = AudioService::silent(config.audio.clone());
         let mut hud = HudState::new(renderer_label, fonts_summary);
 
+        // Initialize native 3D WGSL ENCOM Globe GPU pipeline once in CallbackResources
+        hud.globe_gpu_ready = cc
+            .wgpu_render_state
+            .as_ref()
+            .is_some_and(init_globe_gpu_resources);
+
         let repaint_ctx = cc.egui_ctx.clone();
         let repaint = RepaintCallback::new(move || repaint_ctx.request_repaint());
         let mut terminals = TerminalManager::new(repaint);
@@ -180,6 +192,45 @@ impl ZertaApp {
             hud.tab_labels = terminals.tab_labels();
         }
 
+        // Bounded Tokio runtime (`<= 4` workers) hosting unified System & Network telemetry actors
+        let worker_threads =
+            std::thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
+        let telemetry_runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(worker_threads)
+            .thread_name("zerta-telemetry")
+            .enable_all()
+            .build()
+            .map_err(|err| {
+                tracing::error!(error = %err, "Failed to start Tokio telemetry runtime");
+                err
+            })
+            .ok();
+
+        let (system_monitor, network_monitor) = if let Some(ref rt) = telemetry_runtime {
+            let sys_ctx = cc.egui_ctx.clone();
+            let sys_handle = SystemMonitorHandle::spawn(
+                rt.handle(),
+                SystemMonitorConfig {
+                    exclude_threads_from_toplist: config.exclude_threads_from_toplist,
+                },
+                move || sys_ctx.request_repaint(),
+            );
+
+            let net_ctx = cc.egui_ctx.clone();
+            let net_handle = NetworkMonitorHandle::spawn(
+                rt.handle(),
+                NetworkMonitorConfig {
+                    preferred_iface: config.iface.clone(),
+                    privacy: config.privacy.clone(),
+                    experimental_globe_features: config.experimental_globe_features,
+                },
+                move || net_ctx.request_repaint(),
+            );
+            (Some(sys_handle), Some(net_handle))
+        } else {
+            (None, None)
+        };
+
         Self {
             paths,
             config,
@@ -190,6 +241,10 @@ impl ZertaApp {
             window_state,
             geometry_tracker: WindowGeometryTracker::new(start_fullscreen, cli_windowed),
             terminals,
+            telemetry_runtime,
+            system_monitor,
+            network_monitor,
+            last_terminal_gen_scanned: 0,
             audio,
             hud,
             _instance_lock: instance_lock,
@@ -520,9 +575,38 @@ impl eframe::App for ZertaApp {
             self.hud.modals.is_empty() && self.hud.terminal_view.focused,
         );
 
+        if let Some(ref sys) = self.system_monitor {
+            sys.set_active_processes_open(self.hud.modals.has_active_processes_open());
+        }
+
         let term_snapshot = self
             .terminals
             .snapshot(active_tab, self.visual_theme.cursor_style);
+
+        // Opt-in terminal IPv4 extraction for temporary 3D globe pins (`TERM-14`, disabled by default)
+        if self.config.experimental_globe_features {
+            if let (Some(ref snap), Some(ref net)) = (&term_snapshot, &self.network_monitor) {
+                if snap.generation != self.last_terminal_gen_scanned {
+                    self.last_terminal_gen_scanned = snap.generation;
+                    if let Some(text) = self.terminals.visible_text(active_tab) {
+                        net.ingest_terminal_text(&text);
+                    }
+                }
+            }
+        }
+
+        let sys_snap = self
+            .system_monitor
+            .as_ref()
+            .map(SystemMonitorHandle::latest);
+        let net_snap = self
+            .network_monitor
+            .as_ref()
+            .map(NetworkMonitorHandle::latest);
+        let empty_sys = SystemSnapshot::default();
+        let empty_net = NetworkSnapshot::default();
+        let sys_ref = sys_snap.as_deref().unwrap_or(&empty_sys);
+        let net_ref = net_snap.as_deref().unwrap_or(&empty_net);
 
         let mut hud_actions = HudActions::default();
         CentralPanel::default()
@@ -534,6 +618,8 @@ impl eframe::App for ZertaApp {
                     &self.visual_theme,
                     &self.config,
                     term_snapshot.as_ref(),
+                    sys_ref,
+                    net_ref,
                 );
             });
 
@@ -548,6 +634,13 @@ impl eframe::App for ZertaApp {
                 ModalAction::ToggleSolidBackground => {
                     self.hud.solid_background = !self.hud.solid_background;
                 }
+                ModalAction::ToggleExcludeThreads => {
+                    self.config.exclude_threads_from_toplist =
+                        !self.config.exclude_threads_from_toplist;
+                    if let Some(ref sys) = self.system_monitor {
+                        sys.set_exclude_threads(self.config.exclude_threads_from_toplist);
+                    }
+                }
                 ModalAction::OpenModal { kind, title, body } => {
                     self.hud
                         .modals
@@ -556,12 +649,29 @@ impl eframe::App for ZertaApp {
             }
         }
 
-        // Gentle clock & cursor-blink tick (4 Hz) keeps idle CPU near zero; PTY output wakes immediately
-        ctx.request_repaint_after(Duration::from_millis(250));
+        // Smooth 60 FPS during 2s globe intro sweep, 30 FPS steady orbit, or 4 Hz when globe is offline
+        let elapsed_secs = ctx.input(|i| i.time);
+        let repaint_interval = if self.hud.globe_gpu_ready && elapsed_secs < 2.2 {
+            Duration::from_millis(16)
+        } else if self.hud.globe_gpu_ready && net_ref.online {
+            Duration::from_millis(33)
+        } else {
+            Duration::from_millis(250)
+        };
+        ctx.request_repaint_after(repaint_interval);
     }
 
     fn on_exit(&mut self) {
         self.terminals.close_all();
+        if let Some(mut sys) = self.system_monitor.take() {
+            sys.shutdown();
+        }
+        if let Some(mut net) = self.network_monitor.take() {
+            net.shutdown();
+        }
+        if let Some(rt) = self.telemetry_runtime.take() {
+            rt.shutdown_timeout(Duration::from_millis(250));
+        }
         if let Err(err) = self.state_db.save_window_state(&self.window_state) {
             tracing::warn!(error = %err, "Failed to persist final window state on exit");
         }

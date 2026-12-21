@@ -1,0 +1,89 @@
+# ZERTA — Implementation Roadmap (Phases 1–9)
+
+**Document Status:** Initial Baseline (Phase 3 — Planning)  
+**Methodology:** Incremental, compilation-checked, visually and functionally verified phases. No phase advances until its exit criteria pass on real hardware.
+
+---
+
+## Overview & Current Status
+
+| Phase | Name | Status | Primary Milestone |
+|---|---|---|---|
+| **Phase 1** | Acquisition | **COMPLETED** | Environment verified, `edex-ui-reference/` cloned untouched, `ZERTA/` initialized as independent Git repo |
+| **Phase 2** | Research & Reverse Engineering | **COMPLETED** | Full source, CSS, theme, keyboard, asset/license, and security audits completed |
+| **Phase 3** | Architecture & Scaffolding | **COMPLETED** | Workspace `Cargo.toml`, 10 crates, `LICENSE`/`THIRD_PARTY_NOTICES.md`, `core`, `configuration`, and `security` crates implemented & verified (`fmt`, `clippy`, 41 tests, `cargo audit`, `cargo deny`) |
+| **Phase 4** | Visual Foundation | Pending | `eframe`/`wgpu` (+GL fallback) window, dot grid, theme engine (21 themes + 6 layout presets), augmented-ui chrome, fonts, responsive layout |
+| **Phase 5** | Terminal Engine | Pending | `portable-pty` + `alacritty_terminal`, 5 slanted tabs, ANSI/truecolor/`colorFilter`, scrollback, clipboard, Linux `/proc` CWD & process tracker |
+| **Phase 6** | System & Network Monitoring | Pending | Clock, Sysinfo, HardwareInspector, Cpuinfo dual charts, RAM 440-dot matrix, Toplist + Active Processes modal, Netstat, 3D WGSL ENCOM Globe, Conninfo mirrored charts |
+| **Phase 7** | Remaining Features & Polish | Pending | Filesystem grid/list/disks/icons/viewers, Virtual Keyboard (19 layouts + dead keys + Password Mode), FuzzyFinder, Settings/Shortcuts modals, Boot log + ZERTA glitch intro, Audio SFX |
+| **Phase 8** | Verification & Benchmarking | Pending | Side-by-side screenshot parity audit, full test & security suite, `cargo audit`/`deny`, real Haswell/3.7 GiB RAM benchmarks |
+| **Phase 9** | Release & Packaging | Pending | Linux `.deb` + AppImage + tarball, `.desktop` & ZERTA icon set, user/admin docs, tagged release build |
+
+---
+
+## Detailed Phase Breakdown & Exit Gates
+
+### Phase 3 — Architecture & Workspace Scaffolding
+- **Deliverables**:
+  - Root `Cargo.toml` workspace + 10 crate manifests (`app`, `core`, `ui`, `terminal`, `system_monitor`, `network_monitor`, `filesystem`, `keyboard`, `configuration`, `security`).
+  - `LICENSE` (GPL-3.0), `THIRD_PARTY_NOTICES.md`, `README.md`, `CHANGELOG.md`, `.gitignore`, `deny.toml`.
+  - Core types in `zerta-core` (Theme, ColorFilter, LayoutPreset, RingSeries, SQLite `StateDb`).
+  - `zerta-configuration` (TOML schema + 21 built-in theme assets + legacy JSON importer + atomic writes).
+  - `zerta-security` (`shell_quote_posix`, `validate_shell_binary`, `validate_open_file`, `PrivacyPolicy`, `LogRedactor`) with unit tests.
+- **Exit Gate**: `cargo check --workspace`, `cargo test --workspace`, and `cargo clippy --workspace --all-targets -- -D warnings` pass cleanly.
+
+### Phase 4 — Visual Foundation
+- **Deliverables**:
+  - `zerta-app` CLI (`--nointro`, `--nocursor`, `--theme`, `--windowed`), single-instance lock, `tracing` init, `eframe`/`wgpu` startup with Vulkan → GLES/GL fallback verified on Intel Haswell.
+  - Font loader (bundled SIL OFL-1.1 fonts: **Saira Medium / Light**, **Fira Mono**, **Fira Code** + `~/.config/zerta/fonts/` custom user font override).
+  - Dot-grid background renderer (`2.04vh` tile).
+  - `ViewportUnits` responsive layout solver supporting 16:9, 16:10, 21:9, 4:3, 5:4 and all 6 `LayoutPreset`s (`Standard`, `NoType`, `Disrupted`, `FullType`, `TypeLeft`, `Focus`).
+  - Augmented-UI chamfered polygon border/clip primitives (`tr-clip`, `bl-clip`, `bl-rect`, `r-clip`, `r-rect`, `b-rect`), section title bars with downward ticks, module dividers with upward ticks.
+  - Draggable multi-modal window framework (`info`, `warning`, `error`, `custom`).
+  - Live instant theme switching across all 21 built-in themes.
+- **Exit Gate**: Window launches on Wayland/X11 at 60 FPS; placeholder HUD matches eDEX-UI panel proportions across all 6 layout presets and 4 aspect ratios.
+
+### Phase 5 — Terminal Subsystem
+- **Deliverables**:
+  - `zerta-terminal`: `portable-pty` session pool (slots 0–4) + `alacritty_terminal` VT state + Tokio/blocking reader threads with coalesced repaints.
+  - Skewed `35°` 5-tab bar (`MAIN SHELL` / `MAIN - <proc>` / `EMPTY` / `#N - <proc>`), tab creation, switching, and close semantics.
+  - Custom terminal cell renderer supporting bold/italic/underline/inverse, 16/256/truecolor, `colorFilter` pipeline, block/underline/bar blinking cursor, mouse selection, mouse reporting (for `nvim`/`htop`/`ranger`), wheel & touch scrollback (1,500 lines), and `Ctrl+Shift+C`/`V` clipboard.
+  - Direct Linux `/proc/<pid>/cwd` and `/proc/<pid>/stat` + `tpgid` foreground process tracking (zero `ps`/`lsof` subprocesses) with graceful detached fallback.
+- **Exit Gate**: Interactive `bash`/`zsh`, `neofetch`, `nvim`, `htop`, `cmatrix`, and `ranger` run cleanly across 5 concurrent tabs; terminal resize updates `LINES`/`COLUMNS` accurately; zero listening network sockets confirmed.
+
+### Phase 6 — System & Network Monitoring
+- **Deliverables**:
+  - `zerta-system_monitor` unified Tokio actor + left column widgets:
+    - `Clock` (12h/24h), `Sysinfo` (Date, Uptime, OS Type, Battery/Power), `HardwareInspector` (cached DMI Manufacturer/Model/Chassis + optional GPU summary).
+    - `Cpuinfo` dual-bank streaming line charts (`50 ms/px`, per-core traces, `Avg. XX%`, `TEMP`/`SPD`/`MAX`/`TASKS`).
+    - `RAMwatcher` 40×11 shuffled 440-dot matrix (Active/Available/Free opacities) + animated Swap progress bar.
+    - `Toplist` top-5 table + clickable draggable 8-column sortable `Active Processes` modal (with thread/name grouping toggle).
+  - `zerta-network_monitor` unified Tokio actor + right column widgets:
+    - `Netstat` interface selection, Online/Offline state, local/opt-in external IPv4, async TCP connect latency probe.
+    - `LocationGlobe` native WGSL 3D shader via `egui_wgpu::Callback`: 3,937 hex/pent tiles from `grid.json`, depth fog, 2s intro sweep lines + tile drop-in, 45s orbit, 6 constellation satellites, endpoint marker+pin, `/proc/net/tcp*` `ESTABLISHED` peer pins via local `maxminddb`, dimmed `OFFLINE` overlay, plus opt-in terminal IP extraction hook.
+    - `Conninfo` dual mirrored upload/download streaming graphs (`70 ms/px`, synchronized symmetric Y-scale, grid lines + labels, `TOTAL OUT/IN`, `OFFLINE` overlay).
+- **Exit Gate**: All 9 monitoring widgets match reference screenshots visually and update smoothly with < 5% idle CPU.
+
+### Phase 7 — Filesystem, Virtual Keyboard, Animations, Audio & Configuration
+- **Deliverables**:
+  - `zerta-filesystem` + Filesystem panel: CWD auto-tracking, `notify` watcher, Grid/List views, dotfiles toggle, 1,664 compiled SVG icons (LRU raster cache) + ZERTA special icons, `Show disks` view + `EXIT DISPLAY`, mount usage bar with scanning animation, 30ms staggered reveal, safe POSIX-quoted click/Shift+click/Ctrl+click actions.
+  - Built-in Modals: `FuzzyFinder` (`Ctrl+Shift+F`), safe Text File Editor, Image Viewer, PDF Reader (`hayro`), Media Player (native audio under optional `audio` feature; video preview + external player default with optional `video` feature), `Settings` Editor modal (live apply + TOML save), `Shortcuts` modal.
+  - `zerta-keyboard` + Virtual Keyboard panel: all 19 layouts (including repaired `en-WORKMAN`), split ISO Enter, outlined Spacebar, arrow SVGs, physical keyboard live mirroring (`active`/`blink`), mouse/touch hold-repeat, all 13 dead-key diacritics + Greek (cedilla bug fixed), Password Mode (`Ctrl+Shift+P`), modal detach/reattach.
+  - Boot choreography: ZERTA-branded 85-line boot log + Arch Easter egg + `ZERTA` derezzer title glitch + `Welcome back, <user>` greeter + staggered panel/keyboard entrance.
+  - Audio SFX mixer (13 WAV cues, master/volume/feedback toggles, activated under optional `--features audio` when host provides `libasound2-dev`).
+- **Exit Gate**: End-to-end feature parity checklist in `FEATURE_INVENTORY.md` passes manual & automated verification.
+
+### Phase 8 — Verification, Security Audit & Benchmarking
+- **Deliverables**:
+  - Side-by-side visual comparison against all 4 reference screenshots (`tron`, `blade`, `tron-disrupted`, `nord`/`cyborg-focus`) documenting any intentional differences (branding, OFL UI font).
+  - Full unit, integration, adversarial security, and visual regression test execution.
+  - `cargo audit` & `cargo deny check` zero high/critical advisories.
+  - Measured performance report on target Haswell / 3.7 GiB RAM hardware (idle RAM, active RAM, FPS, idle CPU %, cold startup latency).
+- **Exit Gate**: Zero critical/high security defects; all tests and lints green; honest benchmark report recorded.
+
+### Phase 9 — Linux Packaging & Release
+- **Deliverables**:
+  - Release build profile (`lto = "thin"`, `codegen-units = 1`, `strip = "symbols"`).
+  - Linux packaging: `.deb` (`cargo-deb` or standard `dpkg-deb`), portable AppImage, and `.tar.gz` release archive with `.desktop` entry and ZERTA multi-resolution PNG/SVG icons.
+  - Complete user installation guide, theming/keyboard guide, `CHANGELOG.md`, and `THIRD_PARTY_NOTICES.md`.
+- **Exit Gate**: Clean install & launch test from packaged artifact on Linux Mint / Ubuntu.

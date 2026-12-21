@@ -1,0 +1,17 @@
+[package]
+name = "zerta-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+description = "Responsive viewport layout solver, augmented-ui chrome, widgets, and WGSL 3D globe for ZERTA (Phase 4+)"
+
+[lints]
+workspace = true
+
+[dependencies]
+zerta-core.workspace = true
+serde.workspace = true

@@ -1,0 +1,31 @@
+# ZERTA Built-in Theme: tron-typeleft
+# Adapted from eDEX-UI (GPL-3.0) with SIL OFL-1.1 typography (Saira / Fira Mono / Fira Code)
+name = "tron-typeleft"
+layout_preset = "type_left"
+
+[colors]
+r = 170
+g = 207
+b = 209
+black = "#000000"
+light_black = "#05080d"
+grey = "#262828"
+
+[typography]
+font_main = "Saira Medium"
+font_main_light = "Saira Light"
+
+[terminal]
+font_family = "Fira Mono"
+cursor_style = "block"
+foreground = "#aacfd1"
+background = "#05080d"
+cursor = "#aacfd1"
+cursor_accent = "#aacfd1"
+selection = "rgba(170,207,209,0.3)"
+
+[globe]
+base = "#000000"
+marker = "#aacfd1"
+pin = "#aacfd1"
+satellite = "#aacfd1"

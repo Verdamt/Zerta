@@ -1,0 +1,43 @@
+[package]
+name = "zerta-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+description = "ZERTA desktop application binary (`zerta`)"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "zerta"
+path = "src/main.rs"
+
+[features]
+default = []
+# Optional native audio feature (disabled by default during initial development).
+# On Linux, activating native playback in Phase 7 requires `libasound2-dev`.
+audio = ["zerta-core/audio"]
+# Optional embedded video playback via GStreamer/FFmpeg (never mandatory).
+video = []
+
+[dependencies]
+zerta-core.workspace = true
+zerta-security.workspace = true
+zerta-configuration.workspace = true
+clap.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+# Promoted to [dependencies] incrementally in Phases 4–7 as each subsystem activates in `zerta-app`.
+zerta-ui.workspace = true
+zerta-terminal.workspace = true
+zerta-system-monitor.workspace = true
+zerta-network-monitor.workspace = true
+zerta-filesystem.workspace = true
+zerta-keyboard.workspace = true
+tempfile.workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "zerta-network-monitor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+description = "Network interface, throughput, opt-in ping/external-IP, and local GeoIP telemetry contracts for ZERTA (Phase 6)"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true

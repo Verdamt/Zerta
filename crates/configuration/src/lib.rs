@@ -1,0 +1,20 @@
+//! Typed TOML configuration, shortcut tables, built-in themes, custom font discovery,
+//! and safe legacy eDEX-UI `.json` theme import for **ZERTA**.
+
+#![forbid(unsafe_code)]
+
+pub mod config;
+pub mod error;
+pub mod legacy_import;
+pub mod paths;
+pub mod shortcuts;
+pub mod theme_loader;
+
+pub use config::{AppConfig, ClockFormat, MediaConfig, RendererBackend};
+pub use error::ConfigError;
+pub use legacy_import::{import_legacy_theme_json, ImportedTheme};
+pub use paths::AppPaths;
+pub use shortcuts::{ShortcutEntry, ShortcutKind, ShortcutsConfig};
+pub use theme_loader::{
+    discover_custom_fonts, list_builtin_themes, load_builtin_theme, load_theme, BUILTIN_THEME_NAMES,
+};

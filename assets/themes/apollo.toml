@@ -1,0 +1,31 @@
+# ZERTA Built-in Theme: apollo
+# Adapted from eDEX-UI (GPL-3.0) with SIL OFL-1.1 typography (Saira / Fira Mono / Fira Code)
+name = "apollo"
+layout_preset = "standard"
+
+[colors]
+r = 235
+g = 235
+b = 235
+black = "#000000"
+light_black = "#191919"
+grey = "#262827"
+
+[typography]
+font_main = "Saira Medium"
+font_main_light = "Saira Light"
+
+[terminal]
+font_family = "Fira Mono"
+cursor_style = "block"
+foreground = "#ebebeb"
+background = "#191919"
+cursor = "#ebebeb"
+cursor_accent = "#ebebeb"
+selection = "rgba(235,235,235,0.3)"
+
+[globe]
+base = "#000000"
+marker = "#ebebeb"
+pin = "#ebebeb"
+satellite = "#ebebeb"

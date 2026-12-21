@@ -1,0 +1,51 @@
+# ZERTA Built-in Theme: cyborg-focus
+# Adapted from eDEX-UI (GPL-3.0) with SIL OFL-1.1 typography (Saira / Fira Mono / Fira Code)
+name = "cyborg-focus"
+layout_preset = "focus"
+
+[colors]
+r = 95
+g = 215
+b = 215
+black = "#011f1f"
+light_black = "#0a3333"
+grey = "#034747"
+red = "#ad3e5a"
+yellow = "#c5d63c"
+
+[colors.ansi]
+black = "#011f1f"
+red = "#ad3e5a"
+green = "#3cd66f"
+yellow = "#c5d63c"
+blue = "#3c4dd6"
+magenta = "#ad31ad"
+cyan = "#31adad"
+white = "#a3c2c2"
+bright_black = "#454585"
+bright_red = "#eb0954"
+bright_green = "#85ff5c"
+bright_yellow = "#ffff5c"
+bright_blue = "#5c5cff"
+bright_magenta = "#ff47d6"
+bright_cyan = "#5cffff"
+bright_white = "#e6fafa"
+
+[typography]
+font_main = "Saira Medium"
+font_main_light = "Saira Light"
+
+[terminal]
+font_family = "Fira Code"
+cursor_style = "block"
+foreground = "#a3c2c2"
+background = "#0a3333"
+cursor = "#5cffff"
+cursor_accent = "#85ff5c"
+selection = "#ffff5c"
+
+[globe]
+base = "#5c5cff"
+marker = "#eb0954"
+pin = "#85ff5c"
+satellite = "#ffff5c"

@@ -1,0 +1,16 @@
+[package]
+name = "zerta-keyboard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+description = "Virtual keyboard layout, modifier, dead-key, and password mode contracts for ZERTA (Phase 7)"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true

@@ -1,0 +1,51 @@
+# ZERTA Built-in Theme: chalkboard-notype
+# Adapted from eDEX-UI (GPL-3.0) with SIL OFL-1.1 typography (Saira / Fira Mono / Fira Code)
+name = "chalkboard-notype"
+layout_preset = "no_type"
+
+[colors]
+r = 239
+g = 240
+b = 235
+black = "#282a36"
+light_black = "#222430"
+grey = "#222430"
+red = "#ff5c57"
+yellow = "#f3f99d"
+
+[colors.ansi]
+black = "#282a36"
+red = "#ff5c57"
+green = "#5af78e"
+yellow = "#f3f99d"
+blue = "#57c7ff"
+magenta = "#ff6ac1"
+cyan = "#9aedfe"
+white = "#f1f1f0"
+bright_black = "#686868"
+bright_red = "#ff5c57"
+bright_green = "#5af78e"
+bright_yellow = "#f3f99d"
+bright_blue = "#57c7ff"
+bright_magenta = "#ff6ac1"
+bright_cyan = "#9aedfe"
+bright_white = "#eff0eb"
+
+[typography]
+font_main = "Saira Medium"
+font_main_light = "Saira Light"
+
+[terminal]
+font_family = "Fira Mono"
+cursor_style = "block"
+foreground = "#eff0eb"
+background = "#282a36"
+cursor = "#97979b"
+cursor_accent = "#282a36"
+selection = "rgba(239,240,235,0.3)"
+
+[globe]
+base = "#000000"
+marker = "#f3f99d"
+pin = "#eff0eb"
+satellite = "#ff5c57"

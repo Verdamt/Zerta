@@ -1,0 +1,16 @@
+[package]
+name = "zerta-filesystem"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+description = "CWD-synchronized directory model, mount usage, and media viewer dispatch contracts for ZERTA (Phase 7)"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true

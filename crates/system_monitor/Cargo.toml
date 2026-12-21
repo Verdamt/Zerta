@@ -1,0 +1,16 @@
+[package]
+name = "zerta-system-monitor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+description = "Unified system telemetry data contracts (CPU, RAM 440-dot map, swap, hardware, battery, GPU, processes) for ZERTA (Phase 6)"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true

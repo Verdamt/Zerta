@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ZERTA — Rust-Native Sci-Fi Terminal &amp; System Monitor · Verdamt</title>
+    <meta
+      name="description"
+      content="ZERTA by Verdamt (Samasta Baskara): Rust-native, security-hardened sci-fi desktop terminal emulator, real-time system & network monitor with 3D WGSL globe, filesystem browser, and 19-layout virtual keyboard. Zero Electron, zero listening sockets, offline-first."
+    />
+    <meta name="theme-color" content="#0a0a0b" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./assets/zerta-32.png" />
+    <link rel="apple-touch-icon" href="./assets/zerta-256.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="ZERTA — Rust-Native Sci-Fi Terminal &amp; Monitor" />
+    <meta
+      property="og:description"
+      content="Single 43 MB native Rust binary with 5 PTY tabs, 3D WGSL ENCOM globe, 1,664 SVG file icons, 19 keyboard layouts, 0 unsafe code, and 0 listening sockets."
+    />
+    <meta property="og:url" content="https://verdamt.github.io/Zerta/" />
+    <meta property="og:image" content="https://verdamt.github.io/Zerta/assets/zerta-256.png" />
+    <style>
+      @font-face {
+        font-family: "Saira";
+        src: url("./assets/fonts/Saira-Light.ttf") format("truetype");
+        font-weight: 300;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Saira";
+        src: url("./assets/fonts/Saira-Medium.ttf") format("truetype");
+        font-weight: 500;
+        font-style: normal;
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Fira Mono";
+        src: url("./assets/fonts/FiraMono-Regular.ttf") format("truetype");
+        font-weight: 400;
+        font-style: normal;
+        font-display: swap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

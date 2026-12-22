@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://verdamt.github.io/Zerta/sitemap.xml

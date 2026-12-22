@@ -11,6 +11,7 @@
 - **Phase 5 (Terminal Engine)**: Completed (`portable-pty 0.9` + `alacritty_terminal 0.26` in-process 5-tab PTY pool with zero listening sockets, ANSI/256/truecolor/`colorFilter` renderer, 1,500-line scrollback, mouse selection & SGR/X10 reporting, `Ctrl+Shift+C`/`V` + safe bracketed paste, direct Linux `/proc` CWD & foreground tracker)
 - **Phase 6 (System & Network Monitoring + 3D WGSL Globe)**: Completed (unified Tokio system & offline-first network actors, all 9 live HUD monitoring widgets, 440-dot RAM matrix + Swap bar, clickable 8-column sortable `Active Processes` modal, native 3D WGSL ENCOM Globe with 3,937 hex/pent tiles from MIT `grid.json`, mirrored `70 ms/px` UP/DOWN traffic charts; `fmt`, strict `clippy -D warnings`, 82 tests, `cargo audit`, and `cargo deny` passing)
 - **Phase 7 (Filesystem, Virtual Keyboard, Viewers, Modals, Boot Intro & Audio SFX)**: Completed (CWD-synced `notify` Filesystem browser with 1,664-SVG `resvg` icon rasterizer, Grid/List/Dotfiles/`Show disks`, safe Fuzzy/Text/Image/`hayro` PDF/Media/Settings/Shortcuts modals, 19-layout Virtual Keyboard with 13 dead keys + hold-repeat + Password Mode, ZERTA boot log & glitch intro, 13 WAV SFX cues with optional `--features audio`, multi-resolution app icons & local desktop installer; `fmt`, strict `clippy -D warnings`, 101 tests, `--features audio`, `cargo audit`, and `cargo deny` passing)
+- **Phase 8 (Verification, Security Audit & Benchmarking)**: Completed (6 adversarial security tests in `phase8_security_audit` bringing total to 107/107 passing tests, `#![forbid(unsafe_code)]` & 0 listening TCP/UDP sockets verified, `cargo audit` & `cargo deny check advisories bans licenses sources` passing, visual & 64-feature parity report in [`docs/VISUAL_PARITY_REPORT.md`](docs/VISUAL_PARITY_REPORT.md), real Haswell/3.7 GiB RAM benchmarks in [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md): **39 MB** release binary, **142.8 MiB** live Wayland GUI RSS, **0.796 µs/file** icon matching, **58.4 MiB/s** ANSI parser)
 
 See [`docs/`](docs/) for the full technical analysis, feature inventory, UI specification, Rust architecture, security audit, dependency analysis, implementation roadmap, and testing strategy.
 
@@ -49,7 +50,7 @@ ZERTA operates strictly offline by default:
 - `allow_update_check = false`
 - Zero automatic GeoIP database downloads (loads only user-provided local `.mmdb` databases).
 
-## Running ZERTA (Phase 7 Complete)
+## Running ZERTA (Phase 8 Verified)
 
 ```bash
 # Validate configuration, themes, shortcuts, and SQLite state headlessly

@@ -4,6 +4,19 @@ All notable changes to **ZERTA** will be documented in this file.
 
 ## [0.1.0-dev] - Unreleased
 
+### Added (Phase 8 — Verification, Security Audit & Benchmarking)
+- Adversarial security verification & static policy audit suite (`crates/app/tests/phase8_security_audit.rs`, 6 integration tests):
+  - Byte-for-byte POSIX shell quoting round-trip through real `/bin/sh` across command substitution, backticks, quotes, leading dashes, Unicode, and metacharacters, plus rejection of `\n`/`\r`/`\0`/`ESC`.
+  - Adversarial directory test validating resilience against hostile filenames, circular symlinks, real Unix FIFO pipes (zero hang), >10 MiB oversized files, binary payloads, executable scripts, and `.desktop` launchers.
+  - Hostile terminal ANSI/OSC/CSI/binary stream fuzz test verifying 1,500-line scrollback cap and clean recovery.
+  - Live full-subsystem zero-socket audit asserting 0 listening TCP/TCP6 and 0 bound UDP/UDP6 sockets while all 5 PTY tabs + System & Network actors run concurrently.
+  - Workspace-wide `#![forbid(unsafe_code)]`, zero-`unsafe`, and strict `ZERTA` branding audit + 21-theme legacy JSON importer & hostile CSS stripping verification.
+- Zero-dependency deterministic microbenchmark suite (`crates/app/examples/phase8_bench.rs`) and real host workstation benchmark report (`benchmarks/RESULTS.md`) recorded on Intel Core i5-4210U (Haswell) / 3.7 GiB RAM / Linux Mint 22.3 Wayland:
+  - `icon_match`: **0.796 µs/file** (6.3× faster than `< 5 µs/file` target), `terminal_parse_1mb_ansi`: **58.4 MiB/s**, `ram_440_update`: **32.2 ns**, `color_filter_16`: **0.44 µs**, `layout_solver`: **0.03 µs**, `globe_mesh_parse`: **5.91 ms**, `fuzzy_search_1000`: **94.7 µs**.
+  - Stripped release binary (`target/release/zerta`): **39 MB**; live Wayland GUI memory on Intel HD Graphics 4400 (`[Gl]`): **142.8 MiB RSS / 137.5 MiB PSS / 0 kB Swap**, **0 listening sockets** (`ss -tulnp`).
+- Visual & functional parity audit report (`docs/VISUAL_PARITY_REPORT.md`) comparing all 4 reference screenshots and all 64 `FEATURE_INVENTORY.md` items plus `SEC-REF-01..10` mitigations.
+- Full verification gates green: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, **107/107 tests** (+ 12/12 `--features audio`), `cargo audit` (0 advisories), and `cargo deny check advisories bans licenses sources` (all ok).
+
 ### Added (Phase 7 — Filesystem Browser, Virtual Keyboard, Viewers, Modals, Boot Intro & Audio SFX)
 - Live CWD-synchronized Filesystem engine (`crates/filesystem/src/{browser.rs, watcher.rs, icons.rs, fuzzy.rs, viewers.rs}`) with `#![forbid(unsafe_code)]`:
   - `notify 9.0.1` watcher with 1s debounce ignoring pure `ModifyKind::Data` events (`#758` parity) and safe permission-denied recovery.

@@ -1,6 +1,6 @@
 # ZERTA — Implementation Roadmap (Phases 1–9)
 
-**Document Status:** Updated through Phase 7 (Filesystem, Virtual Keyboard, Viewers, Modals, Boot Intro & Audio SFX Completed)  
+**Document Status:** Updated through Phase 8 (Verification, Security Audit & Real Hardware Benchmarking Completed)  
 **Methodology:** Incremental, compilation-checked, visually and functionally verified phases. No phase advances until its exit criteria pass on real hardware.
 
 ---
@@ -16,7 +16,7 @@
 | **Phase 5** | Terminal Engine | **COMPLETED** | In-process `portable-pty 0.9` + `alacritty_terminal 0.26` (zero listening sockets), 5 slanted tabs, ANSI/256/truecolor/`colorFilter` renderer, 1,500-line scrollback, mouse selection & SGR/X10 reporting, `Ctrl+Shift+C`/`V` + safe bracketed paste, direct Linux `/proc` CWD & `tpgid` tracker, 69/69 tests |
 | **Phase 6** | System & Network Monitoring | **COMPLETED** | Unified Tokio `zerta-system-monitor` & offline-first `zerta-network-monitor` actors, Clock, Sysinfo, HardwareInspector (+ DRM/hwmon GPU tooltip), Cpuinfo dual `50 ms/px` charts, 440-dot RAM matrix + Swap bar, Toplist + sortable 8-column `Active Processes` modal, Netstat, native 3D WGSL ENCOM Globe (3,937 MIT `grid.json` tiles, 6 satellites, peer pins), Conninfo mirrored `70 ms/px` charts, 82/82 tests |
 | **Phase 7** | Remaining Features & Polish | **COMPLETED** | CWD-synced Filesystem (`notify` + 1,664 SVG icons + Grid/List/Disks), safe Fuzzy/Text/Image/PDF(`hayro`)/Media/Settings/Shortcuts modals, 19-layout Virtual Keyboard + 13 dead keys + Password Mode, ZERTA boot log & glitch intro, 13 WAV SFX (`--features audio`), app icons & desktop launcher, 101/101 tests |
-| **Phase 8** | Verification & Benchmarking | Pending | Side-by-side screenshot parity audit, full test & security suite, `cargo audit`/`deny`, real Haswell/3.7 GiB RAM benchmarks |
+| **Phase 8** | Verification & Benchmarking | **COMPLETED** | Adversarial security audit suite (`phase8_security_audit`, 107/107 tests, 0 `unsafe`, 0 listening sockets), `cargo audit`/`deny` (0 advisories), visual & 64-feature parity report (`docs/VISUAL_PARITY_REPORT.md`), real Haswell/3.7 GiB RAM benchmarks (`benchmarks/RESULTS.md`: 39 MB release binary, 142.8 MiB live GUI RSS, 0.796 µs/file icon match, 58.4 MiB/s VT parser) |
 | **Phase 9** | Release & Packaging | Pending | Linux `.deb` + AppImage + tarball, `.desktop` & ZERTA icon set, user/admin docs, tagged release build |
 
 ---

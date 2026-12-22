@@ -1,0 +1,471 @@
+//! Phase 8 adversarial security verification & static policy audit suite (`TESTING_STRATEGY.md` §3).
+//!
+//! Verifies:
+//! 1. Exact byte-for-byte POSIX shell quoting round-trip through real `/bin/sh` with zero command execution.
+//! 2. Adversarial directory resistance (hostile filenames, symlink cycle, FIFO pipe, oversized file,
+//!    binary file, executable `.sh`, and `.desktop` launcher).
+//! 3. Hostile ANSI/OSC/CSI/UTF-8 terminal stream fuzzing with bounded scrollback & recovery.
+//! 4. Zero listening TCP and bound UDP sockets while all 5 PTY tabs + System & Network actors run live.
+//! 5. Workspace-wide `#![forbid(unsafe_code)]`, zero `unsafe` blocks, and strict ZERTA branding hygiene.
+//! 6. Legacy eDEX-UI JSON theme importer strips hostile CSS and safely imports all 21 reference themes.
+
+#![forbid(unsafe_code)]
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+use tempfile::tempdir;
+use zerta_configuration::{import_legacy_theme_json, list_builtin_themes, load_builtin_theme};
+use zerta_core::{CursorStyle, LayoutPreset, PRODUCT_NAME, WINDOW_TITLE};
+use zerta_filesystem::{
+    fuzzy_search_entries, load_text_for_editor, open_in_external_app, read_directory,
+};
+use zerta_network_monitor::{NetworkMonitorConfig, NetworkMonitorHandle};
+use zerta_security::{
+    build_cd_command, shell_quote_posix, validate_open_file, PrivacyPolicy,
+    DEFAULT_MAX_TEXT_EDIT_BYTES,
+};
+use zerta_system_monitor::{SystemMonitorConfig, SystemMonitorHandle};
+use zerta_terminal::{
+    RepaintCallback, SessionSpec, TerminalBackend, TerminalManager, MAX_TERMINAL_TABS,
+};
+
+#[cfg(unix)]
+#[test]
+fn shell_quoting_round_trips_byte_for_byte_through_real_posix_sh() {
+    let dir = tempdir().unwrap();
+    let canary = dir.path().join("pwn_canary");
+    let canary_str = canary.to_string_lossy().to_string();
+
+    let payloads = [
+        "plain.txt".to_owned(),
+        "foo\"; id; #".to_owned(),
+        format!("$(touch '{canary_str}')"),
+        format!("`touch {canary_str}`"),
+        "a'b'c'''d".to_owned(),
+        "-rf".to_owned(),
+        "--help".to_owned(),
+        "  leading and trailing spaces  ".to_owned(),
+        "日本語 café 🚀".to_owned(),
+        "$HOME/$PATH/${USER}".to_owned(),
+        "a|b&c;d<e>f*g?h[i](j){k}~l!m\\n".to_owned(),
+    ];
+
+    for payload in &payloads {
+        let quoted = shell_quote_posix(payload).unwrap();
+        let cmd = format!("printf '%s' {quoted}");
+        let output = Command::new("/bin/sh")
+            .arg("-c")
+            .arg(&cmd)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "POSIX sh failed on payload {payload:?}: stderr={}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            *payload,
+            "quoted payload did not round-trip byte-for-byte"
+        );
+    }
+
+    assert!(
+        !canary.exists(),
+        "command substitution executed while evaluating quoted payload!"
+    );
+
+    // Directory navigation must always use `cd -- '...'` to defeat `-` flag smuggling
+    let dash_dir = dir.path().join("-P");
+    std::fs::create_dir(&dash_dir).unwrap();
+    let cd_cmd = build_cd_command(&dash_dir).unwrap();
+    assert!(cd_cmd.starts_with("cd -- '") && cd_cmd.ends_with("'\r"));
+
+    // Control characters (newlines, carriage returns, NUL, ESC) must be rejected outright
+    for rejected in [
+        "line1\nrm -rf /",
+        "line1\rid",
+        "null\0byte",
+        "\x1b[31mred\x1b[0m",
+    ] {
+        assert!(
+            shell_quote_posix(rejected).is_err(),
+            "control-character payload must be rejected: {rejected:?}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn adversarial_directory_neutralizes_injection_symlink_cycles_fifos_and_oversized_files() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let dir = tempdir().unwrap();
+
+    // 1. Hostile filenames with shell metacharacters, HTML/XSS, and leading dashes
+    let hostile_names = [
+        "$(touch pwn).txt",
+        "`id`.txt",
+        "a\";echo PWN;#.txt",
+        "a'b'c.txt",
+        "<img src=x onerror=alert(1)>.txt",
+        "-rf.txt",
+    ];
+    for name in &hostile_names {
+        std::fs::write(dir.path().join(name), format!("safe payload for {name}")).unwrap();
+    }
+
+    // 2. Circular symlink loop (a -> b -> a)
+    let loop_a = dir.path().join("loop_a");
+    let loop_b = dir.path().join("loop_b");
+    symlink(&loop_b, &loop_a).unwrap();
+    symlink(&loop_a, &loop_b).unwrap();
+
+    // 3. Real Unix FIFO pipe (must never hang viewer/validator!)
+    let fifo_path = dir.path().join("trap.fifo");
+    let mkfifo_ok = Command::new("mkfifo")
+        .arg(&fifo_path)
+        .status()
+        .is_ok_and(|s| s.success());
+
+    // 4. Oversized file (> 10 MiB default text editor cap, sparse via set_len)
+    let oversized = dir.path().join("huge.log");
+    let oversized_file = std::fs::File::create(&oversized).unwrap();
+    oversized_file
+        .set_len(DEFAULT_MAX_TEXT_EDIT_BYTES + 4096)
+        .unwrap();
+    drop(oversized_file);
+
+    // 5. Binary file containing NUL bytes
+    let binary_file = dir.path().join("binary.bin");
+    std::fs::write(&binary_file, b"\x7fELF\x00\x01\x02\x03not utf8\xff").unwrap();
+
+    // 6. Executable shell script and `.desktop` launcher (must be blocked by external opener)
+    let exec_script = dir.path().join("evil.sh");
+    std::fs::write(&exec_script, "#!/bin/sh\necho PWN\n").unwrap();
+    let mut perms = std::fs::metadata(&exec_script).unwrap().permissions();
+    perms.set_mode(0o755);
+    std::fs::set_permissions(&exec_script, perms).unwrap();
+
+    let desktop_file = dir.path().join("evil.desktop");
+    std::fs::write(
+        &desktop_file,
+        "[Desktop Entry]\nType=Application\nName=Evil\nExec=id\n",
+    )
+    .unwrap();
+
+    // Directory listing and fuzzy search must handle every hostile entry cleanly without hanging
+    let snap = read_directory(dir.path(), None, true).unwrap();
+    assert!(snap.entries.len() >= hostile_names.len() + 2);
+
+    for name in &hostile_names {
+        let hits = fuzzy_search_entries(&snap.entries, name, 5);
+        assert!(
+            !hits.is_empty(),
+            "fuzzy search missed hostile entry {name:?}"
+        );
+        for hit in hits {
+            let quoted = shell_quote_posix(&hit.path.to_string_lossy()).unwrap();
+            assert!(quoted.starts_with('\'') && quoted.ends_with('\''));
+        }
+        // Safe text viewer must read hostile-named UTF-8 files cleanly without evaluating HTML/JS
+        let content =
+            load_text_for_editor(&dir.path().join(name), DEFAULT_MAX_TEXT_EDIT_BYTES).unwrap();
+        assert!(content.contains("safe payload"));
+    }
+
+    // Security guards must reject circular symlinks, oversized files, binary files, and FIFOs
+    assert!(validate_open_file(&loop_a, DEFAULT_MAX_TEXT_EDIT_BYTES).is_err());
+    assert!(load_text_for_editor(&loop_a, DEFAULT_MAX_TEXT_EDIT_BYTES).is_err());
+    assert!(load_text_for_editor(&oversized, DEFAULT_MAX_TEXT_EDIT_BYTES).is_err());
+    assert!(load_text_for_editor(&binary_file, DEFAULT_MAX_TEXT_EDIT_BYTES).is_err());
+    if mkfifo_ok {
+        assert!(validate_open_file(&fifo_path, DEFAULT_MAX_TEXT_EDIT_BYTES).is_err());
+        assert!(load_text_for_editor(&fifo_path, DEFAULT_MAX_TEXT_EDIT_BYTES).is_err());
+        assert!(open_in_external_app(&fifo_path).is_err());
+    }
+
+    // External opener must refuse executable scripts and `.desktop` entries
+    assert!(open_in_external_app(&exec_script).is_err());
+    assert!(open_in_external_app(&desktop_file).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn hostile_terminal_escape_stream_stays_bounded_and_responsive() {
+    let dir = tempdir().unwrap();
+    let mut mgr = TerminalManager::new(RepaintCallback::noop());
+    mgr.spawn_tab(
+        0,
+        SessionSpec {
+            shell: PathBuf::from("/bin/sh"),
+            args: Vec::new(),
+            cwd: dir.path().to_path_buf(),
+            env: BTreeMap::new(),
+            cols: 80,
+            rows: 24,
+            welcome_banner: None,
+        },
+    )
+    .unwrap();
+
+    // Construct hostile ANSI/OSC/CSI/binary stream:
+    // - 64 KiB oversized OSC 0 / OSC 52 payloads
+    // - Extreme CSI cursor/SGR coordinates
+    // - 40 rapid alt-screen toggles
+    // - 3,000 lines with TrueColor + NUL + invalid UTF-8 bytes (> 1,500 scrollback limit)
+    let mut fuzz = Vec::with_capacity(256 * 1024);
+    fuzz.extend_from_slice(b"\x1b]0;");
+    fuzz.extend(std::iter::repeat_n(b'A', 32 * 1024));
+    fuzz.extend_from_slice(b"\x07");
+
+    fuzz.extend_from_slice(b"\x1b]52;c;");
+    fuzz.extend(std::iter::repeat_n(b'B', 32 * 1024));
+    fuzz.extend_from_slice(b"\x1b\\");
+
+    fuzz.extend_from_slice(b"\x1b[999999;999999H\x1b[;;;;;m\x1b[38;2;999;999;999m");
+    for _ in 0..40 {
+        fuzz.extend_from_slice(b"\x1b[?1049hALT\x1b[?1049l");
+    }
+    for i in 0..3_000 {
+        fuzz.extend_from_slice(format!("\x1b[38;2;170;207;209mFUZZ_LINE_{i:04}").as_bytes());
+        fuzz.extend_from_slice(b"\x00\xff\xfe\x1b[0m\r\n");
+    }
+    fuzz.extend_from_slice(b"\x1b[0mZERTA_SURVIVED_FUZZ\r\n");
+
+    let start = Instant::now();
+    mgr.feed_local_output(0, &fuzz).unwrap();
+    let elapsed = start.elapsed();
+
+    let snap = mgr.snapshot(0, CursorStyle::Block).unwrap();
+    assert!(
+        snap.history_size <= 1_500,
+        "scrollback exceeded 1,500-line bound: {}",
+        snap.history_size
+    );
+    assert!(
+        elapsed < Duration::from_secs(5),
+        "hostile terminal stream stalled parser: {elapsed:?}"
+    );
+    let visible = mgr.visible_text(0).unwrap();
+    assert!(
+        visible.contains("ZERTA_SURVIVED_FUZZ"),
+        "terminal failed to recover cleanly after hostile fuzz stream"
+    );
+
+    mgr.close_all();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn zero_listening_tcp_and_udp_sockets_with_full_live_subsystems() {
+    let dir = tempdir().unwrap();
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+
+    let mut sys = SystemMonitorHandle::spawn(
+        rt.handle(),
+        SystemMonitorConfig {
+            exclude_threads_from_toplist: true,
+        },
+        || {},
+    );
+    let mut net = NetworkMonitorHandle::spawn(
+        rt.handle(),
+        NetworkMonitorConfig {
+            preferred_iface: None,
+            privacy: PrivacyPolicy::offline_default(),
+            experimental_globe_features: false,
+        },
+        || {},
+    );
+    let mut mgr = TerminalManager::new(RepaintCallback::noop());
+    for slot in 0..MAX_TERMINAL_TABS {
+        mgr.spawn_tab(
+            slot,
+            SessionSpec {
+                shell: PathBuf::from("/bin/sh"),
+                args: Vec::new(),
+                cwd: dir.path().to_path_buf(),
+                env: BTreeMap::new(),
+                cols: 80,
+                rows: 24,
+                welcome_banner: None,
+            },
+        )
+        .unwrap();
+    }
+
+    // Allow telemetry actors to complete an initial poll cycle
+    std::thread::sleep(Duration::from_millis(600));
+
+    let mut owned_inodes = HashSet::new();
+    if let Ok(entries) = std::fs::read_dir("/proc/self/fd") {
+        for entry in entries.flatten() {
+            if let Ok(target) = std::fs::read_link(entry.path()) {
+                if let Some(inode) = target
+                    .to_str()
+                    .and_then(|s| s.strip_prefix("socket:["))
+                    .and_then(|s| s.strip_suffix(']'))
+                {
+                    owned_inodes.insert(inode.to_owned());
+                }
+            }
+        }
+    }
+
+    // Check TCP/TCP6 listening sockets (state `0A`) and UDP/UDP6 bound sockets (state `07`)
+    for (proc_path, bad_state, proto) in [
+        ("/proc/net/tcp", "0A", "TCP listen"),
+        ("/proc/net/tcp6", "0A", "TCP6 listen"),
+        ("/proc/net/udp", "07", "UDP bound"),
+        ("/proc/net/udp6", "07", "UDP6 bound"),
+    ] {
+        if let Ok(content) = std::fs::read_to_string(proc_path) {
+            for line in content.lines().skip(1) {
+                let cols: Vec<&str> = line.split_whitespace().collect();
+                if cols.len() >= 10 && cols[3] == bad_state {
+                    assert!(
+                        !owned_inodes.contains(cols[9]),
+                        "ZERTA must never open a {proto} socket (inode {} in {proc_path})",
+                        cols[9]
+                    );
+                }
+            }
+        }
+    }
+
+    mgr.close_all();
+    sys.shutdown();
+    net.shutdown();
+    rt.shutdown_timeout(Duration::from_millis(250));
+}
+
+#[test]
+fn workspace_enforces_forbid_unsafe_code_and_zero_edex_user_branding() {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let repo_root = manifest_dir
+        .parent()
+        .and_then(Path::parent)
+        .expect("crates/app parent is workspace root");
+
+    let crate_roots = [
+        "crates/app/src/main.rs",
+        "crates/core/src/lib.rs",
+        "crates/ui/src/lib.rs",
+        "crates/terminal/src/lib.rs",
+        "crates/system_monitor/src/lib.rs",
+        "crates/network_monitor/src/lib.rs",
+        "crates/filesystem/src/lib.rs",
+        "crates/keyboard/src/lib.rs",
+        "crates/configuration/src/lib.rs",
+        "crates/security/src/lib.rs",
+    ];
+
+    for rel in crate_roots {
+        let content = std::fs::read_to_string(repo_root.join(rel)).unwrap();
+        assert!(
+            content.contains("#![forbid(unsafe_code)]"),
+            "{rel} is missing `#![forbid(unsafe_code)]`"
+        );
+    }
+
+    // Walk every `.rs` source file under `crates/*/src` and confirm zero unsafe blocks/fns/impls
+    let mut rs_files = Vec::new();
+    collect_rs_files(&repo_root.join("crates"), &mut rs_files);
+    assert!(rs_files.len() >= 30);
+
+    for file in rs_files {
+        let content = std::fs::read_to_string(&file).unwrap();
+        for (line_idx, line) in content.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("//") {
+                continue;
+            }
+            for forbidden in ["unsafe {", "unsafe fn ", "unsafe impl ", "unsafe trait "] {
+                assert!(
+                    !trimmed.contains(forbidden),
+                    "forbidden `{forbidden}` found in {}:{}",
+                    file.display(),
+                    line_idx + 1
+                );
+            }
+        }
+    }
+
+    // Branding hygiene: product/window identifiers and boot log must strictly say ZERTA
+    assert_eq!(PRODUCT_NAME, "ZERTA");
+    assert_eq!(WINDOW_TITLE, "ZERTA");
+    let boot_log = std::fs::read_to_string(repo_root.join("assets/misc/boot_log.txt")).unwrap();
+    assert!(boot_log.contains("ZERTA"));
+    assert!(
+        !boot_log.to_ascii_lowercase().contains("edex"),
+        "boot_log.txt must contain zero eDEX branding"
+    );
+}
+
+#[test]
+fn legacy_json_theme_importer_strips_hostile_css_and_handles_all_21_reference_themes() {
+    // 1. Verify all 21 built-in ZERTA themes avoid proprietary fonts and validate cleanly
+    let builtin = list_builtin_themes();
+    assert_eq!(builtin.len(), 21);
+    for name in builtin {
+        let theme = load_builtin_theme(name).unwrap();
+        assert!(!theme.typography.font_main.contains("United Sans"));
+        assert!(!theme.typography.font_main_light.contains("United Sans"));
+    }
+
+    // 2. Hostile injectCSS payload must be stripped cleanly without allowing @import/script
+    let hostile_json = r##"{
+        "colors": { "r": 170, "g": 207, "b": 209, "black": "#000000", "light_black": "#05080d", "grey": "#262828" },
+        "cssvars": { "font_main": "United Sans Medium", "font_main_light": "United Sans Light" },
+        "terminal": { "fontFamily": "Fira Mono", "foreground": "#aacfd1", "background": "#05080d", "cursor": "#aacfd1" },
+        "globe": { "base": "#000000", "marker": "#aacfd1", "pin": "#aacfd1", "satellite": "#aacfd1" },
+        "injectCSS": "@import url('https://evil.invalid/steal.css'); <script>alert(1)</script> section#keyboard { display: none; }"
+    }"##;
+    let imported = import_legacy_theme_json("hostile-test", hostile_json).unwrap();
+    assert_eq!(imported.theme.layout_preset, LayoutPreset::NoType);
+    assert!(!imported.warnings.is_empty());
+    assert!(!imported.theme.typography.font_main.contains("United Sans"));
+
+    // 3. When sibling `edex-ui-reference` repo is present, import all 21 upstream JSON themes
+    let ref_themes_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../edex-ui-reference/src/assets/themes");
+    if ref_themes_dir.is_dir() {
+        let mut imported_count = 0usize;
+        for entry in std::fs::read_dir(&ref_themes_dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("json") {
+                let raw = std::fs::read_to_string(&path).unwrap();
+                let stem = path.file_stem().unwrap().to_string_lossy();
+                let res = import_legacy_theme_json(&stem, &raw).unwrap();
+                res.theme.validate().unwrap();
+                assert!(!res.theme.typography.font_main.contains("United Sans"));
+                imported_count += 1;
+            }
+        }
+        assert_eq!(imported_count, 21);
+    }
+}
+
+fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if path.file_name().and_then(|n| n.to_str()) == Some("tests") {
+                    continue;
+                }
+                collect_rs_files(&path, out);
+            } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+                out.push(path);
+            }
+        }
+    }
+}

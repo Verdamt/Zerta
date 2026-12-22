@@ -34,8 +34,8 @@ mkdir -p "${DIST_DIR}" \
 
 install -m 0755 "${BIN_PATH}" "${STAGE_DIR}/bin/zerta"
 install -m 0644 "${SCRIPT_DIR}/zerta.desktop" "${STAGE_DIR}/share/applications/zerta.desktop"
-install -m 0644 "${SCRIPT_DIR}/io.github.zerta_project.zerta.metainfo.xml" \
-    "${STAGE_DIR}/share/metainfo/io.github.zerta_project.zerta.metainfo.xml"
+install -m 0644 "${SCRIPT_DIR}/io.github.verdamt.zerta.metainfo.xml" \
+    "${STAGE_DIR}/share/metainfo/io.github.verdamt.zerta.metainfo.xml"
 
 for size in 16 24 32 48 64 128 256 512; do
     src_icon="${REPO_ROOT}/assets/icons/app/zerta-${size}.png"
@@ -85,8 +85,8 @@ sed \
     "${SCRIPT_DIR}/share/applications/zerta.desktop" > "${APP_DIR}/zerta.desktop"
 chmod 0644 "${APP_DIR}/zerta.desktop"
 
-install -m 0644 "${SCRIPT_DIR}/share/metainfo/io.github.zerta_project.zerta.metainfo.xml" \
-    "${META_DIR}/io.github.zerta_project.zerta.metainfo.xml"
+install -m 0644 "${SCRIPT_DIR}/share/metainfo/io.github.verdamt.zerta.metainfo.xml" \
+    "${META_DIR}/io.github.verdamt.zerta.metainfo.xml"
 
 if command -v desktop-file-validate >/dev/null 2>&1; then
     desktop-file-validate "${APP_DIR}/zerta.desktop"
@@ -112,7 +112,7 @@ umask 022
 PREFIX="${PREFIX:-${HOME}/.local}"
 rm -f "${PREFIX}/bin/zerta" \
       "${PREFIX}/share/applications/zerta.desktop" \
-      "${PREFIX}/share/metainfo/io.github.zerta_project.zerta.metainfo.xml"
+      "${PREFIX}/share/metainfo/io.github.verdamt.zerta.metainfo.xml"
 for size in 16 24 32 48 64 128 256 512; do
     rm -f "${PREFIX}/share/icons/hicolor/${size}x${size}/apps/zerta.png"
 done

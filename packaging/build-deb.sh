@@ -40,8 +40,8 @@ install -m 0644 "${SCRIPT_DIR}/zerta.desktop" "${STAGE_DIR}/usr/share/applicatio
 if command -v desktop-file-validate >/dev/null 2>&1; then
     desktop-file-validate "${STAGE_DIR}/usr/share/applications/zerta.desktop"
 fi
-install -m 0644 "${SCRIPT_DIR}/io.github.zerta_project.zerta.metainfo.xml" \
-    "${STAGE_DIR}/usr/share/metainfo/io.github.zerta_project.zerta.metainfo.xml"
+install -m 0644 "${SCRIPT_DIR}/io.github.verdamt.zerta.metainfo.xml" \
+    "${STAGE_DIR}/usr/share/metainfo/io.github.verdamt.zerta.metainfo.xml"
 
 # 3. Multi-resolution Hicolor PNG icons
 for size in 16 24 32 48 64 128 256 512; do
@@ -80,8 +80,8 @@ Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_SIZE}
 Depends: ${DEPENDS}
 Recommends: libwayland-client0, libx11-6, libgl1, libvulkan1, xdg-utils
-Maintainer: ZERTA Contributors <zerta@users.noreply.github.com>
-Homepage: https://github.com/zerta-project/zerta
+Maintainer: Samasta (Verdamt) <verdamt@gmail.com>
+Homepage: https://github.com/Verdamt/Zerta
 Description: Rust-native sci-fi desktop terminal emulator and system monitor
  ZERTA is an independent, security-hardened, Rust-native desktop terminal
  emulator, system and network monitor with a 3D WGSL World View globe,

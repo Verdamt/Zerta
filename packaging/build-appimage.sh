@@ -30,8 +30,8 @@ mkdir -p "${APPDIR}/usr/bin" \
 install -m 0755 "${BIN_PATH}" "${APPDIR}/usr/bin/zerta"
 install -m 0644 "${SCRIPT_DIR}/zerta.desktop" "${APPDIR}/zerta.desktop"
 install -m 0644 "${SCRIPT_DIR}/zerta.desktop" "${APPDIR}/usr/share/applications/zerta.desktop"
-install -m 0644 "${SCRIPT_DIR}/io.github.zerta_project.zerta.metainfo.xml" \
-    "${APPDIR}/usr/share/metainfo/io.github.zerta_project.zerta.metainfo.xml"
+install -m 0644 "${SCRIPT_DIR}/io.github.verdamt.zerta.metainfo.xml" \
+    "${APPDIR}/usr/share/metainfo/io.github.verdamt.zerta.metainfo.xml"
 
 install -m 0644 "${REPO_ROOT}/assets/icons/app/zerta-256.png" "${APPDIR}/zerta.png"
 ln -sf "zerta.png" "${APPDIR}/.DirIcon"

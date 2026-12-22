@@ -20,7 +20,7 @@ rust-version = "1.95"
 authors = ["ZERTA Contributors"]
 license = "GPL-3.0-only"
 publish = false
-repository = "https://github.com/zerta-project/zerta"
+repository = "https://github.com/Verdamt/Zerta"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -7,8 +7,9 @@
 ## 1. Installation (Linux x86_64)
 
 ### Option A — Debian / Ubuntu / Linux Mint (`.deb`)
+Download `zerta_0.1.0_amd64.deb` from [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest) (or build locally into `dist/`), then install:
 ```bash
-sudo apt install ./dist/zerta_0.1.0_amd64.deb
+sudo apt install ./zerta_0.1.0_amd64.deb
 ```
 Uninstall:
 ```bash
@@ -16,6 +17,7 @@ sudo apt remove zerta
 ```
 
 ### Option B — Portable Tarball (`.tar.gz`, no `sudo` required)
+Download `zerta-0.1.0-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest):
 ```bash
 tar -xzf zerta-0.1.0-linux-x86_64.tar.gz
 cd zerta-0.1.0-linux-x86_64
@@ -41,6 +43,9 @@ ARCH=x86_64 appimagetool dist/ZERTA.AppDir dist/zerta-0.1.0-x86_64.AppImage
 ### Option D — Building From Source
 Requirements: Rust `>= 1.95`, standard C linker toolchain; optional `libasound2-dev` for native ALSA audio SFX (`--features audio`).
 ```bash
+git clone https://github.com/Verdamt/Zerta.git
+cd Zerta
+
 # Default build (offline-first, zero extra library dependencies)
 cargo build --release --bin zerta
 

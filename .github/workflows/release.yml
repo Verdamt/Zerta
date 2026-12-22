@@ -1,0 +1,84 @@
+name: Release Linux x86_64
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and attach artifacts to (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-linux-packages:
+    name: Build & Publish .deb, .tar.gz, .AppImage
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Install build & Linux packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libasound2-dev pkg-config fakeroot desktop-file-utils squashfs-tools curl
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build optimized release binary (`--features audio`)
+        run: cargo build --release --features audio --bin zerta
+
+      - name: Download official appimagetool (x86_64)
+        run: |
+          curl -fsSL -o /tmp/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+
+      - name: Build .deb, .tar.gz, .AppImage, and SHA256SUMS.txt
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          APPIMAGETOOL: /tmp/appimagetool
+        run: |
+          ./packaging/build-release.sh target/release/zerta
+          ls -lh dist/
+
+      - name: Verify packaged artifacts
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          dpkg-deb --info dist/zerta_*_amd64.deb
+
+      - name: Upload artifacts to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release upload "${RELEASE_TAG}" \
+              dist/zerta_*_amd64.deb \
+              dist/zerta-*-linux-x86_64.tar.gz \
+              dist/zerta-*-x86_64.AppImage \
+              dist/SHA256SUMS.txt \
+              --clobber
+          else
+            gh release create "${RELEASE_TAG}" \
+              dist/zerta_*_amd64.deb \
+              dist/zerta-*-linux-x86_64.tar.gz \
+              dist/zerta-*-x86_64.AppImage \
+              dist/SHA256SUMS.txt \
+              --title "ZERTA ${RELEASE_TAG}" \
+              --generate-notes
+          fi

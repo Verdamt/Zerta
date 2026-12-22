@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.zerta_project.zerta</id>
+  <id>io.github.verdamt.zerta</id>
   <name>ZERTA</name>
   <summary>Rust-native sci-fi desktop terminal emulator, system monitor, and virtual keyboard</summary>
   <metadata_license>CC0-1.0</metadata_license>
@@ -21,7 +21,8 @@
   <provides>
     <binary>zerta</binary>
   </provides>
-  <url type="homepage">https://github.com/zerta-project/zerta</url>
+  <url type="homepage">https://github.com/Verdamt/Zerta</url>
+  <url type="bugtracker">https://github.com/Verdamt/Zerta/issues</url>
   <releases>
     <release version="0.1.0" date="2026-12-22">
       <description>

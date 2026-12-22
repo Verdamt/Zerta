@@ -926,7 +926,7 @@ impl ZertaApp {
             ModalAction::CheckForUpdates => {
                 // Strictly opt-in update check (`CFG-06`, disabled by default)
                 const DEFAULT_RELEASES_URL: &str =
-                    "https://api.github.com/repos/zerta-project/zerta/releases/latest";
+                    "https://api.github.com/repos/Verdamt/Zerta/releases/latest";
                 let msg = match self.config.privacy.check_update_check_allowed() {
                     Ok(()) => match validate_external_url(DEFAULT_RELEASES_URL) {
                         Ok(url) => format!(

@@ -36,13 +36,23 @@ ZERTA is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [
   - **Author**: Rob "arscan" Scanlon (`https://github.com/arscan/encom-globe`)
   - **License**: MIT License
 
-### Audio Sound Effects (Planned Phase 7 Activation)
-- **UI Sound Effects** (13 WAV cues from eDEX-UI v2.1+)
-  - **Composer**: IceWolf (contributed to eDEX-UI under GPL-3.0)
-  - **License**: GPL-3.0
+### Audio Sound Effects (Bundled in `assets/audio/`, Activated via `--features audio`)
+- **UI Sound Effects** (13 WAV cues: `alarm`, `denied`, `error`, `expand`, `folder`, `granted`, `info`, `keyboard`, `panels`, `scan`, `stdin`, `stdout`, `theme`)
+  - **Composer**: IceWolf (contributed to eDEX-UI v2.1+ under GPL-3.0)
+  - **License**: GNU General Public License v3.0 (GPL-3.0)
 
-### File Icons (Planned Phase 7 Integration)
-- Derived from open-source icon sets (`file-icons/atom`, `file-icons/source`, `DevOpicons`, `MFixx`, `bytesize-icons` under MIT; brand SVGs under CC-BY-4.0 / respective trademark notices). Full per-icon notices will be bundled alongside any icon pack imported in Phase 7.
+### Virtual Keyboard Layouts & Boot Log (Bundled in `assets/kb_layouts/` & `assets/misc/`)
+- **19 Multi-Language Keyboard Layouts** (`da-DK`, `de-DE`, `en-COLEMAK`, `en-DVORAK`, `en-GB`, `en-NORMAN`, `en-US`, `en-WORKMAN` [repaired], `es-ES`, `es-LAT`, `fr-BEPO`, `fr-FR`, `hu-HU`, `it-IT`, `nl-BE`, `pt-BR`, `sv-SE`, `tr-TR-F`, `tr-TR-Q`) & **Rebranded ZERTA Boot Log** (`assets/misc/boot_log.txt`)
+  - **Origin**: Derived from eDEX-UI v2.2.8 (Copyright © 2017–2021 Gabriel "Squared" Saillard), rebranded strictly for ZERTA
+  - **License**: GNU General Public License v3.0 (GPL-3.0)
+
+### File Icons (Bundled in `assets/icons/file-icons.json` & `file-icons-rules.json`)
+- **1,664 SVG File Icons & 1,834 Compiled Matcher Rules**
+  - **Sources & Licenses**:
+    - `file-icons/atom` & `file-icons/source` — MIT License
+    - `DevOpicons`, `MFixx`, `bytesize-icons` — MIT License
+    - **Font Awesome Free 5.15.4** (`@fontawesome`, `https://fontawesome.com/license/free`) — Icons: **CC-BY-4.0** (Creative Commons Attribution 4.0 International); Fonts: SIL OFL-1.1; Code: MIT License
+    - Custom UI/config SVG paths — GNU General Public License v3.0 (GPL-3.0)
 
 ---
 

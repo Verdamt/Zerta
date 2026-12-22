@@ -15,10 +15,11 @@ mod instance_lock;
 use crate::app::{ZertaApp, ZertaAppInit};
 use crate::instance_lock::SingleInstanceLock;
 use clap::{Parser, ValueEnum};
-use egui::ViewportBuilder;
+use egui::{IconData, ViewportBuilder};
 use egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::Arc;
 use tracing_subscriber::EnvFilter;
 use zerta_configuration::{
     discover_custom_fonts, load_theme, AppConfig, AppPaths, RendererBackend, ShortcutsConfig,
@@ -93,6 +94,20 @@ fn init_logging() {
         .with_env_filter(filter)
         .with_target(false)
         .try_init();
+}
+
+/// Embedded 256×256 transparent PNG application icon derived from `ZERTA-Logo.jpeg`.
+const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/icons/app/zerta-256.png");
+
+/// Decodes the embedded ZERTA window icon into [`egui::IconData`].
+fn load_app_icon() -> Option<Arc<IconData>> {
+    match eframe::icon_data::from_png_bytes(APP_ICON_PNG) {
+        Ok(icon) => Some(Arc::new(icon)),
+        Err(err) => {
+            tracing::warn!(error = %err, "Failed to decode embedded ZERTA application icon");
+            None
+        }
+    }
 }
 
 fn build_wgpu_configuration(backend: RendererBackend) -> WgpuConfiguration {
@@ -215,13 +230,16 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     let init_w = window_state.width.unwrap_or(1280).max(640) as f32;
     let init_h = window_state.height.unwrap_or(720).max(360) as f32;
 
-    let viewport = ViewportBuilder::default()
+    let mut viewport = ViewportBuilder::default()
         .with_title(WINDOW_TITLE)
         .with_app_id(BINARY_NAME)
         .with_fullscreen(start_fullscreen)
         .with_decorations(config.allow_windowed)
         .with_inner_size([init_w, init_h])
         .with_min_inner_size([640.0, 360.0]);
+    if let Some(icon) = load_app_icon() {
+        viewport = viewport.with_icon(icon);
+    }
 
     let native_options = eframe::NativeOptions {
         viewport,
@@ -268,5 +286,23 @@ fn main() -> ExitCode {
             eprintln!("{PRODUCT_NAME} error: {err}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_zerta_window_icon_decodes_cleanly() {
+        let icon = load_app_icon().expect("embedded ZERTA PNG icon must decode");
+        assert_eq!(icon.width, 256);
+        assert_eq!(icon.height, 256);
+        assert_eq!(icon.rgba.len(), 256 * 256 * 4);
+        // Outer corner is transparent (rounded squircle mask); center pixel is opaque.
+        assert_eq!(icon.rgba[3], 0);
+        let center_alpha = icon.rgba[(128 * 256 + 128) * 4 + 3];
+        assert_eq!(center_alpha, 255);
     }
 }

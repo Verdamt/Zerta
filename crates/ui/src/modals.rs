@@ -1,19 +1,29 @@
 use crate::chrome::{augmented_box_fill_shape, draw_augmented_box_border, AugmentedStyle};
 use crate::fonts::{font_light, font_main, font_mono};
 use crate::layout::ViewportUnits;
+use crate::modal_views::{
+    render_fuzzy_finder_body, render_image_viewer_body, render_media_player_body,
+    render_pdf_viewer_body, render_settings_editor_body, render_shortcuts_editor_body,
+    render_text_editor_body,
+};
 use crate::theme_visuals::ResolvedVisualTheme;
 use egui::{
-    Area, Color32, Frame, Id, Margin, Order, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2,
+    Area, Color32, Frame, Id, Margin, Order, Pos2, Rect, Sense, Shape, Stroke, StrokeKind,
+    TextureHandle, Vec2,
 };
-use zerta_configuration::list_builtin_themes;
-use zerta_core::{LayoutPreset, ModalKind, VERSION};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use zerta_configuration::{list_builtin_themes, AppConfig, ShortcutsConfig};
+use zerta_core::{AudioMediaPlayer, LayoutPreset, ModalKind, VERSION};
+use zerta_filesystem::{DecodedRgbaImage, FsEntry, PdfDocument, VideoPreviewInfo};
 use zerta_security::PrivacyPolicy;
 use zerta_system_monitor::{
     aggregate_and_sort_processes, format_runtime_ddhhmmss, ProcessEntry, ProcessSortColumn,
     SortDirection,
 };
 
-/// Shared read-only viewport, theme, privacy, and telemetry context passed into [`ModalManager::render`].
+/// Shared read-only viewport, theme, privacy, filesystem, and telemetry context passed into
+/// [`ModalManager::render`].
 #[derive(Debug)]
 pub struct ModalRenderContext<'a> {
     pub viewport: Rect,
@@ -24,6 +34,8 @@ pub struct ModalRenderContext<'a> {
     pub solid_background: bool,
     pub processes: &'a [ProcessEntry],
     pub exclude_threads_from_toplist: bool,
+    pub fs_entries: &'a [FsEntry],
+    pub audio_backend_label: &'a str,
 }
 
 /// Duration of the eDEX-UI modal close blink animation (`modal.class.js:65`).
@@ -34,12 +46,24 @@ const CLOSE_BLINK_SECS: f64 = 0.10;
 pub struct ModalId(pub u64);
 
 /// Actions emitted by interactive modals back to the host application.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum ModalAction {
     SwitchTheme(String),
     OverrideLayout(Option<LayoutPreset>),
     ToggleSolidBackground,
     ToggleExcludeThreads,
+    InsertQuotedPath(PathBuf),
+    SaveTextFile {
+        modal_id: ModalId,
+        path: PathBuf,
+        content: String,
+    },
+    OpenExternalPath(PathBuf),
+    ApplyAndSaveConfig(Box<AppConfig>),
+    SaveShortcuts(ShortcutsConfig),
+    OpenPrivacyInspector,
+    OpenConfigFileExternal,
+    CheckForUpdates,
     OpenModal {
         kind: ModalKind,
         title: String,
@@ -48,7 +72,6 @@ pub enum ModalAction {
 }
 
 /// Content rendered inside a floating ZERTA modal.
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModalContent {
     Message(String),
     ThemeAndLayoutSwitcher,
@@ -57,10 +80,102 @@ pub enum ModalContent {
         sort_column: ProcessSortColumn,
         sort_direction: SortDirection,
     },
+    FuzzyFinder {
+        query: String,
+        selected: usize,
+        submit_requested: bool,
+    },
+    TextEditor {
+        path: PathBuf,
+        content: String,
+        status: Option<String>,
+        dirty: bool,
+    },
+    ImageViewer {
+        path: PathBuf,
+        image: DecodedRgbaImage,
+        texture: Option<TextureHandle>,
+    },
+    PdfViewer {
+        path: PathBuf,
+        doc: Arc<PdfDocument>,
+        page_index: usize,
+        zoom: f32,
+        rendered_key: Option<(usize, u16)>,
+        texture: Option<TextureHandle>,
+        error: Option<String>,
+    },
+    MediaPlayer {
+        path: PathBuf,
+        is_video: bool,
+        video_info: Option<VideoPreviewInfo>,
+        audio_player: Option<Arc<Mutex<AudioMediaPlayer>>>,
+    },
+    SettingsEditor {
+        draft: Box<AppConfig>,
+        status: Option<String>,
+    },
+    ShortcutsEditor {
+        draft: ShortcutsConfig,
+        status: Option<String>,
+    },
+}
+
+impl std::fmt::Debug for ModalContent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Message(m) => f.debug_tuple("Message").field(m).finish(),
+            Self::ThemeAndLayoutSwitcher => f.write_str("ThemeAndLayoutSwitcher"),
+            Self::PrivacyInspector => f.write_str("PrivacyInspector"),
+            Self::ActiveProcesses {
+                sort_column,
+                sort_direction,
+            } => f
+                .debug_struct("ActiveProcesses")
+                .field("sort_column", sort_column)
+                .field("sort_direction", sort_direction)
+                .finish(),
+            Self::FuzzyFinder {
+                query, selected, ..
+            } => f
+                .debug_struct("FuzzyFinder")
+                .field("query", query)
+                .field("selected", selected)
+                .finish(),
+            Self::TextEditor { path, dirty, .. } => f
+                .debug_struct("TextEditor")
+                .field("path", path)
+                .field("dirty", dirty)
+                .finish(),
+            Self::ImageViewer { path, image, .. } => f
+                .debug_struct("ImageViewer")
+                .field("path", path)
+                .field("size", &(image.width, image.height))
+                .finish(),
+            Self::PdfViewer {
+                path,
+                page_index,
+                zoom,
+                ..
+            } => f
+                .debug_struct("PdfViewer")
+                .field("path", path)
+                .field("page_index", page_index)
+                .field("zoom", zoom)
+                .finish(),
+            Self::MediaPlayer { path, is_video, .. } => f
+                .debug_struct("MediaPlayer")
+                .field("path", path)
+                .field("is_video", is_video)
+                .finish(),
+            Self::SettingsEditor { .. } => f.write_str("SettingsEditor"),
+            Self::ShortcutsEditor { .. } => f.write_str("ShortcutsEditor"),
+        }
+    }
 }
 
 /// Runtime state of a single floating draggable ZERTA modal.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct ModalInstance {
     pub id: ModalId,
     pub kind: ModalKind,
@@ -103,12 +218,14 @@ impl ModalManager {
         subtitle: Option<String>,
         content: ModalContent,
     ) -> ModalId {
-        // Avoid duplicating single-instance utility modals
         let is_singleton = matches!(
             content,
             ModalContent::ThemeAndLayoutSwitcher
                 | ModalContent::PrivacyInspector
                 | ModalContent::ActiveProcesses { .. }
+                | ModalContent::FuzzyFinder { .. }
+                | ModalContent::SettingsEditor { .. }
+                | ModalContent::ShortcutsEditor { .. }
         );
         if is_singleton {
             if let Some(idx) = self.modals.iter().position(|m| {
@@ -146,9 +263,18 @@ impl ModalManager {
         }
     }
 
-    /// Initiates the `100ms` close-blink animation for `id`.
+    /// Initiates the `100ms` close-blink animation for `id` (and immediately stops any media audio).
     pub fn request_close(&mut self, id: ModalId, now_secs: f64) {
         if let Some(m) = self.modals.iter_mut().find(|m| m.id == id) {
+            if let ModalContent::MediaPlayer {
+                audio_player: Some(ref player),
+                ..
+            } = m.content
+            {
+                if let Ok(mut g) = player.lock() {
+                    g.stop();
+                }
+            }
             if m.closing_since.is_none() {
                 m.closing_since = Some(now_secs);
             }
@@ -161,6 +287,78 @@ impl ModalManager {
             m.closing_since
                 .is_none_or(|started| now_secs - started < CLOSE_BLINK_SECS)
         });
+    }
+
+    /// Returns `true` when the top-most modal expects text input so the Virtual Keyboard detaches
+    /// from the terminal and feeds the modal (`KB-04`).
+    #[must_use]
+    pub fn wants_detached_keyboard(&self) -> bool {
+        self.modals.last().is_some_and(|m| {
+            matches!(
+                m.content,
+                ModalContent::FuzzyFinder { .. }
+                    | ModalContent::TextEditor { .. }
+                    | ModalContent::SettingsEditor { .. }
+                    | ModalContent::ShortcutsEditor { .. }
+            )
+        })
+    }
+
+    /// Routes virtual-keyboard bytes into the topmost text-input modal when detached from PTY.
+    pub fn inject_virtual_bytes(&mut self, bytes: &[u8]) -> Option<ModalAction> {
+        let top = self.modals.last_mut()?;
+        match &mut top.content {
+            ModalContent::FuzzyFinder {
+                query,
+                submit_requested,
+                ..
+            } => {
+                if bytes == b"\r" || bytes == b"\n" {
+                    *submit_requested = true;
+                } else {
+                    apply_bytes_to_string(query, bytes, false);
+                }
+                None
+            }
+            ModalContent::TextEditor { content, dirty, .. } => {
+                apply_bytes_to_string(content, bytes, true);
+                *dirty = true;
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// Updates the dirty flag and status banner of a `TextEditor` modal after a disk save attempt.
+    pub fn set_text_editor_save_result(&mut self, id: ModalId, result: Result<(), String>) {
+        if let Some(modal) = self.modals.iter_mut().find(|m| m.id == id) {
+            if let ModalContent::TextEditor { status, dirty, .. } = &mut modal.content {
+                match result {
+                    Ok(()) => {
+                        *dirty = false;
+                        *status = Some("Saved atomically to disk.".to_owned());
+                    }
+                    Err(err) => {
+                        *status = Some(format!("Save failed: {err}"));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Stops all active audio players cleanly (called on application exit).
+    pub fn stop_all_media(&mut self) {
+        for m in &mut self.modals {
+            if let ModalContent::MediaPlayer {
+                audio_player: Some(ref player),
+                ..
+            } = m.content
+            {
+                if let Ok(mut g) = player.lock() {
+                    g.stop();
+                }
+            }
+        }
     }
 
     /// Renders all open modals and returns any emitted [`ModalAction`]s.
@@ -190,7 +388,6 @@ impl ModalManager {
         let modal_count = self.modals.len();
         for (idx, modal) in self.modals.iter_mut().enumerate() {
             let id = modal.id;
-            // Latch initial position on first render from stable `cascade_slot` so focusing never jumps modals.
             let latched_pos = *modal
                 .pos
                 .get_or_insert_with(|| initial_modal_pos(viewport, units, modal.cascade_slot));
@@ -236,7 +433,6 @@ impl ModalManager {
                 let min_w = (38.0 * units.vh).clamp(280.0, (viewport.width() * 0.85).max(280.0));
                 let max_w = (viewport.width() * 0.85).max(min_w);
 
-                // Reserve a painter slot strictly behind modal widgets in the same Area layer
                 let bg_shape_idx = ui.painter().add(Shape::Noop);
 
                 let frame_resp = Frame::NONE
@@ -270,7 +466,7 @@ impl ModalManager {
                             Pos2::new(title_rect.left(), title_rect.center().y),
                             egui::Align2::LEFT_CENTER,
                             &modal.title,
-                            font_main((3.2 * units.vh).clamp(18.0, 34.0)),
+                            font_main((3.0 * units.vh).clamp(17.0, 32.0)),
                             theme.accent,
                         );
                         if let Some(ref sub) = modal.subtitle {
@@ -278,15 +474,14 @@ impl ModalManager {
                                 Pos2::new(title_rect.right(), title_rect.center().y),
                                 egui::Align2::RIGHT_CENTER,
                                 sub,
-                                font_light((1.6 * units.vh).clamp(11.0, 18.0)),
+                                font_light((1.5 * units.vh).clamp(10.5, 17.0)),
                                 theme.accent_alpha(0.6),
                             );
                         }
 
                         ui.add_space(0.8 * units.vh);
 
-                        // Scrollable body capped at ~58vh so modals stay usable even at 640×360
-                        let max_body_h = (viewport.height() * 0.58).clamp(100.0, 520.0);
+                        let max_body_h = (viewport.height() * 0.60).clamp(120.0, 560.0);
                         egui::ScrollArea::vertical()
                             .id_salt(("zerta_modal_scroll", id.0))
                             .max_height(max_body_h)
@@ -327,11 +522,123 @@ impl ModalManager {
                                         &mut actions,
                                     );
                                 }
+                                ModalContent::FuzzyFinder {
+                                    query,
+                                    selected,
+                                    submit_requested,
+                                } => {
+                                    render_fuzzy_finder_body(
+                                        ui,
+                                        id,
+                                        theme,
+                                        units,
+                                        rctx.fs_entries,
+                                        query,
+                                        selected,
+                                        submit_requested,
+                                        &mut actions,
+                                        &mut close_req,
+                                    );
+                                }
+                                ModalContent::TextEditor {
+                                    path,
+                                    content,
+                                    status,
+                                    dirty,
+                                } => {
+                                    render_text_editor_body(
+                                        ui,
+                                        id,
+                                        theme,
+                                        units,
+                                        path,
+                                        content,
+                                        status,
+                                        dirty,
+                                        &mut actions,
+                                    );
+                                }
+                                ModalContent::ImageViewer {
+                                    path,
+                                    image,
+                                    texture,
+                                } => {
+                                    render_image_viewer_body(
+                                        ui,
+                                        viewport,
+                                        theme,
+                                        units,
+                                        path,
+                                        image,
+                                        texture,
+                                        &mut actions,
+                                    );
+                                }
+                                ModalContent::PdfViewer {
+                                    path,
+                                    doc,
+                                    page_index,
+                                    zoom,
+                                    rendered_key,
+                                    texture,
+                                    error,
+                                } => {
+                                    render_pdf_viewer_body(
+                                        ui,
+                                        theme,
+                                        units,
+                                        path,
+                                        doc,
+                                        page_index,
+                                        zoom,
+                                        rendered_key,
+                                        texture,
+                                        error,
+                                        &mut actions,
+                                    );
+                                }
+                                ModalContent::MediaPlayer {
+                                    path,
+                                    is_video,
+                                    video_info,
+                                    audio_player,
+                                } => {
+                                    render_media_player_body(
+                                        ui,
+                                        theme,
+                                        units,
+                                        path,
+                                        *is_video,
+                                        video_info.as_ref(),
+                                        audio_player.as_ref(),
+                                        &mut actions,
+                                    );
+                                }
+                                ModalContent::SettingsEditor { draft, status } => {
+                                    render_settings_editor_body(
+                                        ui,
+                                        theme,
+                                        units,
+                                        draft,
+                                        status,
+                                        rctx.audio_backend_label,
+                                        &mut actions,
+                                    );
+                                }
+                                ModalContent::ShortcutsEditor { draft, status } => {
+                                    render_shortcuts_editor_body(
+                                        ui,
+                                        theme,
+                                        units,
+                                        draft,
+                                        status,
+                                        &mut actions,
+                                    );
+                                }
                             });
 
-                        ui.add_space(1.4 * units.vh);
+                        ui.add_space(1.2 * units.vh);
 
-                        // Bottom action buttons bar (right-aligned)
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let close_label = match modal.kind {
                                 ModalKind::Error => "PANIC",
@@ -362,7 +669,6 @@ impl ModalManager {
                         });
                     });
 
-                // Commit chamfered fill strictly behind widgets and crisp border above
                 let rect = frame_resp.response.rect;
                 ui.painter().set(
                     bg_shape_idx,
@@ -390,7 +696,7 @@ impl ModalManager {
         actions
     }
 
-    /// Helper to open the Phase 4 Theme & Layout Switcher modal.
+    /// Helper to open the Theme & Layout Switcher modal (`Ctrl+Shift+T`).
     pub fn open_theme_switcher(&mut self) -> ModalId {
         self.open(
             ModalKind::Custom,
@@ -423,6 +729,142 @@ impl ModalManager {
         )
     }
 
+    /// Helper to open the Fuzzy CWD Search modal (`FS-10`, `Ctrl+Shift+F`).
+    pub fn open_fuzzy_finder(&mut self) -> ModalId {
+        self.open(
+            ModalKind::Custom,
+            "Fuzzy CWD File Search",
+            Some("Ctrl+Shift+F".to_owned()),
+            ModalContent::FuzzyFinder {
+                query: String::new(),
+                selected: 0,
+                submit_requested: false,
+            },
+        )
+    }
+
+    /// Helper to open the safe UTF-8 Text File Editor modal (`FS-11`).
+    pub fn open_text_editor(&mut self, path: PathBuf, content: String) -> ModalId {
+        let title = path.file_name().map_or_else(
+            || "Text Editor".to_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        self.open(
+            ModalKind::Custom,
+            title,
+            Some("TEXT EDITOR".to_owned()),
+            ModalContent::TextEditor {
+                path,
+                content,
+                status: None,
+                dirty: false,
+            },
+        )
+    }
+
+    /// Helper to open the native Image Viewer modal (`FS-12`).
+    pub fn open_image_viewer(&mut self, path: PathBuf, image: DecodedRgbaImage) -> ModalId {
+        let title = path.file_name().map_or_else(
+            || "Image Viewer".to_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        self.open(
+            ModalKind::Custom,
+            title,
+            Some("IMAGE".to_owned()),
+            ModalContent::ImageViewer {
+                path,
+                image,
+                texture: None,
+            },
+        )
+    }
+
+    /// Helper to open the pure-Rust `hayro` PDF Reader modal (`FS-14`).
+    pub fn open_pdf_viewer(&mut self, path: PathBuf, doc: Arc<PdfDocument>) -> ModalId {
+        let title = path.file_name().map_or_else(
+            || "PDF Reader".to_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let sub = format!("PDF ({} pages)", doc.page_count());
+        self.open(
+            ModalKind::Custom,
+            title,
+            Some(sub),
+            ModalContent::PdfViewer {
+                path,
+                doc,
+                page_index: 0,
+                zoom: 1.0,
+                rendered_key: None,
+                texture: None,
+                error: None,
+            },
+        )
+    }
+
+    /// Helper to open the Audio Media Player modal (`FS-13`).
+    pub fn open_audio_player(&mut self, path: PathBuf, player: AudioMediaPlayer) -> ModalId {
+        let title = path.file_name().map_or_else(
+            || "Audio Player".to_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        self.open(
+            ModalKind::Custom,
+            title,
+            Some("AUDIO".to_owned()),
+            ModalContent::MediaPlayer {
+                path,
+                is_video: false,
+                video_info: None,
+                audio_player: Some(Arc::new(Mutex::new(player))),
+            },
+        )
+    }
+
+    /// Helper to open the Video Preview + External Player modal (`FS-13`).
+    pub fn open_video_preview(&mut self, info: VideoPreviewInfo) -> ModalId {
+        let title = info.file_name.clone();
+        let path = info.path.clone();
+        self.open(
+            ModalKind::Custom,
+            title,
+            Some("VIDEO PREVIEW".to_owned()),
+            ModalContent::MediaPlayer {
+                path,
+                is_video: true,
+                video_info: Some(info),
+                audio_player: None,
+            },
+        )
+    }
+
+    /// Helper to open the live Settings Editor modal (`CFG-01`, `Ctrl+Shift+S`).
+    pub fn open_settings_editor(&mut self, current: AppConfig) -> ModalId {
+        self.open(
+            ModalKind::Custom,
+            "ZERTA Settings",
+            Some(format!("v{VERSION}")),
+            ModalContent::SettingsEditor {
+                draft: Box::new(current),
+                status: None,
+            },
+        )
+    }
+
+    /// Helper to open the configurable Shortcuts Editor modal (`CFG-02`, `Ctrl+Shift+K`).
+    pub fn open_shortcuts_editor(&mut self, current: ShortcutsConfig) -> ModalId {
+        self.open(
+            ModalKind::Custom,
+            "Keyboard Shortcuts",
+            Some("FOCUSED WINDOW".to_owned()),
+            ModalContent::ShortcutsEditor {
+                draft: current,
+                status: None,
+            },
+        )
+    }
+
     /// Returns `true` while the `Active Processes` modal is open (enables 1s process polling).
     #[must_use]
     pub fn has_active_processes_open(&self) -> bool {
@@ -432,25 +874,43 @@ impl ModalManager {
     }
 }
 
+fn apply_bytes_to_string(buf: &mut String, bytes: &[u8], allow_newline: bool) {
+    if bytes == [0x7f] || bytes == [0x08] {
+        buf.pop();
+        return;
+    }
+    if bytes == b"\r" || bytes == b"\n" {
+        if allow_newline {
+            buf.push('\n');
+        }
+        return;
+    }
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        if !s.bytes().any(|b| b < 0x20 && b != b'\t') {
+            buf.push_str(s);
+        }
+    }
+}
+
 fn initial_modal_pos(viewport: Rect, units: ViewportUnits, cascade_slot: usize) -> Pos2 {
     let max_x = (viewport.right() - 120.0).max(viewport.left());
     let max_y = (viewport.bottom() - 80.0).max(viewport.top());
     let offset = (cascade_slot as f32) * 24.0;
     Pos2::new(
-        (viewport.center().x - (22.0 * units.vh).min(viewport.width() * 0.35) + offset)
+        (viewport.center().x - (24.0 * units.vh).min(viewport.width() * 0.35) + offset)
             .clamp(viewport.left(), max_x),
-        (viewport.center().y - (18.0 * units.vh).min(viewport.height() * 0.35) + offset)
+        (viewport.center().y - (20.0 * units.vh).min(viewport.height() * 0.35) + offset)
             .clamp(viewport.top(), max_y),
     )
 }
 
-fn modal_button(
+pub(crate) fn modal_button(
     ui: &mut egui::Ui,
     label: &str,
     theme: &ResolvedVisualTheme,
     units: ViewportUnits,
 ) -> egui::Response {
-    let font = font_main((1.65 * units.vh).clamp(11.0, 18.0));
+    let font = font_main((1.55 * units.vh).clamp(10.5, 17.0));
     let btn = egui::Button::new(egui::RichText::new(label).font(font).color(theme.accent))
         .fill(Color32::TRANSPARENT)
         .stroke(Stroke::new(units.accent_border(), theme.accent_alpha(0.7)));
@@ -772,6 +1232,7 @@ fn format_unix_hhmmss(unix_secs: u64) -> String {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
 
@@ -787,7 +1248,6 @@ mod tests {
             ModalContent::Message("a".to_owned()),
         );
         let m2 = mgr.open_theme_switcher();
-        // Opening duplicate theme switcher focuses existing rather than duplicating
         assert_eq!(mgr.open_theme_switcher(), m2);
         assert_eq!(mgr.len(), 2);
 
@@ -795,10 +1255,8 @@ mod tests {
         assert_eq!(mgr.modals.last().map(|m| m.id), Some(m1));
 
         mgr.request_close(m1, 10.0);
-        // Still visible during 100ms blink
         mgr.prune_closed(10.05);
         assert_eq!(mgr.len(), 2);
-        // Pruned after 100ms
         mgr.prune_closed(10.12);
         assert_eq!(mgr.len(), 1);
     }
@@ -843,7 +1301,6 @@ mod tests {
         assert_ne!(pos_before[0], pos_before[1]);
         assert_ne!(pos_before[1], pos_before[2]);
 
-        // Reordering z-stack via focus must NEVER shift any modal's cascade slot or initial position.
         mgr.focus(m1);
         mgr.focus(m2);
         assert_eq!(
@@ -859,9 +1316,23 @@ mod tests {
             pos_before[2]
         );
 
-        // Tiny viewport clamping must never panic even when narrower than default modal margins.
         let tiny_vp = Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::new(80.0, 40.0));
         let tiny_pos = initial_modal_pos(tiny_vp, ViewportUnits::from_size(80.0, 40.0), 2);
         assert_eq!(tiny_pos, Pos2::new(10.0, 10.0));
+    }
+
+    #[test]
+    fn detaches_virtual_keyboard_for_fuzzy_finder_and_injects_text() {
+        let mut mgr = ModalManager::default();
+        assert!(!mgr.wants_detached_keyboard());
+        mgr.open_fuzzy_finder();
+        assert!(mgr.wants_detached_keyboard());
+        let _ = mgr.inject_virtual_bytes(b"car");
+        let _ = mgr.inject_virtual_bytes(&[0x7f]);
+        let _ = mgr.inject_virtual_bytes(b"rgo");
+        match &mgr.modals.last().unwrap().content {
+            ModalContent::FuzzyFinder { query, .. } => assert_eq!(query, "cargo"),
+            other => panic!("unexpected modal content: {other:?}"),
+        }
     }
 }

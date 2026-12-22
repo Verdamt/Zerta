@@ -1,19 +1,23 @@
+use crate::boot_screen::BootChoreography;
 use crate::chrome::{
     augmented_box_fill_shape, augmented_clip_size, draw_augmented_box_border, draw_dashed_hline,
     draw_dot_grid_background, draw_module_divider, draw_section_header, draw_slanted_tabs,
     AugmentedStyle,
 };
+use crate::filesystem_view::{render_filesystem_panel, FilesystemAction, FilesystemViewState};
 use crate::fonts::{font_light, font_main, font_mono};
 use crate::globe::paint_globe_wgpu;
+use crate::keyboard_view::{render_keyboard_panel, KeyboardAction};
 use crate::layout::{AspectClass, LayoutGeometry, ViewportUnits};
 use crate::modals::{ModalAction, ModalManager, ModalRenderContext};
 use crate::terminal_view::{render_terminal_viewport, TerminalAction, TerminalViewState};
 use crate::theme_visuals::ResolvedVisualTheme;
-use egui::{Align2, Key, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Vec2};
+use egui::{Align2, Pos2, Rect, Sense, Shape, Stroke, Vec2};
 use jiff::ZonedDateTime;
 use std::path::PathBuf;
-use zerta_configuration::{AppConfig, ClockFormat};
-use zerta_core::LayoutPreset;
+use zerta_configuration::{AppConfig, ClockFormat, ShortcutsConfig};
+use zerta_core::{AudioCue, LayoutPreset};
+use zerta_keyboard::VirtualKeyboardEngine;
 use zerta_network_monitor::{format_bytes_compact, NetworkSnapshot};
 use zerta_system_monitor::{format_uptime_parts, PowerState, SystemSnapshot};
 use zerta_terminal::TerminalRenderSnapshot;
@@ -23,6 +27,9 @@ use zerta_terminal::TerminalRenderSnapshot;
 pub struct HudActions {
     pub modal_actions: Vec<ModalAction>,
     pub terminal_actions: Vec<TerminalAction>,
+    pub filesystem_actions: Vec<FilesystemAction>,
+    pub keyboard_actions: Vec<KeyboardAction>,
+    pub audio_cues: Vec<AudioCue>,
 }
 
 /// Runtime visual state owned by ZERTA's HUD.
@@ -35,8 +42,12 @@ pub struct HudState {
     pub solid_background: bool,
     pub renderer_label: String,
     pub active_fonts_summary: String,
+    pub audio_backend_label: String,
     pub modals: ModalManager,
     pub terminal_view: TerminalViewState,
+    pub filesystem: FilesystemViewState,
+    pub keyboard: VirtualKeyboardEngine,
+    pub boot: BootChoreography,
     /// Set `true` when the native 3D WGSL ENCOM Globe GPU pipeline initialized successfully.
     pub globe_gpu_ready: bool,
     /// Deterministic pseudo-shuffled permutation for the 40×11 (440-dot) RAM matrix.
@@ -44,9 +55,15 @@ pub struct HudState {
 }
 
 impl HudState {
-    /// Initializes HUD state with a shuffled 440-dot index permutation.
+    /// Initializes HUD state with a shuffled 440-dot index permutation, keyboard engine, and boot choreography.
     #[must_use]
-    pub fn new(renderer_label: String, active_fonts_summary: String) -> Self {
+    pub fn new(
+        renderer_label: String,
+        active_fonts_summary: String,
+        audio_backend_label: String,
+        keyboard: VirtualKeyboardEngine,
+        boot: BootChoreography,
+    ) -> Self {
         let mut perm = [0_u16; 440];
         for (i, slot) in perm.iter_mut().enumerate() {
             *slot = i as u16;
@@ -75,33 +92,52 @@ impl HudState {
             solid_background: false,
             renderer_label,
             active_fonts_summary,
+            audio_backend_label,
             modals: ModalManager::default(),
             terminal_view: TerminalViewState::default(),
+            filesystem: FilesystemViewState::default(),
+            keyboard,
+            boot,
             globe_gpu_ready: false,
             ram_permutation: perm,
         }
     }
 }
 
-/// Renders ZERTA's complete HUD matching `docs/UI_SPECIFICATION.md`, including the live
-/// 5-tab terminal canvas, all 9 system/network telemetry widgets, and 3D WGSL ENCOM Globe.
+/// Renders ZERTA's complete HUD matching `docs/UI_SPECIFICATION.md`, including boot choreography,
+/// live 5-tab terminal canvas, all 9 system/network telemetry widgets, 3D WGSL ENCOM Globe,
+/// interactive Filesystem panel, 19-layout Virtual Keyboard, and all built-in modals.
 #[allow(clippy::too_many_arguments)]
 pub fn render_hud(
     ui: &mut egui::Ui,
     state: &mut HudState,
     theme: &ResolvedVisualTheme,
     config: &AppConfig,
+    shortcuts: &ShortcutsConfig,
     terminal_snapshot: Option<&TerminalRenderSnapshot>,
     system_snapshot: &SystemSnapshot,
     network_snapshot: &NetworkSnapshot,
 ) -> HudActions {
     let viewport = ui.max_rect();
     let units = ViewportUnits::from_size(viewport.width(), viewport.height());
+
+    // Boot choreography stage (`BootLog` & `TitleGlitch`) takes over the full screen before HUD reveal
+    if !state.boot.is_done() && state.boot.hud_reveal_alpha(ui.input(|i| i.time)) <= 0.0 {
+        let cues = state.boot.render(ui, viewport, theme, units);
+        return HudActions {
+            audio_cues: cues,
+            ..Default::default()
+        };
+    }
+
     let active_preset = state.layout_override.unwrap_or(theme.layout_preset);
     let geom = LayoutGeometry::compute(units, active_preset);
     let origin = viewport.min;
 
     let mut terminal_actions = Vec::new();
+    let mut filesystem_actions = Vec::new();
+    let mut keyboard_actions = Vec::new();
+    let mut audio_cues = Vec::new();
 
     // 1. Background (2.04vh dot-grid or solid light_black)
     draw_dot_grid_background(ui.painter(), viewport, theme, units, state.solid_background);
@@ -150,6 +186,7 @@ pub fn render_hud(
         state,
         theme,
         config,
+        shortcuts,
         units,
         terminal_snapshot,
         &mut terminal_actions,
@@ -167,26 +204,32 @@ pub fn render_hud(
         network_snapshot,
     );
 
-    // 6. Bottom-left Filesystem frame (synchronized with live active terminal CWD)
+    // 6. Bottom-left interactive Filesystem panel (Grid/List, Disks, Mount Bar, SVG icons)
     if let Some(fs_panel) = geom.filesystem {
         let fs_rect = fs_panel.to_egui_rect(origin);
-        render_filesystem_foundation(
-            &ui.painter_at(fs_rect),
+        let (fs_acts, folder_tick) = render_filesystem_panel(
+            ui,
             fs_rect,
-            state,
+            &mut state.filesystem,
             theme,
             config,
             units,
             geom.show_section_borders,
             active_preset == LayoutPreset::Focus,
         );
+        filesystem_actions = fs_acts;
+        if folder_tick {
+            audio_cues.push(AudioCue::Folder);
+        }
     }
 
-    // 7. Bottom-right Virtual Keyboard frame (when visible in active layout)
+    // 7. Bottom-right interactive 19-layout Virtual Keyboard panel
     if let Some(kb_panel) = geom.keyboard {
-        render_keyboard_foundation(
+        keyboard_actions = render_keyboard_panel(
             ui,
             kb_panel.to_egui_rect(origin),
+            &mut state.keyboard,
+            shortcuts,
             theme,
             units,
             geom.compact_keyboard_indicator,
@@ -205,12 +248,22 @@ pub fn render_hud(
             solid_background: state.solid_background,
             processes: &system_snapshot.processes,
             exclude_threads_from_toplist: config.exclude_threads_from_toplist,
+            fs_entries: &state.filesystem.snapshot.entries,
+            audio_backend_label: &state.audio_backend_label,
         },
     );
+
+    // 9. Greeter fade-out overlay during final phase of boot choreography
+    if !state.boot.is_done() {
+        audio_cues.extend(state.boot.render(ui, viewport, theme, units));
+    }
 
     HudActions {
         modal_actions,
         terminal_actions,
+        filesystem_actions,
+        keyboard_actions,
+        audio_cues,
     }
 }
 
@@ -796,6 +849,7 @@ fn render_main_shell(
     state: &mut HudState,
     theme: &ResolvedVisualTheme,
     config: &AppConfig,
+    shortcuts: &ShortcutsConfig,
     units: ViewportUnits,
     terminal_snapshot: Option<&TerminalRenderSnapshot>,
     terminal_actions: &mut Vec<TerminalAction>,
@@ -853,6 +907,7 @@ fn render_main_shell(
         terminal_snapshot,
         &mut state.terminal_view,
         theme,
+        shortcuts,
         config.term_font_size,
         accept_keyboard,
         terminal_actions,
@@ -1206,317 +1261,5 @@ fn render_right_column(
             font_main((1.8 * units.vh).clamp(11.0, 20.0)),
             theme.accent,
         );
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_filesystem_foundation(
-    painter: &Painter,
-    rect: Rect,
-    state: &HudState,
-    theme: &ResolvedVisualTheme,
-    config: &AppConfig,
-    units: ViewportUnits,
-    draw_border: bool,
-    hide_space_bar: bool,
-) {
-    let hdr_h = 1.65 * units.vh;
-    let hdr_rect = Rect::from_min_size(rect.min, Vec2::new(rect.width(), hdr_h));
-    let right_path = state
-        .active_cwd
-        .as_ref()
-        .or(config.cwd.as_ref())
-        .map_or_else(
-            || {
-                if hide_space_bar {
-                    "DETACHED".to_owned()
-                } else {
-                    "(Detached — CWD unavailable)".to_owned()
-                }
-            },
-            |p| p.display().to_string(),
-        );
-    draw_section_header(
-        painter,
-        hdr_rect,
-        "FILESYSTEM",
-        &right_path,
-        theme,
-        units,
-        draw_border,
-    );
-
-    let bar_h = if hide_space_bar { 0.0 } else { 2.6 * units.vh };
-    let body_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + 4.0, hdr_rect.bottom() + 0.8 * units.vh),
-        Pos2::new(
-            rect.right() - 4.0,
-            (rect.bottom() - bar_h).max(hdr_rect.bottom() + 10.0),
-        ),
-    );
-
-    // Subtle tile grid preview matching 8.5vh cells
-    let tile = (8.5 * units.vh).clamp(44.0, 92.0);
-    let gap = (1.0 * units.vh).max(6.0);
-    let sample_labels = [
-        "Show disks",
-        "Go up",
-        "themes",
-        "keyboards",
-        "fonts",
-        "config.toml",
-    ];
-    let cols = ((body_rect.width() + gap) / (tile + gap)).floor().max(1.0) as usize;
-    for (idx, name) in sample_labels.iter().enumerate() {
-        let c = idx % cols;
-        let r = idx / cols;
-        let x = body_rect.left() + (c as f32) * (tile + gap);
-        let y = body_rect.top() + (r as f32) * (tile + gap);
-        if y + tile > body_rect.bottom() + 4.0 {
-            break;
-        }
-        let tr = Rect::from_min_size(Pos2::new(x, y), Vec2::new(tile, tile));
-        let icon_r = Rect::from_center_size(
-            Pos2::new(tr.center().x, tr.top() + tile * 0.42),
-            Vec2::splat(tile * 0.44),
-        );
-        painter.rect_stroke(
-            icon_r,
-            2.0,
-            Stroke::new(1.2, theme.accent_alpha(0.55)),
-            StrokeKind::Inside,
-        );
-        painter.text(
-            Pos2::new(tr.center().x, tr.bottom() - tile * 0.16),
-            Align2::CENTER_CENTER,
-            *name,
-            font_main((1.25 * units.vh).clamp(9.0, 14.0)),
-            theme.accent_alpha(0.8),
-        );
-    }
-
-    // Bottom mount space bar (`Mount / used --%`)
-    if !hide_space_bar && rect.height() > hdr_h + bar_h + 10.0 {
-        let bar_y = rect.bottom() - bar_h * 0.5;
-        painter.text(
-            Pos2::new(rect.left() + 4.0, bar_y),
-            Align2::LEFT_CENTER,
-            "Mount / used --%",
-            font_main((1.3 * units.vh).clamp(9.5, 15.0)),
-            theme.accent,
-        );
-        let px0 = rect.left() + rect.width() * 0.30;
-        let pw = (rect.right() - px0 - 6.0).max(20.0);
-        let ph = (0.7 * units.vh).max(4.0);
-        painter.rect_filled(
-            Rect::from_min_size(Pos2::new(px0, bar_y - ph * 0.5), Vec2::new(pw, ph)),
-            0.0,
-            theme.accent_alpha(0.35),
-        );
-        painter.line_segment(
-            [
-                Pos2::new(px0 + pw, bar_y - 0.85 * units.vh),
-                Pos2::new(px0 + pw, bar_y + 0.85 * units.vh),
-            ],
-            Stroke::new(units.hairline(), theme.accent_alpha(0.8)),
-        );
-    }
-}
-
-fn render_keyboard_foundation(
-    ui: &egui::Ui,
-    rect: Rect,
-    theme: &ResolvedVisualTheme,
-    units: ViewportUnits,
-    compact_indicator: bool,
-) {
-    let painter = ui.painter_at(rect);
-
-    if compact_indicator {
-        let box_r = Rect::from_center_size(
-            rect.center(),
-            Vec2::new(
-                (rect.width() * 0.8).min(180.0),
-                (5.0 * units.vh).clamp(28.0, 56.0),
-            ),
-        );
-        painter.rect_stroke(
-            box_r,
-            2.0,
-            Stroke::new(units.accent_border(), theme.accent_alpha(0.5)),
-            StrokeKind::Inside,
-        );
-        painter.text(
-            box_r.center(),
-            Align2::CENTER_CENTER,
-            "FOCUS KEY HUD",
-            font_main((1.4 * units.vh).clamp(10.0, 16.0)),
-            theme.accent_alpha(0.75),
-        );
-        return;
-    }
-
-    // Canonical 5-row US QWERTY skeleton matching `assets/kb_layouts/en-US.json`
-    const ROWS: [&[(&str, f32, Option<Key>)]; 5] = [
-        &[
-            ("ESC", 1.5, Some(Key::Escape)),
-            ("`", 1.0, Some(Key::Backtick)),
-            ("1", 1.0, Some(Key::Num1)),
-            ("2", 1.0, Some(Key::Num2)),
-            ("3", 1.0, Some(Key::Num3)),
-            ("4", 1.0, Some(Key::Num4)),
-            ("5", 1.0, Some(Key::Num5)),
-            ("6", 1.0, Some(Key::Num6)),
-            ("7", 1.0, Some(Key::Num7)),
-            ("8", 1.0, Some(Key::Num8)),
-            ("9", 1.0, Some(Key::Num9)),
-            ("0", 1.0, Some(Key::Num0)),
-            ("-", 1.0, Some(Key::Minus)),
-            ("=", 1.0, Some(Key::Equals)),
-            ("BACK", 1.6, Some(Key::Backspace)),
-        ],
-        &[
-            ("TAB", 1.6, Some(Key::Tab)),
-            ("Q", 1.0, Some(Key::Q)),
-            ("W", 1.0, Some(Key::W)),
-            ("E", 1.0, Some(Key::E)),
-            ("R", 1.0, Some(Key::R)),
-            ("T", 1.0, Some(Key::T)),
-            ("Y", 1.0, Some(Key::Y)),
-            ("U", 1.0, Some(Key::U)),
-            ("I", 1.0, Some(Key::I)),
-            ("O", 1.0, Some(Key::O)),
-            ("P", 1.0, Some(Key::P)),
-            ("[", 1.0, Some(Key::OpenBracket)),
-            ("]", 1.0, Some(Key::CloseBracket)),
-            ("ENTER", 1.9, Some(Key::Enter)),
-        ],
-        &[
-            ("CAPS", 1.7, None),
-            ("A", 1.0, Some(Key::A)),
-            ("S", 1.0, Some(Key::S)),
-            ("D", 1.0, Some(Key::D)),
-            ("F", 1.0, Some(Key::F)),
-            ("G", 1.0, Some(Key::G)),
-            ("H", 1.0, Some(Key::H)),
-            ("J", 1.0, Some(Key::J)),
-            ("K", 1.0, Some(Key::K)),
-            ("L", 1.0, Some(Key::L)),
-            (";", 1.0, Some(Key::Semicolon)),
-            ("'", 1.0, Some(Key::Quote)),
-            ("\\", 1.0, Some(Key::Backslash)),
-            ("", 1.8, Some(Key::Enter)),
-        ],
-        &[
-            ("SHIFT", 1.7, None),
-            ("<", 1.0, None),
-            ("Z", 1.0, Some(Key::Z)),
-            ("X", 1.0, Some(Key::X)),
-            ("C", 1.0, Some(Key::C)),
-            ("V", 1.0, Some(Key::V)),
-            ("B", 1.0, Some(Key::B)),
-            ("N", 1.0, Some(Key::N)),
-            ("M", 1.0, Some(Key::M)),
-            (",", 1.0, Some(Key::Comma)),
-            (".", 1.0, Some(Key::Period)),
-            ("/", 1.0, Some(Key::Slash)),
-            ("SHIFT", 1.7, None),
-            ("", 1.0, Some(Key::ArrowUp)),
-        ],
-        &[
-            ("CTRL", 1.6, None),
-            ("FN", 1.3, None),
-            ("SPACE", 7.2, Some(Key::Space)),
-            ("ALT GR", 1.6, None),
-            ("CTRL", 1.4, None),
-            ("", 1.0, Some(Key::ArrowLeft)),
-            ("", 1.0, Some(Key::ArrowDown)),
-            ("", 1.0, Some(Key::ArrowRight)),
-        ],
-    ];
-
-    let row_gap = (0.75 * units.vh).max(4.0);
-    let key_gap = (0.45 * units.vh).max(3.0);
-    let row_h = ((rect.height() - 4.0 * row_gap) / 5.0).clamp(18.0, 5.28 * units.vh);
-    let start_y = rect.top() + ((rect.height() - (5.0 * row_h + 4.0 * row_gap)) * 0.5).max(0.0);
-
-    let key_font = font_main((2.1 * units.vh).clamp(10.0, 24.0));
-    let mod_font = font_main((1.55 * units.vh).clamp(9.0, 18.0));
-    let outline_stroke = Stroke::new(units.accent_border(), theme.accent_alpha(0.5));
-
-    let modifiers = ui.input(|i| i.modifiers);
-
-    for (r_idx, row) in ROWS.iter().enumerate() {
-        let total_units: f32 = row.iter().map(|(_, w, _)| *w).sum();
-        let total_gaps = (row.len().saturating_sub(1) as f32) * key_gap;
-        let unit_w = ((rect.width() - total_gaps) / total_units).max(8.0);
-        let y = start_y + (r_idx as f32) * (row_h + row_gap);
-        let mut x = rect.left();
-
-        for &(label, w_units, key_opt) in *row {
-            let kw = w_units * unit_w;
-            let kr = Rect::from_min_size(Pos2::new(x, y), Vec2::new(kw, row_h));
-            x += kw + key_gap;
-
-            let is_pressed = match label {
-                "SHIFT" => modifiers.shift,
-                "CTRL" => modifiers.ctrl,
-                "ALT GR" => modifiers.alt,
-                _ => key_opt.is_some_and(|k| ui.input(|i| i.key_down(k))),
-            };
-
-            let is_space = label == "SPACE";
-            let is_enter = key_opt == Some(Key::Enter);
-
-            if is_pressed {
-                painter.rect_filled(kr, 4.0, theme.accent);
-            } else if is_space || is_enter {
-                painter.rect_stroke(kr, 4.0, outline_stroke, StrokeKind::Inside);
-            }
-
-            let fg_color = if is_pressed {
-                theme.light_black
-            } else {
-                theme.accent
-            };
-
-            if matches!(
-                key_opt,
-                Some(Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight)
-            ) {
-                let c = kr.center();
-                let r = (kr.width().min(kr.height()) * 0.24).clamp(4.0, 9.0);
-                let tri = match key_opt {
-                    Some(Key::ArrowUp) => vec![
-                        Pos2::new(c.x, c.y - r),
-                        Pos2::new(c.x + r, c.y + r * 0.75),
-                        Pos2::new(c.x - r, c.y + r * 0.75),
-                    ],
-                    Some(Key::ArrowDown) => vec![
-                        Pos2::new(c.x - r, c.y - r * 0.75),
-                        Pos2::new(c.x + r, c.y - r * 0.75),
-                        Pos2::new(c.x, c.y + r),
-                    ],
-                    Some(Key::ArrowLeft) => vec![
-                        Pos2::new(c.x - r, c.y),
-                        Pos2::new(c.x + r * 0.75, c.y - r),
-                        Pos2::new(c.x + r * 0.75, c.y + r),
-                    ],
-                    _ => vec![
-                        Pos2::new(c.x - r * 0.75, c.y - r),
-                        Pos2::new(c.x + r, c.y),
-                        Pos2::new(c.x - r * 0.75, c.y + r),
-                    ],
-                };
-                painter.add(Shape::convex_polygon(tri, fg_color, Stroke::NONE));
-            } else if !is_space && !label.is_empty() {
-                let f = if label.len() > 1 {
-                    mod_font.clone()
-                } else {
-                    key_font.clone()
-                };
-                painter.text(kr.center(), Align2::CENTER_CENTER, label, f, fg_color);
-            }
-        }
     }
 }

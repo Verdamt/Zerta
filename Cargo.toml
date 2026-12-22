@@ -83,6 +83,16 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring",
 rustls-native-certs = "0.8"
 rustls-pki-types = "1.15"
 
+# Filesystem, SVG icons, image/PDF viewers & optional native audio (Phase 7+)
+notify = "9.0"
+resvg = { version = "0.51", default-features = false }
+regex = "1.13"
+mime_guess = "2.0"
+infer = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico"] }
+hayro = "0.10"
+rodio = { version = "0.23", default-features = false, features = ["playback", "wav", "mp3", "flac", "vorbis", "mp4"] }
+
 # Logging & diagnostics
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }

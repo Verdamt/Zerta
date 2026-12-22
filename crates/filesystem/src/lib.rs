@@ -1,12 +1,46 @@
-//! Filesystem visualization, disk mount usage, and safe viewer contracts for **ZERTA**.
-//!
-//! Full `notify` watcher, compiled SVG icon matcher, native Image/Text/Audio/PDF (`hayro`)
-//! viewers, and optional video launcher will be implemented in Phase 7.
+//! CWD-synchronized directory browser, `notify` watcher, 1,664-SVG icon rasterizer,
+//! disk/mount usage, fuzzy search, and safe file viewers (`Text`, `Image`, `PDF`, `Media`) for **ZERTA**.
 
 #![forbid(unsafe_code)]
 
+pub mod browser;
+pub mod fuzzy;
+pub mod icons;
+pub mod viewers;
+pub mod watcher;
+
+pub use browser::{compute_mount_usage, format_human_bytes, list_block_devices, read_directory};
+pub use fuzzy::fuzzy_search_entries;
+pub use icons::{
+    icon_catalog_count, match_filename_icon, rasterize_icon, render_svg_to_rgba, RasterizedIcon,
+};
+pub use viewers::{
+    classify_file, decode_image_rgba, inspect_video_preview, load_text_for_editor,
+    open_in_external_app, save_text_atomic, DecodedRgbaImage, FileViewerKind, PdfDocument,
+    VideoPreviewInfo,
+};
+pub use watcher::DirectoryWatcher;
+
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use thiserror::Error;
+
+/// Errors returned by filesystem browsing and viewer loaders.
+#[derive(Debug, Error)]
+pub enum FsError {
+    #[error("filesystem I/O error at `{path}`: {source}")]
+    Io {
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("security guard rejected file: {0}")]
+    Security(#[from] zerta_security::SecurityError),
+
+    #[error("viewer error: {0}")]
+    Viewer(String),
+}
 
 /// Category ordering matching eDEX-UI's `filesystem.class.js` sort rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -18,6 +52,17 @@ pub enum FsEntryKind {
     File,
     System,
     Other,
+}
+
+/// ZERTA-recognized configuration folders and files enabling one-click hot-apply/editing (`FS-08`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ZertaSpecialEntry {
+    ThemesDir,
+    KeyboardsDir,
+    ThemeFile(String),
+    KeyboardLayoutFile(String),
+    SettingsFile,
+    ShortcutsFile,
 }
 
 /// Strategy used when opening video files from the Filesystem panel.
@@ -40,6 +85,10 @@ pub struct FsEntry {
     pub size_bytes: Option<u64>,
     pub modified_unix_secs: Option<i64>,
     pub icon_key: String,
+    #[serde(default)]
+    pub type_label: String,
+    #[serde(default)]
+    pub special: Option<ZertaSpecialEntry>,
 }
 
 /// Mounted filesystem usage summary displayed in the bottom space bar.
@@ -71,6 +120,8 @@ pub struct DirSnapshot {
     pub is_disk_view: bool,
     pub entries: Vec<FsEntry>,
     pub mount_usage: Option<MountUsage>,
+    #[serde(default)]
+    pub error_message: Option<String>,
 }
 
 #[cfg(test)]

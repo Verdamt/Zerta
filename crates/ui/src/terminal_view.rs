@@ -6,7 +6,8 @@ use crate::theme_visuals::ResolvedVisualTheme;
 use egui::{
     Align2, Color32, Event, Key, Modifiers, Painter, Pos2, Rect, Sense, Shape, Stroke, Vec2,
 };
-use zerta_core::{CursorStyle, Rgb};
+use zerta_configuration::{ShortcutKind, ShortcutsConfig};
+use zerta_core::{AppShortcutAction, CursorStyle, Rgb};
 use zerta_terminal::{
     resolve_xterm_256, SelectionKind, SelectionSide, TermColor, TermKey, TermModifiers,
     TermMouseButton, TermMouseKind, TermNamedColor, TerminalRenderSnapshot,
@@ -215,6 +216,7 @@ pub fn render_terminal_viewport(
     snapshot: Option<&TerminalRenderSnapshot>,
     view: &mut TerminalViewState,
     theme: &ResolvedVisualTheme,
+    shortcuts: &ShortcutsConfig,
     font_size: f32,
     accept_keyboard: bool,
     actions: &mut Vec<TerminalAction>,
@@ -280,7 +282,7 @@ pub fn render_terminal_viewport(
 
     // 5. Handle keyboard & paste events when terminal has focus
     if accept_keyboard && view.focused && !ui.ctx().egui_wants_keyboard_input() {
-        handle_terminal_keyboard(ui, snap, view, now_secs, actions);
+        handle_terminal_keyboard(ui, snap, view, shortcuts, now_secs, actions);
     }
 }
 
@@ -894,6 +896,7 @@ fn handle_terminal_keyboard(
     ui: &egui::Ui,
     snap: &TerminalRenderSnapshot,
     view: &mut TerminalViewState,
+    shortcuts: &ShortcutsConfig,
     now_secs: f64,
     actions: &mut Vec<TerminalAction>,
 ) {
@@ -924,9 +927,10 @@ fn handle_terminal_keyboard(
             } => {
                 let ctrl = modifiers.ctrl || modifiers.command;
                 let shift = modifiers.shift;
+                let alt = modifiers.alt;
 
-                // Skip global ZERTA shortcuts handled by ZertaApp
-                if is_zerta_reserved_shortcut(key, ctrl, shift) {
+                // Skip global & user-configured ZERTA shortcuts handled by ZertaApp
+                if is_zerta_reserved_shortcut(key, ctrl, shift, alt, shortcuts) {
                     continue;
                 }
 
@@ -963,20 +967,114 @@ fn handle_terminal_keyboard(
 }
 
 #[must_use]
-fn is_zerta_reserved_shortcut(key: Key, ctrl: bool, shift: bool) -> bool {
-    if key == Key::F11 {
+fn is_zerta_reserved_shortcut(
+    key: Key,
+    ctrl: bool,
+    shift: bool,
+    alt: bool,
+    shortcuts: &ShortcutsConfig,
+) -> bool {
+    if key == Key::F11 && !ctrl && !shift && !alt {
         return true;
     }
-    if ctrl && shift {
-        return matches!(key, Key::T | Key::S | Key::C | Key::V | Key::Tab);
+    if ctrl && shift && !alt && key == Key::T {
+        return true;
     }
-    if ctrl && !shift {
-        return matches!(
-            key,
-            Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4 | Key::Num5 | Key::Tab
-        );
+    for entry in &shortcuts.shortcuts {
+        if !entry.enabled {
+            continue;
+        }
+        let parts: Vec<&str> = entry.trigger.split('+').collect();
+        let Some((key_tok, mod_parts)) = parts.split_last() else {
+            continue;
+        };
+        let req_ctrl = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("ctrl"));
+        let req_shift = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("shift"));
+        let req_alt = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("alt"));
+        if req_ctrl != ctrl || req_shift != shift || req_alt != alt {
+            continue;
+        }
+        if matches!(
+            entry.kind,
+            ShortcutKind::App {
+                action: AppShortcutAction::TabX
+            }
+        ) && key_tok.eq_ignore_ascii_case("x")
+        {
+            if matches!(
+                key,
+                Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4 | Key::Num5
+            ) {
+                return true;
+            }
+            continue;
+        }
+        if parse_shortcut_key_token(key_tok) == Some(key) {
+            return true;
+        }
     }
     false
+}
+
+#[must_use]
+fn parse_shortcut_key_token(tok: &str) -> Option<Key> {
+    Some(match tok.trim().to_ascii_lowercase().as_str() {
+        "a" => Key::A,
+        "b" => Key::B,
+        "c" => Key::C,
+        "d" => Key::D,
+        "e" => Key::E,
+        "f" => Key::F,
+        "g" => Key::G,
+        "h" => Key::H,
+        "i" => Key::I,
+        "j" => Key::J,
+        "k" => Key::K,
+        "l" => Key::L,
+        "m" => Key::M,
+        "n" => Key::N,
+        "o" => Key::O,
+        "p" => Key::P,
+        "q" => Key::Q,
+        "r" => Key::R,
+        "s" => Key::S,
+        "t" => Key::T,
+        "u" => Key::U,
+        "v" => Key::V,
+        "w" => Key::W,
+        "x" => Key::X,
+        "y" => Key::Y,
+        "z" => Key::Z,
+        "0" => Key::Num0,
+        "1" => Key::Num1,
+        "2" => Key::Num2,
+        "3" => Key::Num3,
+        "4" => Key::Num4,
+        "5" => Key::Num5,
+        "6" => Key::Num6,
+        "7" => Key::Num7,
+        "8" => Key::Num8,
+        "9" => Key::Num9,
+        "tab" => Key::Tab,
+        "space" => Key::Space,
+        "enter" | "return" => Key::Enter,
+        "esc" | "escape" => Key::Escape,
+        "backspace" => Key::Backspace,
+        "delete" => Key::Delete,
+        "f1" => Key::F1,
+        "f2" => Key::F2,
+        "f3" => Key::F3,
+        "f4" => Key::F4,
+        "f5" => Key::F5,
+        "f6" => Key::F6,
+        "f7" => Key::F7,
+        "f8" => Key::F8,
+        "f9" => Key::F9,
+        "f10" => Key::F10,
+        "f11" => Key::F11,
+        "f12" => Key::F12,
+        _ => return None,
+    })
 }
 
 #[must_use]
@@ -1107,11 +1205,70 @@ mod tests {
     }
 
     #[test]
-    fn preserves_ctrl_c_for_pty_while_reserving_ctrl_shift_c_for_copy() {
-        assert!(!is_zerta_reserved_shortcut(Key::C, true, false));
-        assert!(is_zerta_reserved_shortcut(Key::C, true, true));
-        assert!(is_zerta_reserved_shortcut(Key::V, true, true));
-        assert!(!is_zerta_reserved_shortcut(Key::V, true, false));
+    fn preserves_ctrl_c_for_pty_while_reserving_enabled_zerta_shortcuts() {
+        let shortcuts = ShortcutsConfig::default();
+        // Plain Ctrl+<letter> passes directly to shell PTY (never hijacked)
+        for key in [Key::C, Key::V, Key::L, Key::H, Key::P, Key::F, Key::K] {
+            assert!(
+                !is_zerta_reserved_shortcut(key, true, false, false, &shortcuts),
+                "Ctrl+{key:?} must pass through to PTY"
+            );
+        }
+        // Enabled Ctrl+Shift shortcuts and tab hotkeys are reserved from PTY
+        for key in [
+            Key::C,
+            Key::V,
+            Key::S,
+            Key::K,
+            Key::F,
+            Key::L,
+            Key::H,
+            Key::P,
+            Key::T,
+            Key::F5,
+            Key::Tab,
+        ] {
+            assert!(
+                is_zerta_reserved_shortcut(key, true, true, false, &shortcuts),
+                "Ctrl+Shift+{key:?} must be reserved for ZERTA"
+            );
+        }
+        assert!(is_zerta_reserved_shortcut(
+            Key::Num1,
+            true,
+            false,
+            false,
+            &shortcuts
+        ));
+        assert!(is_zerta_reserved_shortcut(
+            Key::Tab,
+            true,
+            false,
+            false,
+            &shortcuts
+        ));
+        assert!(is_zerta_reserved_shortcut(
+            Key::F11,
+            false,
+            false,
+            false,
+            &shortcuts
+        ));
+        // Disabled default shortcuts do not block PTY keys until enabled
+        assert!(!is_zerta_reserved_shortcut(
+            Key::I,
+            true,
+            true,
+            false,
+            &shortcuts
+        ));
+        assert!(!is_zerta_reserved_shortcut(
+            Key::Space,
+            true,
+            true,
+            true,
+            &shortcuts
+        ));
         assert_eq!(
             map_egui_key(
                 Key::C,

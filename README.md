@@ -10,6 +10,7 @@
 - **Phase 4 (Visual Foundation)**: Completed
 - **Phase 5 (Terminal Engine)**: Completed (`portable-pty 0.9` + `alacritty_terminal 0.26` in-process 5-tab PTY pool with zero listening sockets, ANSI/256/truecolor/`colorFilter` renderer, 1,500-line scrollback, mouse selection & SGR/X10 reporting, `Ctrl+Shift+C`/`V` + safe bracketed paste, direct Linux `/proc` CWD & foreground tracker)
 - **Phase 6 (System & Network Monitoring + 3D WGSL Globe)**: Completed (unified Tokio system & offline-first network actors, all 9 live HUD monitoring widgets, 440-dot RAM matrix + Swap bar, clickable 8-column sortable `Active Processes` modal, native 3D WGSL ENCOM Globe with 3,937 hex/pent tiles from MIT `grid.json`, mirrored `70 ms/px` UP/DOWN traffic charts; `fmt`, strict `clippy -D warnings`, 82 tests, `cargo audit`, and `cargo deny` passing)
+- **Phase 7 (Filesystem, Virtual Keyboard, Viewers, Modals, Boot Intro & Audio SFX)**: Completed (CWD-synced `notify` Filesystem browser with 1,664-SVG `resvg` icon rasterizer, Grid/List/Dotfiles/`Show disks`, safe Fuzzy/Text/Image/`hayro` PDF/Media/Settings/Shortcuts modals, 19-layout Virtual Keyboard with 13 dead keys + hold-repeat + Password Mode, ZERTA boot log & glitch intro, 13 WAV SFX cues with optional `--features audio`, multi-resolution app icons & local desktop installer; `fmt`, strict `clippy -D warnings`, 101 tests, `--features audio`, `cargo audit`, and `cargo deny` passing)
 
 See [`docs/`](docs/) for the full technical analysis, feature inventory, UI specification, Rust architecture, security audit, dependency analysis, implementation roadmap, and testing strategy.
 
@@ -25,8 +26,8 @@ See [`docs/`](docs/) for the full technical analysis, feature inventory, UI spec
 | `crates/terminal` | `zerta-terminal` | In-process `portable-pty` + `alacritty_terminal`, 5 tabs, SGR/X10 mouse + bracketed paste, direct `/proc` CWD & process tracking *(Phase 5 complete)* |
 | `crates/system_monitor` | `zerta-system-monitor` | Unified Tokio CPU, RAM 440-dot, swap, DMI hardware, battery, optional DRM/hwmon GPU, and process telemetry *(Phase 6 complete)* |
 | `crates/network_monitor` | `zerta-network-monitor` | Offline-first Tokio interface stats, RX/TX graphs, opt-in TCP ping & `rustls` external IP, local `.mmdb` GeoIP, `/proc/net/tcp*` peer scanner *(Phase 6 complete)* |
-| `crates/filesystem` | `zerta-filesystem` | CWD-synced dir viewer, watcher, icon matcher, safe viewers/editors *(Phase 7)* |
-| `crates/keyboard` | `zerta-keyboard` | 19 layouts, 13 dead-key composer, physical/virtual sync, Password Mode *(Phase 7)* |
+| `crates/filesystem` | `zerta-filesystem` | CWD-synced dir viewer, `notify` watcher, 1,664-SVG `resvg` icon matcher, `hayro` PDF & safe viewers *(Phase 7 complete)* |
+| `crates/keyboard` | `zerta-keyboard` | 19 layouts, 13 dead-key composer, hold-repeat, physical/virtual sync, Password Mode *(Phase 7 complete)* |
 
 ## Typography & Licensing
 
@@ -48,7 +49,7 @@ ZERTA operates strictly offline by default:
 - `allow_update_check = false`
 - Zero automatic GeoIP database downloads (loads only user-provided local `.mmdb` databases).
 
-## Running ZERTA (Phase 6 Telemetry & 3D Globe)
+## Running ZERTA (Phase 7 Complete)
 
 ```bash
 # Validate configuration, themes, shortcuts, and SQLite state headlessly

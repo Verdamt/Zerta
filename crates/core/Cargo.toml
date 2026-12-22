@@ -14,15 +14,17 @@ workspace = true
 
 [features]
 default = []
-# Optional native audio feature flag (disabled by default during initial development).
-# Activating native playback on Linux in Phase 7 requires the optional host package `libasound2-dev`.
-audio = []
+# Optional native audio feature flag (disabled by default; enable with `--features audio`).
+# On Linux, compiling `--features audio` requires `libasound2-dev`.
+audio = ["dep:rodio", "dep:tracing"]
 
 [dependencies]
 serde.workspace = true
 thiserror.workspace = true
 jiff.workspace = true
 rusqlite.workspace = true
+tracing = { workspace = true, optional = true }
+rodio = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true

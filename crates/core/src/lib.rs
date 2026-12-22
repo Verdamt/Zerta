@@ -32,7 +32,12 @@ pub const DEFAULT_TERMINAL_FONT: &str = "Fira Mono";
 /// Alternate SIL OFL-1.1 terminal typeface with ligatures.
 pub const LIGATURE_TERMINAL_FONT: &str = "Fira Code";
 
-pub use audio::{AudioBackend, AudioConfig, AudioCue, AudioService, NullAudioBackend};
+#[cfg(feature = "audio")]
+pub use audio::RodioAudioBackend;
+pub use audio::{
+    is_audio_feature_compiled, AudioBackend, AudioConfig, AudioCue, AudioMediaPlayer, AudioService,
+    MediaPlaybackState, NullAudioBackend,
+};
 pub use color::{colorify, AnsiPalette, ColorFilterOp, Rgb, Rgba};
 pub use error::CoreError;
 pub use events::{AppCommand, AppShortcutAction, MediaKind, ModalKind};

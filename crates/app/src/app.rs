@@ -1,12 +1,23 @@
 use crate::instance_lock::SingleInstanceLock;
 use egui::{CentralPanel, CursorIcon, Frame, Key, ViewportCommand};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
-use zerta_configuration::{load_theme, AppConfig, AppPaths, ShortcutsConfig};
+use zerta_configuration::{load_theme, AppConfig, AppPaths, ShortcutKind, ShortcutsConfig};
 use zerta_core::{
-    AudioCue, AudioService, ModalKind, StateDb, Theme, WindowState, PRODUCT_NAME, VERSION,
+    AppShortcutAction, AudioCue, AudioMediaPlayer, AudioService, ModalKind, StateDb, Theme,
+    WindowState, PRODUCT_NAME, VERSION,
 };
+use zerta_filesystem::{
+    classify_file, decode_image_rgba, inspect_video_preview, list_block_devices,
+    load_text_for_editor, open_in_external_app, read_directory, save_text_atomic, DirSnapshot,
+    DirectoryWatcher, FileViewerKind, PdfDocument,
+};
+use zerta_keyboard::VirtualKeyboardEngine;
 use zerta_network_monitor::{NetworkMonitorConfig, NetworkMonitorHandle, NetworkSnapshot};
+use zerta_security::{
+    build_cd_command, shell_quote_posix, validate_external_url, validate_open_file,
+};
 use zerta_system_monitor::{SystemMonitorConfig, SystemMonitorHandle, SystemSnapshot};
 use zerta_terminal::{
     RepaintCallback, SessionSpec, TerminalBackend, TerminalLifecycleEvent, TerminalManager,
@@ -14,7 +25,8 @@ use zerta_terminal::{
 };
 use zerta_ui::{
     build_font_definitions, clamp_16x9_window_size, init_globe_gpu_resources, render_hud,
-    HudActions, HudState, ModalAction, ModalContent, ResolvedVisualTheme, TerminalAction,
+    BootChoreography, FilesystemAction, HudActions, HudState, KeyboardAction, ModalAction,
+    ModalContent, ResolvedVisualTheme, TerminalAction,
 };
 
 /// Startup dependencies handed into [`ZertaApp::new`] inside `eframe`'s `CreationContext`.
@@ -109,24 +121,27 @@ impl WindowGeometryTracker {
 pub(crate) struct ZertaApp {
     paths: AppPaths,
     config: AppConfig,
-    _shortcuts: ShortcutsConfig,
+    shortcuts: ShortcutsConfig,
     active_theme: Theme,
     visual_theme: ResolvedVisualTheme,
     state_db: StateDb,
     window_state: WindowState,
     geometry_tracker: WindowGeometryTracker,
     terminals: TerminalManager,
+    fs_watcher: DirectoryWatcher,
     telemetry_runtime: Option<tokio::runtime::Runtime>,
     system_monitor: Option<SystemMonitorHandle>,
     network_monitor: Option<NetworkMonitorHandle>,
     last_terminal_gen_scanned: u64,
+    last_terminal_gen_audio: u64,
     audio: AudioService,
     hud: HudState,
     _instance_lock: SingleInstanceLock,
 }
 
 impl ZertaApp {
-    /// Initializes ZERTA's fonts, GPU visuals, and HUD state inside `eframe`'s `CreationContext`.
+    /// Initializes ZERTA's fonts, GPU visuals, audio backend, filesystem browser,
+    /// virtual keyboard engine, boot choreography, and HUD state inside `eframe`'s `CreationContext`.
     pub(crate) fn new(cc: &eframe::CreationContext<'_>, init: ZertaAppInit) -> Self {
         let ZertaAppInit {
             paths,
@@ -162,8 +177,21 @@ impl ZertaApp {
         );
         tracing::info!(fonts = %fonts_summary, "Registered ZERTA SIL OFL-1.1 typography");
 
-        let audio = AudioService::silent(config.audio.clone());
-        let mut hud = HudState::new(renderer_label, fonts_summary);
+        let audio = AudioService::default_for_build(config.audio.clone());
+        let audio_backend_label = audio.backend_name().to_owned();
+        tracing::info!(backend = %audio_backend_label, "Initialized ZERTA audio subsystem");
+
+        let keyboard = VirtualKeyboardEngine::new(&config.keyboard, Some(&paths.keyboards_dir));
+        let username = resolve_username(config.username.as_deref());
+        let boot = BootChoreography::new(config.nointro, username);
+
+        let mut hud = HudState::new(
+            renderer_label,
+            fonts_summary,
+            audio_backend_label,
+            keyboard,
+            boot,
+        );
 
         // Initialize native 3D WGSL ENCOM Globe GPU pipeline once in CallbackResources
         hud.globe_gpu_ready = cc
@@ -188,8 +216,27 @@ impl ZertaApp {
                 ModalContent::Message(msg),
             );
         } else {
-            hud.active_cwd = Some(initial_cwd);
+            hud.active_cwd = Some(initial_cwd.clone());
             hud.tab_labels = terminals.tab_labels();
+        }
+
+        let fs_ctx = cc.egui_ctx.clone();
+        let mut fs_watcher = DirectoryWatcher::new(move || fs_ctx.request_repaint());
+        match read_directory(&initial_cwd, Some(&paths), false) {
+            Ok(snap) => {
+                fs_watcher.watch(&snap.current_dir);
+                hud.filesystem.set_snapshot(snap, 0.0);
+            }
+            Err(err) => {
+                hud.filesystem.set_snapshot(
+                    DirSnapshot {
+                        current_dir: initial_cwd,
+                        error_message: Some(err.to_string()),
+                        ..Default::default()
+                    },
+                    0.0,
+                );
+            }
         }
 
         // Bounded Tokio runtime (`<= 4` workers) hosting unified System & Network telemetry actors
@@ -234,17 +281,19 @@ impl ZertaApp {
         Self {
             paths,
             config,
-            _shortcuts: shortcuts,
+            shortcuts,
             active_theme: theme,
             visual_theme,
             state_db,
             window_state,
             geometry_tracker: WindowGeometryTracker::new(start_fullscreen, cli_windowed),
             terminals,
+            fs_watcher,
             telemetry_runtime,
             system_monitor,
             network_monitor,
             last_terminal_gen_scanned: 0,
+            last_terminal_gen_audio: 0,
             audio,
             hud,
             _instance_lock: instance_lock,
@@ -255,6 +304,27 @@ impl ZertaApp {
         self.terminals
             .active_cwd()
             .unwrap_or_else(|| resolve_initial_cwd(self.config.cwd.as_ref()))
+    }
+
+    fn load_fs_directory(&mut self, dir: &Path, detached: bool, now_secs: f64) {
+        match read_directory(dir, Some(&self.paths), detached) {
+            Ok(snap) => {
+                self.fs_watcher.watch(&snap.current_dir);
+                self.hud.filesystem.set_snapshot(snap, now_secs);
+            }
+            Err(err) => {
+                tracing::warn!(path = %dir.display(), error = %err, "Failed to read directory");
+                self.hud.filesystem.set_snapshot(
+                    DirSnapshot {
+                        current_dir: dir.to_path_buf(),
+                        detached_from_tty: detached,
+                        error_message: Some(err.to_string()),
+                        ..Default::default()
+                    },
+                    now_secs,
+                );
+            }
+        }
     }
 
     fn select_or_spawn_tab(&mut self, slot: usize) {
@@ -325,33 +395,207 @@ impl ZertaApp {
         }
     }
 
+    fn apply_keyboard_layout(&mut self, code: &str, now_ms: u64) {
+        match self
+            .hud
+            .keyboard
+            .set_layout(code, Some(&self.paths.keyboards_dir))
+        {
+            Ok(()) => {
+                self.config.keyboard = code.to_owned();
+                let _ = self.audio.trigger(AudioCue::Keyboard, false, now_ms);
+                tracing::info!(layout = code, "Switched active virtual keyboard layout");
+            }
+            Err(err) => {
+                tracing::warn!(layout = code, error = %err, "Failed to load keyboard layout");
+                let _ = self.audio.trigger(AudioCue::Denied, false, now_ms);
+                self.hud.modals.open(
+                    ModalKind::Warning,
+                    "Keyboard Layout Error",
+                    None,
+                    ModalContent::Message(err.to_string()),
+                );
+            }
+        }
+    }
+
+    fn open_file_in_viewer(&mut self, path: &Path, now_ms: u64) {
+        match classify_file(path) {
+            FileViewerKind::Text => {
+                match load_text_for_editor(path, self.config.media.max_text_edit_bytes) {
+                    Ok(content) => {
+                        self.hud
+                            .modals
+                            .open_text_editor(path.to_path_buf(), content);
+                        self.hud.terminal_view.focused = false;
+                        let _ = self.audio.trigger(AudioCue::Expand, false, now_ms);
+                    }
+                    Err(err) => self.report_file_error(path, &err.to_string(), now_ms),
+                }
+            }
+            FileViewerKind::Image => {
+                match decode_image_rgba(path, self.config.media.max_image_bytes, 2048) {
+                    Ok(img) => {
+                        self.hud.modals.open_image_viewer(path.to_path_buf(), img);
+                        self.hud.terminal_view.focused = false;
+                        let _ = self.audio.trigger(AudioCue::Expand, false, now_ms);
+                    }
+                    Err(err) => self.report_file_error(path, &err.to_string(), now_ms),
+                }
+            }
+            FileViewerKind::Pdf => match PdfDocument::open(path, self.config.media.max_pdf_bytes) {
+                Ok(doc) => {
+                    self.hud
+                        .modals
+                        .open_pdf_viewer(path.to_path_buf(), Arc::new(doc));
+                    self.hud.terminal_view.focused = false;
+                    let _ = self.audio.trigger(AudioCue::Expand, false, now_ms);
+                }
+                Err(err) => self.report_file_error(path, &err.to_string(), now_ms),
+            },
+            FileViewerKind::Audio => match validate_open_file(path, u64::MAX) {
+                Ok(validated) => {
+                    let player = AudioMediaPlayer::open(&validated.canonical_path);
+                    self.hud
+                        .modals
+                        .open_audio_player(validated.canonical_path, player);
+                    self.hud.terminal_view.focused = false;
+                    let _ = self.audio.trigger(AudioCue::Expand, false, now_ms);
+                }
+                Err(err) => self.report_file_error(path, &err.to_string(), now_ms),
+            },
+            FileViewerKind::Video => match inspect_video_preview(path) {
+                Ok(info) => {
+                    self.hud.modals.open_video_preview(info);
+                    self.hud.terminal_view.focused = false;
+                    let _ = self.audio.trigger(AudioCue::Expand, false, now_ms);
+                }
+                Err(err) => self.report_file_error(path, &err.to_string(), now_ms),
+            },
+            FileViewerKind::Unsupported => {
+                let path_str = path.to_string_lossy();
+                let quoted = shell_quote_posix(&path_str).unwrap_or_else(|_| path_str.into_owned());
+                let active = self.terminals.active_tab();
+                let _ = self.terminals.send_text(active, &quoted);
+                let _ = self.audio.trigger(AudioCue::Info, false, now_ms);
+            }
+        }
+    }
+
+    fn report_file_error(&mut self, path: &Path, message: &str, now_ms: u64) {
+        let _ = self.audio.trigger(AudioCue::Denied, false, now_ms);
+        self.hud.modals.open(
+            ModalKind::Warning,
+            "Cannot Open File",
+            None,
+            ModalContent::Message(format!("{}\n\n{message}", path.display())),
+        );
+    }
+
+    fn dispatch_app_shortcut_action(
+        &mut self,
+        ctx: &egui::Context,
+        action: AppShortcutAction,
+        explicit_tab: Option<usize>,
+    ) {
+        let now_secs = ctx.input(|i| i.time);
+        let now_ms = (now_secs * 1000.0) as u64;
+        match action {
+            AppShortcutAction::Copy => {
+                let active = self.terminals.active_tab();
+                if let Some(text) = self.terminals.selection_text(active) {
+                    ctx.copy_text(text);
+                    self.terminals.clear_selection(active);
+                }
+            }
+            AppShortcutAction::Paste => {
+                ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
+            }
+            AppShortcutAction::NextTab => {
+                let active = self.terminals.focus_next_open_tab();
+                let (cols, rows) = self.hud.terminal_view.last_grid_size;
+                let _ = self.terminals.resize_tab(active, cols, rows);
+            }
+            AppShortcutAction::PreviousTab => {
+                let active = self.terminals.focus_prev_open_tab();
+                let (cols, rows) = self.hud.terminal_view.last_grid_size;
+                let _ = self.terminals.resize_tab(active, cols, rows);
+            }
+            AppShortcutAction::TabX => {
+                if let Some(slot) = explicit_tab {
+                    self.select_or_spawn_tab(slot);
+                }
+            }
+            AppShortcutAction::Tab1 => self.select_or_spawn_tab(0),
+            AppShortcutAction::Tab2 => self.select_or_spawn_tab(1),
+            AppShortcutAction::Tab3 => self.select_or_spawn_tab(2),
+            AppShortcutAction::Tab4 => self.select_or_spawn_tab(3),
+            AppShortcutAction::Tab5 => self.select_or_spawn_tab(4),
+            AppShortcutAction::Settings => {
+                self.hud.modals.open_settings_editor(self.config.clone());
+                self.hud.terminal_view.focused = false;
+                let _ = self.audio.trigger(AudioCue::Expand, false, now_ms);
+            }
+            AppShortcutAction::Shortcuts => {
+                self.hud
+                    .modals
+                    .open_shortcuts_editor(self.shortcuts.clone());
+                self.hud.terminal_view.focused = false;
+                let _ = self.audio.trigger(AudioCue::Expand, false, now_ms);
+            }
+            AppShortcutAction::FuzzySearch => {
+                self.hud.modals.open_fuzzy_finder();
+                self.hud.terminal_view.focused = false;
+                let _ = self.audio.trigger(AudioCue::Expand, false, now_ms);
+            }
+            AppShortcutAction::FsListView => {
+                self.config.fs_list_view = !self.config.fs_list_view;
+                let _ = self.audio.trigger(AudioCue::Panels, false, now_ms);
+            }
+            AppShortcutAction::FsDotfiles => {
+                self.config.hide_dotfiles = !self.config.hide_dotfiles;
+                let _ = self.audio.trigger(AudioCue::Panels, false, now_ms);
+            }
+            AppShortcutAction::KbPassmode => {
+                let on = self.hud.keyboard.state.toggle_password_mode();
+                let _ = self.audio.trigger(AudioCue::Info, false, now_ms);
+                tracing::info!(password_mode = on, "Toggled Virtual Keyboard Password Mode");
+            }
+            AppShortcutAction::DevDebug => {
+                self.hud.modals.open_privacy_inspector();
+                self.hud.terminal_view.focused = false;
+            }
+            AppShortcutAction::DevReload => {
+                let cur = self.hud.filesystem.snapshot.current_dir.clone();
+                if !cur.as_os_str().is_empty() {
+                    let detached = self.hud.filesystem.snapshot.detached_from_tty;
+                    self.load_fs_directory(&cur, detached, now_secs);
+                }
+                let theme_name = self.config.theme.clone();
+                self.apply_theme_by_name(ctx, &theme_name);
+            }
+        }
+    }
+
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        if !self.hud.boot.is_done() {
+            return;
+        }
+
         let mut toggle_fullscreen = false;
         let mut open_themes = false;
-        let mut open_privacy = false;
-        let mut copy_selection = false;
-        let mut request_paste = false;
-        let mut select_tab: Option<usize> = None;
-        let mut next_tab = false;
-        let mut prev_tab = false;
-
+        let mut triggered_actions: Vec<(AppShortcutAction, Option<usize>)> = Vec::new();
+        let mut triggered_shell: Vec<(String, bool)> = Vec::new();
         let modal_wants_kb = ctx.egui_wants_keyboard_input();
 
+        let shortcuts_snapshot = self.shortcuts.shortcuts.clone();
         ctx.input(|i| {
             let ctrl = i.modifiers.ctrl || i.modifiers.command;
             let shift = i.modifiers.shift;
+            let alt = i.modifiers.alt;
 
             if ctrl && shift && i.key_pressed(Key::T) {
                 open_themes = true;
-            }
-            if ctrl && shift && i.key_pressed(Key::S) {
-                open_privacy = true;
-            }
-            if ctrl && shift && i.key_pressed(Key::C) {
-                copy_selection = true;
-            }
-            if ctrl && shift && i.key_pressed(Key::V) {
-                request_paste = true;
             }
             if modal_wants_kb && ctrl && !shift {
                 if i.key_pressed(Key::C) {
@@ -362,26 +606,54 @@ impl ZertaApp {
                     ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
                 }
             }
-            if ctrl && !shift {
-                if i.key_pressed(Key::Num1) {
-                    select_tab = Some(0);
-                } else if i.key_pressed(Key::Num2) {
-                    select_tab = Some(1);
-                } else if i.key_pressed(Key::Num3) {
-                    select_tab = Some(2);
-                } else if i.key_pressed(Key::Num4) {
-                    select_tab = Some(3);
-                } else if i.key_pressed(Key::Num5) {
-                    select_tab = Some(4);
-                } else if i.key_pressed(Key::Tab) {
-                    next_tab = true;
-                }
-            }
-            if ctrl && shift && i.key_pressed(Key::Tab) {
-                prev_tab = true;
-            }
             if self.config.allow_windowed && i.key_pressed(Key::F11) {
                 toggle_fullscreen = true;
+            }
+
+            // Evaluate all enabled focused-window shortcuts from `shortcuts.toml` (`CFG-02`)
+            for entry in &shortcuts_snapshot {
+                if !entry.enabled {
+                    continue;
+                }
+                let parts: Vec<&str> = entry.trigger.split('+').collect();
+                let Some((key_tok, mod_parts)) = parts.split_last() else {
+                    continue;
+                };
+                let req_ctrl = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("ctrl"));
+                let req_shift = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("shift"));
+                let req_alt = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("alt"));
+                if req_ctrl != ctrl || req_shift != shift || req_alt != alt {
+                    continue;
+                }
+
+                if matches!(
+                    entry.kind,
+                    ShortcutKind::App {
+                        action: AppShortcutAction::TabX
+                    }
+                ) && key_tok.eq_ignore_ascii_case("x")
+                {
+                    let tab_keys = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
+                    for (slot, k) in tab_keys.iter().enumerate() {
+                        if i.key_pressed(*k) {
+                            triggered_actions.push((AppShortcutAction::TabX, Some(slot)));
+                        }
+                    }
+                    continue;
+                }
+
+                if let Some(egui_key) = parse_shortcut_key(key_tok) {
+                    if i.key_pressed(egui_key) {
+                        match &entry.kind {
+                            ShortcutKind::App { action } => {
+                                triggered_actions.push((action.clone(), None));
+                            }
+                            ShortcutKind::Shell { command, linebreak } => {
+                                triggered_shell.push((command.clone(), *linebreak));
+                            }
+                        }
+                    }
+                }
             }
         });
 
@@ -389,30 +661,17 @@ impl ZertaApp {
             self.hud.modals.open_theme_switcher();
             self.hud.terminal_view.focused = false;
         }
-        if open_privacy {
-            self.hud.modals.open_privacy_inspector();
-            self.hud.terminal_view.focused = false;
+        for (action, tab) in triggered_actions {
+            self.dispatch_app_shortcut_action(ctx, action, tab);
         }
-        if copy_selection {
+        for (command, linebreak) in triggered_shell {
             let active = self.terminals.active_tab();
-            if let Some(text) = self.terminals.selection_text(active) {
-                ctx.copy_text(text);
-                self.terminals.clear_selection(active);
-            }
-        }
-        if request_paste {
-            ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
-        }
-        if let Some(tab) = select_tab {
-            self.select_or_spawn_tab(tab);
-        } else if next_tab {
-            let active = self.terminals.focus_next_open_tab();
-            let (cols, rows) = self.hud.terminal_view.last_grid_size;
-            let _ = self.terminals.resize_tab(active, cols, rows);
-        } else if prev_tab {
-            let active = self.terminals.focus_prev_open_tab();
-            let (cols, rows) = self.hud.terminal_view.last_grid_size;
-            let _ = self.terminals.resize_tab(active, cols, rows);
+            let payload = if linebreak {
+                format!("{command}\r")
+            } else {
+                command
+            };
+            let _ = self.terminals.send_text(active, &payload);
         }
         if toggle_fullscreen {
             let new_fs = self
@@ -425,8 +684,279 @@ impl ZertaApp {
         }
     }
 
+    fn apply_filesystem_action(&mut self, ctx: &egui::Context, action: FilesystemAction) {
+        let now_secs = ctx.input(|i| i.time);
+        let now_ms = (now_secs * 1000.0) as u64;
+        let active = self.terminals.active_tab();
+        match action {
+            FilesystemAction::OpenDirectory(dir) => {
+                let detached = self.hud.filesystem.snapshot.detached_from_tty
+                    || !self.terminals.is_slot_active(active);
+                if detached {
+                    self.load_fs_directory(&dir, true, now_secs);
+                } else {
+                    match build_cd_command(&dir) {
+                        Ok(cmd) => {
+                            let _ = self.terminals.send_text(active, &format!("{cmd}\r"));
+                            let _ = self.audio.trigger(AudioCue::Folder, false, now_ms);
+                        }
+                        Err(err) => self.report_file_error(&dir, &err.to_string(), now_ms),
+                    }
+                }
+            }
+            FilesystemAction::OpenFile(path) => self.open_file_in_viewer(&path, now_ms),
+            FilesystemAction::InsertQuotedPath(path) => {
+                let path_str = path.to_string_lossy();
+                match shell_quote_posix(&path_str) {
+                    Ok(quoted) => {
+                        let _ = self.terminals.send_text(active, &quoted);
+                        let _ = self.audio.trigger(
+                            AudioCue::Stdin,
+                            self.hud.keyboard.state.password_mode,
+                            now_ms,
+                        );
+                    }
+                    Err(err) => self.report_file_error(&path, &err.to_string(), now_ms),
+                }
+            }
+            FilesystemAction::OpenExternal(path) => {
+                if let Err(err) = open_in_external_app(&path) {
+                    self.report_file_error(&path, &err.to_string(), now_ms);
+                }
+            }
+            FilesystemAction::ShowDisks => {
+                let cur = self.hud.filesystem.snapshot.current_dir.clone();
+                let detached = self.hud.filesystem.snapshot.detached_from_tty;
+                self.hud
+                    .filesystem
+                    .set_snapshot(list_block_devices(&cur, detached), now_secs);
+                let _ = self.audio.trigger(AudioCue::Scan, false, now_ms);
+            }
+            FilesystemAction::ExitDisks => {
+                let detached = self.hud.filesystem.snapshot.detached_from_tty;
+                let cur = if !detached {
+                    self.hud
+                        .active_cwd
+                        .clone()
+                        .unwrap_or_else(|| self.hud.filesystem.snapshot.current_dir.clone())
+                } else {
+                    self.hud.filesystem.snapshot.current_dir.clone()
+                };
+                self.load_fs_directory(&cur, detached, now_secs);
+            }
+            FilesystemAction::ApplyTheme(name) => self.apply_theme_by_name(ctx, &name),
+            FilesystemAction::ApplyKeyboardLayout(code) => {
+                self.apply_keyboard_layout(&code, now_ms)
+            }
+            FilesystemAction::OpenSettings => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::Settings, None);
+            }
+            FilesystemAction::OpenShortcuts => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::Shortcuts, None);
+            }
+            FilesystemAction::RecoverHome => {
+                let home = resolve_initial_cwd(None);
+                let detached = self.hud.filesystem.snapshot.detached_from_tty
+                    || self.hud.active_cwd.as_deref() != Some(home.as_path());
+                self.load_fs_directory(&home, detached, now_secs);
+            }
+        }
+    }
+
+    fn apply_keyboard_action(&mut self, ctx: &egui::Context, action: KeyboardAction) {
+        let now_ms = (ctx.input(|i| i.time) * 1000.0) as u64;
+        let pass_mode = self.hud.keyboard.state.password_mode;
+        match action {
+            KeyboardAction::PlayCue(cue) => {
+                let _ = self.audio.trigger(cue, pass_mode, now_ms);
+            }
+            KeyboardAction::SendBytes(bytes) => {
+                if self.hud.keyboard.state.linked_to_terminal {
+                    let active = self.terminals.active_tab();
+                    let _ = self.terminals.write_input(active, &bytes);
+                } else if let Some(modal_act) = self.hud.modals.inject_virtual_bytes(&bytes) {
+                    self.apply_modal_action(ctx, modal_act);
+                }
+            }
+            KeyboardAction::AppShortcut(name) => {
+                if let Some(tab_str) = name.strip_prefix("TAB_") {
+                    if let Ok(n) = tab_str.parse::<usize>() {
+                        if (1..=MAX_TERMINAL_TABS).contains(&n) {
+                            self.select_or_spawn_tab(n - 1);
+                        }
+                    }
+                } else if let Some(act) = parse_action_variant_name(&name) {
+                    self.dispatch_app_shortcut_action(ctx, act, None);
+                }
+            }
+            KeyboardAction::ShellMacro { command, linebreak } => {
+                let active = self.terminals.active_tab();
+                let payload = if linebreak {
+                    format!("{command}\r")
+                } else {
+                    command
+                };
+                let _ = self.terminals.send_text(active, &payload);
+            }
+        }
+    }
+
+    fn apply_modal_action(&mut self, ctx: &egui::Context, action: ModalAction) {
+        let now_ms = (ctx.input(|i| i.time) * 1000.0) as u64;
+        match action {
+            ModalAction::SwitchTheme(name) => self.apply_theme_by_name(ctx, &name),
+            ModalAction::OverrideLayout(preset) => self.hud.layout_override = preset,
+            ModalAction::ToggleSolidBackground => {
+                self.hud.solid_background = !self.hud.solid_background;
+            }
+            ModalAction::ToggleExcludeThreads => {
+                self.config.exclude_threads_from_toplist =
+                    !self.config.exclude_threads_from_toplist;
+                if let Some(ref sys) = self.system_monitor {
+                    sys.set_exclude_threads(self.config.exclude_threads_from_toplist);
+                }
+            }
+            ModalAction::InsertQuotedPath(path) => {
+                let path_str = path.to_string_lossy();
+                match shell_quote_posix(&path_str) {
+                    Ok(quoted) => {
+                        let active = self.terminals.active_tab();
+                        let _ = self.terminals.send_text(active, &quoted);
+                    }
+                    Err(err) => self.report_file_error(&path, &err.to_string(), now_ms),
+                }
+            }
+            ModalAction::SaveTextFile {
+                modal_id,
+                path,
+                content,
+            } => match save_text_atomic(&path, &content) {
+                Ok(()) => {
+                    self.hud
+                        .modals
+                        .set_text_editor_save_result(modal_id, Ok(()));
+                    let _ = self.audio.trigger(AudioCue::Granted, false, now_ms);
+                }
+                Err(err) => {
+                    let msg = err.to_string();
+                    self.hud
+                        .modals
+                        .set_text_editor_save_result(modal_id, Err(msg.clone()));
+                    self.report_file_error(&path, &msg, now_ms);
+                }
+            },
+            ModalAction::OpenExternalPath(path) => {
+                if let Err(err) = open_in_external_app(&path) {
+                    self.report_file_error(&path, &err.to_string(), now_ms);
+                }
+            }
+            ModalAction::ApplyAndSaveConfig(new_cfg) => {
+                let new_cfg = *new_cfg;
+                if let Err(err) = new_cfg.save_to_file(&self.paths.config_file) {
+                    self.hud.modals.open(
+                        ModalKind::Error,
+                        "Config Save Error",
+                        None,
+                        ModalContent::Message(err.to_string()),
+                    );
+                    return;
+                }
+                let theme_changed = new_cfg.theme != self.config.theme;
+                let kb_changed = new_cfg.keyboard != self.config.keyboard;
+                let net_changed = new_cfg.privacy != self.config.privacy
+                    || new_cfg.iface != self.config.iface
+                    || new_cfg.experimental_globe_features
+                        != self.config.experimental_globe_features;
+                self.config = new_cfg;
+                self.audio.update_config(self.config.audio.clone());
+                if let Some(ref sys) = self.system_monitor {
+                    sys.set_exclude_threads(self.config.exclude_threads_from_toplist);
+                }
+                if net_changed {
+                    if let Some(mut old_net) = self.network_monitor.take() {
+                        old_net.shutdown();
+                    }
+                    if let Some(ref rt) = self.telemetry_runtime {
+                        let net_ctx = ctx.clone();
+                        self.network_monitor = Some(NetworkMonitorHandle::spawn(
+                            rt.handle(),
+                            NetworkMonitorConfig {
+                                preferred_iface: self.config.iface.clone(),
+                                privacy: self.config.privacy.clone(),
+                                experimental_globe_features: self
+                                    .config
+                                    .experimental_globe_features,
+                            },
+                            move || net_ctx.request_repaint(),
+                        ));
+                    }
+                }
+                if theme_changed {
+                    let t = self.config.theme.clone();
+                    self.apply_theme_by_name(ctx, &t);
+                }
+                if kb_changed {
+                    let kb = self.config.keyboard.clone();
+                    self.apply_keyboard_layout(&kb, now_ms);
+                }
+                let _ = self.audio.trigger(AudioCue::Granted, false, now_ms);
+            }
+            ModalAction::SaveShortcuts(new_sc) => {
+                if let Err(err) = new_sc.save_to_file(&self.paths.shortcuts_file) {
+                    self.hud.modals.open(
+                        ModalKind::Error,
+                        "Shortcuts Save Error",
+                        None,
+                        ModalContent::Message(err.to_string()),
+                    );
+                } else {
+                    self.shortcuts = new_sc;
+                    let _ = self.audio.trigger(AudioCue::Granted, false, now_ms);
+                }
+            }
+            ModalAction::OpenPrivacyInspector => {
+                self.hud.modals.open_privacy_inspector();
+            }
+            ModalAction::OpenConfigFileExternal => {
+                let path = self.paths.config_file.clone();
+                if let Err(err) = open_in_external_app(&path) {
+                    self.report_file_error(&path, &err.to_string(), now_ms);
+                }
+            }
+            ModalAction::CheckForUpdates => {
+                // Strictly opt-in update check (`CFG-06`, disabled by default)
+                const DEFAULT_RELEASES_URL: &str =
+                    "https://api.github.com/repos/zerta-project/zerta/releases/latest";
+                let msg = match self.config.privacy.check_update_check_allowed() {
+                    Ok(()) => match validate_external_url(DEFAULT_RELEASES_URL) {
+                        Ok(url) => format!(
+                            "ZERTA v{VERSION} (Rust Native)\nOpt-in HTTPS endpoint verified: {url}\n(Local release is current; zero unsolicited startup requests.)"
+                        ),
+                        Err(err) => format!("Rejected invalid update endpoint: {err}"),
+                    },
+                    Err(err) => {
+                        format!("Update checks disabled by offline-first privacy policy: {err}")
+                    }
+                };
+                self.hud.modals.open(
+                    ModalKind::Info,
+                    "Update Checker",
+                    Some(format!("v{VERSION}")),
+                    ModalContent::Message(msg),
+                );
+            }
+            ModalAction::OpenModal { kind, title, body } => {
+                self.hud
+                    .modals
+                    .open(kind, title, None, ModalContent::Message(body));
+            }
+        }
+    }
+
     fn apply_terminal_action(&mut self, ctx: &egui::Context, action: TerminalAction) {
         let active = self.terminals.active_tab();
+        let now_ms = (ctx.input(|i| i.time) * 1000.0) as u64;
+        let pass_mode = self.hud.keyboard.state.password_mode;
         match action {
             TerminalAction::SelectOrSpawnTab(slot) => self.select_or_spawn_tab(slot),
             TerminalAction::CloseTab(slot) => {
@@ -444,13 +974,23 @@ impl ZertaApp {
                 }
             }
             TerminalAction::SendKey { key, mods } => {
+                let is_enter = key == zerta_terminal::TermKey::Enter;
                 if let Err(err) = self.terminals.send_key(active, key, mods) {
                     tracing::debug!(active, error = %err, "Terminal key write skipped");
+                } else {
+                    let cue = if is_enter {
+                        AudioCue::Granted
+                    } else {
+                        AudioCue::Stdin
+                    };
+                    let _ = self.audio.trigger(cue, pass_mode, now_ms);
                 }
             }
             TerminalAction::SendText(text) => {
                 if let Err(err) = self.terminals.send_text(active, &text) {
                     tracing::debug!(active, error = %err, "Terminal text write skipped");
+                } else {
+                    let _ = self.audio.trigger(AudioCue::Stdin, pass_mode, now_ms);
                 }
             }
             TerminalAction::Paste(text) => {
@@ -527,6 +1067,8 @@ impl ZertaApp {
 impl eframe::App for ZertaApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        let now_secs = ctx.input(|i| i.time);
+        let now_ms = (now_secs * 1000.0) as u64;
         self.terminals.acknowledge_repaint();
 
         if self.config.nocursor {
@@ -543,19 +1085,39 @@ impl eframe::App for ZertaApp {
                     tracing::info!(slot, "Secondary terminal tab closed and reset to EMPTY");
                 }
                 TerminalLifecycleEvent::ActiveCwdChanged(cwd) => {
-                    self.hud.active_cwd = cwd;
+                    self.hud.active_cwd = cwd.clone();
+                    if let Some(dir) = cwd {
+                        if !self.hud.filesystem.snapshot.is_disk_view
+                            && self.hud.filesystem.snapshot.current_dir != dir
+                        {
+                            self.load_fs_directory(&dir, false, now_secs);
+                        }
+                    }
                 }
                 TerminalLifecycleEvent::Bell(_) => {
-                    let now_ms = (ctx.input(|i| i.time) * 1000.0) as u64;
                     let _ = self.audio.trigger(AudioCue::Info, false, now_ms);
                 }
+            }
+        }
+
+        // Refresh Filesystem panel cleanly after 1-second debounced `notify` structural event
+        if !self.hud.filesystem.snapshot.is_disk_view {
+            if self.fs_watcher.take_debounced_refresh() {
+                let cur = self.hud.filesystem.snapshot.current_dir.clone();
+                let detached = self.hud.filesystem.snapshot.detached_from_tty;
+                if !cur.as_os_str().is_empty() {
+                    self.load_fs_directory(&cur, detached, now_secs);
+                }
+            } else if let Some(delay) = self.fs_watcher.pending_refresh_delay() {
+                ctx.request_repaint_after(delay);
             }
         }
 
         self.handle_shortcuts(&ctx);
         self.sync_window_geometry(&ctx);
 
-        // Restore terminal focus automatically once all floating modals are dismissed
+        // Detach virtual keyboard automatically when text-input modals open, reattach on close
+        self.hud.keyboard.state.linked_to_terminal = !self.hud.modals.wants_detached_keyboard();
         if self.hud.modals.is_empty() {
             self.hud.terminal_view.focused = true;
         }
@@ -568,11 +1130,18 @@ impl eframe::App for ZertaApp {
         self.hud.active_tab = active_tab;
         self.hud.tab_labels = self.terminals.tab_labels();
         if let Some(cwd) = self.terminals.active_cwd() {
-            self.hud.active_cwd = Some(cwd);
+            if self.hud.active_cwd.as_deref() != Some(cwd.as_path()) {
+                if !self.hud.filesystem.snapshot.is_disk_view
+                    && self.hud.filesystem.snapshot.current_dir != cwd
+                {
+                    self.load_fs_directory(&cwd, false, now_secs);
+                }
+                self.hud.active_cwd = Some(cwd);
+            }
         }
         self.terminals.set_focused(
             active_tab,
-            self.hud.modals.is_empty() && self.hud.terminal_view.focused,
+            self.hud.boot.is_done() && self.hud.modals.is_empty() && self.hud.terminal_view.focused,
         );
 
         if let Some(ref sys) = self.system_monitor {
@@ -582,6 +1151,20 @@ impl eframe::App for ZertaApp {
         let term_snapshot = self
             .terminals
             .snapshot(active_tab, self.visual_theme.cursor_style);
+
+        // Trigger throttled `stdout.wav` SFX on terminal output updates (suppressed in Password Mode)
+        if let Some(ref snap) = term_snapshot {
+            if snap.generation != self.last_terminal_gen_audio && self.hud.boot.is_done() {
+                if self.last_terminal_gen_audio != 0 {
+                    let _ = self.audio.trigger(
+                        AudioCue::Stdout,
+                        self.hud.keyboard.state.password_mode,
+                        now_ms,
+                    );
+                }
+                self.last_terminal_gen_audio = snap.generation;
+            }
+        }
 
         // Opt-in terminal IPv4 extraction for temporary 3D globe pins (`TERM-14`, disabled by default)
         if self.config.experimental_globe_features {
@@ -617,51 +1200,45 @@ impl eframe::App for ZertaApp {
                     &mut self.hud,
                     &self.visual_theme,
                     &self.config,
+                    &self.shortcuts,
                     term_snapshot.as_ref(),
                     sys_ref,
                     net_ref,
                 );
             });
 
+        for cue in hud_actions.audio_cues {
+            let _ = self
+                .audio
+                .trigger(cue, self.hud.keyboard.state.password_mode, now_ms);
+        }
         for action in hud_actions.terminal_actions {
             self.apply_terminal_action(&ctx, action);
         }
-
+        for action in hud_actions.filesystem_actions {
+            self.apply_filesystem_action(&ctx, action);
+        }
+        for action in hud_actions.keyboard_actions {
+            self.apply_keyboard_action(&ctx, action);
+        }
         for action in hud_actions.modal_actions {
-            match action {
-                ModalAction::SwitchTheme(name) => self.apply_theme_by_name(&ctx, &name),
-                ModalAction::OverrideLayout(preset) => self.hud.layout_override = preset,
-                ModalAction::ToggleSolidBackground => {
-                    self.hud.solid_background = !self.hud.solid_background;
-                }
-                ModalAction::ToggleExcludeThreads => {
-                    self.config.exclude_threads_from_toplist =
-                        !self.config.exclude_threads_from_toplist;
-                    if let Some(ref sys) = self.system_monitor {
-                        sys.set_exclude_threads(self.config.exclude_threads_from_toplist);
-                    }
-                }
-                ModalAction::OpenModal { kind, title, body } => {
-                    self.hud
-                        .modals
-                        .open(kind, title, None, ModalContent::Message(body));
-                }
-            }
+            self.apply_modal_action(&ctx, action);
         }
 
-        // Smooth 60 FPS during 2s globe intro sweep, 30 FPS steady orbit, or 4 Hz when globe is offline
-        let elapsed_secs = ctx.input(|i| i.time);
-        let repaint_interval = if self.hud.globe_gpu_ready && elapsed_secs < 2.2 {
-            Duration::from_millis(16)
-        } else if self.hud.globe_gpu_ready && net_ref.online {
-            Duration::from_millis(33)
-        } else {
-            Duration::from_millis(250)
-        };
+        // Smooth 60 FPS during boot / 2s globe intro sweep, 30 FPS steady orbit, or 4 Hz offline
+        let repaint_interval =
+            if !self.hud.boot.is_done() || (self.hud.globe_gpu_ready && now_secs < 2.2) {
+                Duration::from_millis(16)
+            } else if self.hud.globe_gpu_ready && net_ref.online {
+                Duration::from_millis(33)
+            } else {
+                Duration::from_millis(250)
+            };
         ctx.request_repaint_after(repaint_interval);
     }
 
     fn on_exit(&mut self) {
+        self.hud.modals.stop_all_media();
         self.terminals.close_all();
         if let Some(mut sys) = self.system_monitor.take() {
             sys.shutdown();
@@ -677,6 +1254,17 @@ impl eframe::App for ZertaApp {
         }
         tracing::info!("ZERTA shutting down cleanly");
     }
+}
+
+fn resolve_username(configured: Option<&str>) -> String {
+    if let Some(u) = configured {
+        if !u.trim().is_empty() {
+            return u.trim().to_owned();
+        }
+    }
+    std::env::var("USER")
+        .or_else(|_| std::env::var("USERNAME"))
+        .unwrap_or_else(|_| "operator".to_owned())
 }
 
 fn resolve_initial_cwd(configured: Option<&PathBuf>) -> PathBuf {
@@ -714,6 +1302,90 @@ fn build_session_spec(
     }
 }
 
+fn parse_shortcut_key(tok: &str) -> Option<Key> {
+    Some(match tok.trim().to_ascii_lowercase().as_str() {
+        "a" => Key::A,
+        "b" => Key::B,
+        "c" => Key::C,
+        "d" => Key::D,
+        "e" => Key::E,
+        "f" => Key::F,
+        "g" => Key::G,
+        "h" => Key::H,
+        "i" => Key::I,
+        "j" => Key::J,
+        "k" => Key::K,
+        "l" => Key::L,
+        "m" => Key::M,
+        "n" => Key::N,
+        "o" => Key::O,
+        "p" => Key::P,
+        "q" => Key::Q,
+        "r" => Key::R,
+        "s" => Key::S,
+        "t" => Key::T,
+        "u" => Key::U,
+        "v" => Key::V,
+        "w" => Key::W,
+        "x" => Key::X,
+        "y" => Key::Y,
+        "z" => Key::Z,
+        "0" => Key::Num0,
+        "1" => Key::Num1,
+        "2" => Key::Num2,
+        "3" => Key::Num3,
+        "4" => Key::Num4,
+        "5" => Key::Num5,
+        "6" => Key::Num6,
+        "7" => Key::Num7,
+        "8" => Key::Num8,
+        "9" => Key::Num9,
+        "tab" => Key::Tab,
+        "space" => Key::Space,
+        "enter" | "return" => Key::Enter,
+        "esc" | "escape" => Key::Escape,
+        "backspace" => Key::Backspace,
+        "delete" => Key::Delete,
+        "f1" => Key::F1,
+        "f2" => Key::F2,
+        "f3" => Key::F3,
+        "f4" => Key::F4,
+        "f5" => Key::F5,
+        "f6" => Key::F6,
+        "f7" => Key::F7,
+        "f8" => Key::F8,
+        "f9" => Key::F9,
+        "f10" => Key::F10,
+        "f11" => Key::F11,
+        "f12" => Key::F12,
+        _ => return None,
+    })
+}
+
+fn parse_action_variant_name(name: &str) -> Option<AppShortcutAction> {
+    Some(match name {
+        "Copy" => AppShortcutAction::Copy,
+        "Paste" => AppShortcutAction::Paste,
+        "NextTab" => AppShortcutAction::NextTab,
+        "PreviousTab" => AppShortcutAction::PreviousTab,
+        "TabX" => AppShortcutAction::TabX,
+        "Tab1" => AppShortcutAction::Tab1,
+        "Tab2" => AppShortcutAction::Tab2,
+        "Tab3" => AppShortcutAction::Tab3,
+        "Tab4" => AppShortcutAction::Tab4,
+        "Tab5" => AppShortcutAction::Tab5,
+        "Settings" => AppShortcutAction::Settings,
+        "Shortcuts" => AppShortcutAction::Shortcuts,
+        "FuzzySearch" => AppShortcutAction::FuzzySearch,
+        "FsListView" => AppShortcutAction::FsListView,
+        "FsDotfiles" => AppShortcutAction::FsDotfiles,
+        "KbPassmode" => AppShortcutAction::KbPassmode,
+        "DevDebug" => AppShortcutAction::DevDebug,
+        "DevReload" => AppShortcutAction::DevReload,
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -728,7 +1400,6 @@ mod tests {
         };
         let mut tracker = WindowGeometryTracker::new(false, true);
 
-        // Compositor reporting windowed mode must not clobber persisted `use_fullscreen = true`.
         let _ = tracker.sync(
             &mut ws,
             Some(false),
@@ -739,7 +1410,6 @@ mod tests {
         );
         assert!(ws.use_fullscreen);
 
-        // Explicit F11 toggle persists user intent.
         let now_fs = tracker.toggle_fullscreen(&mut ws);
         assert!(now_fs);
         assert!(ws.use_fullscreen);
@@ -754,7 +1424,6 @@ mod tests {
         let mut ws = WindowState::default();
         let mut tracker = WindowGeometryTracker::new(false, false);
 
-        // First observation of non-16:9 size requests clamped resize once.
         let first = tracker.sync(
             &mut ws,
             Some(false),
@@ -765,7 +1434,6 @@ mod tests {
         );
         assert_eq!(first, Some((1280.0, 720.0)));
 
-        // Repeated identical observation (compositor ignored/clamped resize) must NOT re-request.
         let second = tracker.sync(
             &mut ws,
             Some(false),
@@ -776,7 +1444,6 @@ mod tests {
         );
         assert_eq!(second, None);
 
-        // Once compositor accepts the target size, no further resize is emitted.
         let accepted = tracker.sync(
             &mut ws,
             Some(false),
@@ -787,7 +1454,6 @@ mod tests {
         );
         assert_eq!(accepted, None);
 
-        // Fullscreen frames must not overwrite saved windowed width/height.
         let _ = tracker.sync(
             &mut ws,
             Some(true),

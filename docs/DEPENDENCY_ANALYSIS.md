@@ -1,6 +1,6 @@
 # ZERTA — Dependency, Asset & Licensing Analysis
 
-**Document Status:** Updated through Phase 6 (System & Network Monitoring + 3D WGSL Globe Dependency Audit)  
+**Document Status:** Updated through Phase 7 (Filesystem, Virtual Keyboard, Viewers, Boot Choreography & Optional Native Audio Verified)  
 **ZERTA License Obligation:** GNU General Public License v3.0 (`GPL-3.0`), preserving original copyright and attribution notices for all derivative/reused components from eDEX-UI.
 
 ---
@@ -62,9 +62,9 @@ All selected crates use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`
 | **Terminal Emulator** | `alacritty_terminal 0.26.0` (`vte 0.15.0`) | Full VT100/xterm-256color/truecolor/alt-screen/1,500-line scrollback/selection/mouse modes | Apache-2.0 | Decoupled from Alacritty's renderer; paired with ZERTA's hybrid `egui` cell renderer |
 | **System Monitoring** | `sysinfo 0.40.5` | Cross-platform CPU, RAM, swap, disks, processes, components | MIT | Augmented with direct Linux `/proc` & `/sys` helpers (DMI, battery, GPU DRM/hwmon, `cpufreq`, `tpgid`) |
 | **Network & GeoIP** | `maxminddb 0.34.0`, `tokio-rustls 0.26.6`, `rustls 0.23.49` (`ring 0.17.14`), `rustls-native-certs 0.8.5`, `rustls-pki-types 1.16.0` | Local `.mmdb` GeoIP lookup; strictly opt-in HTTPS external IP lookup | ISC / MIT / Apache-2.0 | Direct `tokio-rustls` + `ring` avoids `reqwest`/`aws-lc-sys` (no CMake build, no `MIT-0`, no system `libssl-dev`) |
-| **Filesystem & Icons** | `notify`, `resvg`, `usvg`, `tiny-skia`, `regex`, `mime_guess`, `infer`, `image` | FS change watcher, SVG icon rasterizer, fast icon matcher, image viewer | CC0 / MPL-2.0 / MIT / Apache-2.0 | Compile `file-icons-match` into a compact `RegexSet` + extension map (100× faster than JS!) |
-| **PDF Reader** | `hayro` (pure-Rust PDF renderer) — *or* optional `pdfium-render` | In-app modal PDF viewer | Apache-2.0 / MIT | `hayro` avoids shipping a 20 MB C++ `libpdfium.so`; verify text/font fidelity in Phase 7 |
-| **Audio SFX / Media** | `rodio` + `symphonia` (feature-gated `audio`) | 13 WAV UI sound effects + audio file player | MIT / Apache-2.0 / MPL-2.0 | On Linux, `cpal` (used by `rodio`) requires `libasound2-dev` at compile time! |
+| **Filesystem & Icons** | `notify 9.0.1`, `resvg 0.51.0` (`usvg`, `tiny-skia`), `regex 1.13.2`, `mime_guess 2.0.5`, `infer 0.22.0`, `image 0.25.10` (`png`/`jpeg`/`gif`/`webp`/`bmp`/`ico`) | 1s debounced FS watcher, 1,664-SVG icon rasterizer + LRU cache, O(1)+`RegexSet` icon matcher, native image viewer | CC0-1.0 / MIT / Apache-2.0 | `default-features = false` on `resvg` & `image` avoids fontdb/rayon/avif bloat |
+| **PDF Reader** | `hayro 0.10.0` (`vello_cpu 0.4.0`, `hayro-syntax 0.10.0`, `hayro-interpret 0.10.0`) | Pure-Rust in-app PDF reader modal (`FS-14`, 50%–200% zoom, multi-page nav) | Apache-2.0 / MIT | `#![forbid(unsafe_code)]`; avoids shipping a 20 MB C++ `libpdfium.so` |
+| **Audio SFX / Media** | `rodio 0.23.0` (`playback`, `wav`, `mp3`, `flac`, `vorbis`, `mp4` via `symphonia 0.5.5`, feature-gated `audio`) | 13 embedded GPL-3.0 WAV UI sound effects + native in-app Audio Media Player modal (`FS-13`) | MIT / Apache-2.0 / MPL-2.0 | Optional `--features audio` (off by default); requires `libasound2-dev` on Linux; verified live with ALSA 1.2.11 |
 | **Config & CLI** | `serde`, `toml`, `serde_json`, `clap`, `directories` | TOML config/themes/shortcuts, legacy JSON import, CLI flags, XDG dirs | MIT / Apache-2.0 | Zero hand-rolled parsers |
 | **Database** | `rusqlite` (`0.44+`, `features = ["bundled"]`) | SQLite state store (window state, version log, telemetry/bookmarks) | MIT | `bundled` compiles patched SQLite >= 3.54.0 via host `gcc` (remediating `RUSTSEC-2026-0459` / `CVE-2026-119375`); zero system `libsqlite3-dev` needed |
 | **Concurrency & Sync** | `parking_lot`, `std::fs::File::try_lock`, `jiff 1.1.1`, `thiserror` | Fast mutexes, zero-dep single-instance lock (Rust 1.89+ stdlib, replaces `fs2`), local/RFC 3339 time (`jiff` replaces unmaintained `chrono` per `RUSTSEC-2026-0543`), errors | MIT / Apache-2.0 / Unlicense | Minimal overhead; clipboard provided via `eframe` `clipboard` feature |
@@ -88,5 +88,5 @@ All selected crates use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`
 | `wayland-*`, `x11`, `xcb`, `gl`, `egl`, `glesv2`, `vulkan`, `xkbcommon`, `fontconfig`, `freetype2` | **Installed** | `eframe` / `egui` / `wgpu` / `winit` desktop window & GPU rendering |
 | `rustup component clippy` & `rustfmt` | **Installed (Phase 3)** | Linting & formatting CI checks |
 | `cargo-audit` & `cargo-deny` | **Installed (Phase 3)** | Dependency CVE & license auditing |
-| `libasound2-dev` (ALSA headers) | **Optional — Not Installed** | Required only when compiling Linux builds with `--features audio` |
+| `libasound2-dev` (ALSA headers) | **Installed (1.2.11)** | Enables optional Linux builds with `--features audio` (`rodio`/`cpal`); default build stays zero-ALSA |
 | `libgstreamer1.0-dev` / FFmpeg dev | **Optional — Not Installed** | Required only when compiling Linux builds with optional `--features video` |

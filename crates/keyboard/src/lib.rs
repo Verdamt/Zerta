@@ -1,11 +1,37 @@
-//! Virtual keyboard state, modifier layers, and dead-key contracts for **ZERTA**.
-//!
-//! Full 19-layout loader, physical key mirroring, mouse/touch repeat, and 13 dead-key
-//! character tables will be completed in Phase 7.
+//! Virtual keyboard 19-layout engine, modifier & hold-repeat state machine,
+//! 13 dead-key diacritic composer, physical key mirroring, and password mode for **ZERTA**.
 
 #![forbid(unsafe_code)]
 
+pub mod dead_keys;
+pub mod engine;
+pub mod layouts;
+
+pub use dead_keys::{compose_dead_key, parse_dead_key_token};
+pub use engine::{
+    KeyPressOutcome, KeyVisualState, VirtualKeyOutput, VirtualKeyboardEngine,
+    HOLD_REPEAT_DELAY_SECS, HOLD_REPEAT_INTERVAL_SECS, KEY_BLINK_DURATION_SECS,
+};
+pub use layouts::{
+    list_builtin_layouts, load_layout, parse_layout_json, KeyDef, KeyIcon, KeyboardLayout,
+    BUILTIN_LAYOUTS,
+};
+
 use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+/// Errors returned while loading virtual keyboard layouts.
+#[derive(Debug, Error)]
+pub enum KeyboardError {
+    #[error("invalid keyboard layout identifier `{0}`")]
+    InvalidLayoutName(String),
+
+    #[error("unknown keyboard layout `{0}`")]
+    UnknownLayout(String),
+
+    #[error("failed to load keyboard layout: {0}")]
+    Load(String),
+}
 
 /// All 13 dead-key accent / Greek composer states matching eDEX-UI's `keyboard.class.js`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -24,6 +50,28 @@ pub enum DeadKeyMode {
     Overring,
     Greek,
     IotaSub,
+}
+
+impl DeadKeyMode {
+    /// Compact display badge shown in the Virtual Keyboard header when armed.
+    #[must_use]
+    pub const fn badge(self) -> &'static str {
+        match self {
+            Self::Circumflex => "^",
+            Self::Trema => "¨",
+            Self::Acute => "´",
+            Self::Grave => "`",
+            Self::Caron => "ˇ",
+            Self::Bar => "—",
+            Self::Breve => "˘",
+            Self::Tilde => "~",
+            Self::Macron => "¯",
+            Self::Cedilla => "¸",
+            Self::Overring => "°",
+            Self::Greek => "Ω",
+            Self::IotaSub => "˛",
+        }
+    }
 }
 
 /// Active modifier key states synchronized between physical and virtual keyboards.

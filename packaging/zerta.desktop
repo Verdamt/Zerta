@@ -1,0 +1,27 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=ZERTA
+GenericName=Sci-Fi Terminal Emulator
+Comment=Rust-native sci-fi desktop terminal emulator, system monitor, and virtual keyboard
+TryExec=zerta
+Exec=zerta
+Icon=zerta
+Terminal=false
+StartupNotify=true
+StartupWMClass=zerta
+Categories=System;TerminalEmulator;Monitor;
+Keywords=zerta;terminal;shell;edex;monitor;sci-fi;
+Actions=Windowed;OpenGL;NoIntro;
+
+[Desktop Action Windowed]
+Name=Open in Windowed Mode
+Exec=zerta --windowed
+
+[Desktop Action OpenGL]
+Name=Open with OpenGL Renderer
+Exec=zerta --renderer opengl
+
+[Desktop Action NoIntro]
+Name=Open Without Boot Intro
+Exec=zerta --nointro

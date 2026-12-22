@@ -2,7 +2,16 @@
 
 All notable changes to **ZERTA** will be documented in this file.
 
-## [0.1.0-dev] - Unreleased
+## [0.1.0] - 2026-12-22
+
+### Added (Phase 9 — Linux Packaging, Documentation & Release)
+- Complete Linux x86_64 packaging toolchain (`packaging/{build-deb.sh, build-tarball.sh, build-appimage.sh, build-release.sh, zerta.desktop, io.github.zerta_project.zerta.metainfo.xml}`):
+  - Standard Debian/Ubuntu/Linux Mint `.deb` builder (`dpkg-deb` + `fakeroot`) with automatic `ldd`-derived `libasound2t64 | libasound2` dependency detection, Freedesktop `.desktop` + AppStream metainfo, multi-resolution Hicolor icons (`16..512px`), `postinst`/`postrm` desktop cache hooks, and `desktop-file-validate` checks.
+  - Portable Linux x86_64 `.tar.gz` archive with unprivileged `install.sh` / `uninstall.sh` (`PREFIX=~/.local` default).
+  - AppImage-compliant `ZERTA.AppDir` builder (`AppRun`, `.DirIcon`, icons, desktop entry) with automatic `appimagetool` invocation when present on host.
+  - Reproducible `dist/SHA256SUMS.txt` checksum manifest.
+- Complete User & Administrator Guide (`docs/USER_GUIDE.md`) covering `.deb` / `.tar.gz` / AppImage / source installation, all CLI flags, Haswell `--renderer opengl` optimization, offline-first privacy settings, 21 themes & 6 presets, 19 keyboard layouts & 13 dead keys, hotkeys, built-in viewers, and troubleshooting.
+- Verified clean-room extract/install/launch tests for `.deb`, `.tar.gz`, and `ZERTA.AppDir` using the optimized `--features audio` release binary (`43 MB`, `audio_feature=true`), updated local desktop integration via `scripts/install-local-desktop.sh`, and tagged release `v0.1.0`.
 
 ### Added (Phase 8 — Verification, Security Audit & Benchmarking)
 - Adversarial security verification & static policy audit suite (`crates/app/tests/phase8_security_audit.rs`, 6 integration tests):

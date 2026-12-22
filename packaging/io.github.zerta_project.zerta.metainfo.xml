@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.zerta_project.zerta</id>
+  <name>ZERTA</name>
+  <summary>Rust-native sci-fi desktop terminal emulator, system monitor, and virtual keyboard</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <description>
+    <p>
+      ZERTA is an independent, Rust-native, security-hardened sci-fi desktop terminal
+      emulator, real-time system and network monitor with a 3D WGSL World View globe,
+      CWD-synchronized filesystem browser with built-in viewers, and 19-layout virtual keyboard.
+    </p>
+    <p>
+      Built natively with Rust, egui, wgpu, portable-pty, and alacritty_terminal with
+      strict offline-first privacy defaults, zero listening network sockets, and
+      forbid(unsafe_code) across all workspace crates.
+    </p>
+  </description>
+  <launchable type="desktop-id">zerta.desktop</launchable>
+  <provides>
+    <binary>zerta</binary>
+  </provides>
+  <url type="homepage">https://github.com/zerta-project/zerta</url>
+  <releases>
+    <release version="0.1.0" date="2026-12-22">
+      <description>
+        <p>Initial v0.1.0 release with full terminal, monitoring, 3D globe, filesystem, viewers, virtual keyboard, boot intro, and optional native audio SFX.</p>
+      </description>
+    </release>
+  </releases>
+</component>

@@ -12,9 +12,12 @@ export function Footer() {
         <div className="flex flex-col justify-between gap-8 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3.5">
             <img
-              src="./assets/zerta-256.png"
+              src="./assets/zerta-mark-128.png"
               alt="ZERTA"
-              className="h-9 w-9 rounded-lg object-contain"
+              width={36}
+              height={36}
+              className="h-9 w-9 rounded-lg border object-cover"
+              style={{ borderColor: 'var(--border-strong)' }}
             />
             <div>
               <div className="font-display text-sm font-medium tracking-[0.06em]" style={{ color: 'var(--ink)' }}>

@@ -55,9 +55,12 @@ export function Navbar() {
             className="flex items-center gap-2.5 transition-opacity hover:opacity-85"
           >
             <img
-              src="./assets/zerta-256.png"
+              src="./assets/zerta-mark-128.png"
               alt="ZERTA"
-              className="h-7 w-7 rounded-md object-contain"
+              width={32}
+              height={32}
+              className="h-8 w-8 rounded-lg border object-cover"
+              style={{ borderColor: 'var(--border-strong)' }}
             />
             <span
               className="font-display text-[16px] font-medium tracking-[0.08em]"

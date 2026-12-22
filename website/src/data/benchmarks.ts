@@ -11,12 +11,11 @@ export interface MicroBenchRow {
 }
 
 export const HOST_SPECS = {
-  os: 'Linux Mint 22.3 (Zena) · Wayland',
-  kernel: 'Linux 7.0.0-56-generic x86_64',
-  cpu: 'Intel Core i5-4210U @ 1.70 GHz (2c/4t Haswell)',
-  gpu: 'Mesa Intel HD Graphics 4400 (HSW GT2) [Gl]',
-  ram: '3.7 GiB Physical RAM + 1.9 GiB zram0 + 7.6 GiB Swap',
-  storage: 'Spinning HDD (/dev/sda, ROTA=1)',
+  environment: 'Linux x86_64 · Wayland',
+  cpu: 'Dual-Core Mobile x86_64 (2c / 4t)',
+  gpu: 'Integrated Mesa OpenGL 4.6 (wgpu GL)',
+  memory: '4 GiB RAM Class (0 kB Swap used)',
+  storage: 'Standard Mechanical HDD',
   toolchain: 'rustc 1.100.0 · LLD 23.1.5',
 }
 

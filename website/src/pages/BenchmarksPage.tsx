@@ -26,13 +26,13 @@ export function BenchmarksPage() {
             </span>
             <h1 className="mt-5 font-display text-3xl font-medium sm:text-5xl" style={{ color: 'var(--ink)' }}>
               {lang === 'id'
-                ? 'Performa terukur di laptop 3.7 GiB RAM.'
-                : 'Measured performance on a 3.7 GiB RAM laptop.'}
+                ? 'Performa terukur di laptop kelas 4 GiB RAM.'
+                : 'Measured performance on a 4 GiB RAM laptop.'}
             </h1>
             <p className="mt-4 text-base leading-relaxed sm:text-lg" style={{ color: 'var(--ink-2)' }}>
               {lang === 'id'
-                ? 'Semua angka di halaman ini diambil langsung dari benchmarks/RESULTS.md pada workstation Intel Core i5-4210U (Haswell) + HDD di Linux Mint 22.3 Wayland.'
-                : 'Every number on this page is measured verbatim from benchmarks/RESULTS.md on an Intel Core i5-4210U (Haswell) + spinning HDD running Linux Mint 22.3 Wayland.'}
+                ? 'Semua angka di halaman ini diukur langsung pada laptop referensi Linux x86_64 Wayland kelas hemat daya (Dual-Core + 4 GiB RAM + HDD).'
+                : 'Every number on this page is measured directly on a constrained low-power Linux x86_64 Wayland reference laptop (Dual-Core + 4 GiB RAM + HDD).'}
             </p>
           </div>
 
@@ -42,7 +42,7 @@ export function BenchmarksPage() {
               <Cpu className="h-3.5 w-3.5" />
               <span>{lang === 'id' ? 'Spesifikasi Host Pengujian' : 'Benchmark Workstation Specs'}</span>
             </div>
-            <div className="grid gap-3 font-mono text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 font-mono text-xs sm:grid-cols-2 lg:grid-cols-3">
               {Object.entries(HOST_SPECS).map(([k, v]) => (
                 <div
                   key={k}
@@ -191,11 +191,11 @@ export function BenchmarksPage() {
             <Info className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
             <div>
               <strong style={{ color: 'var(--ink)' }}>
-                {lang === 'id' ? 'Catatan GPU Intel Haswell & Transparansi:' : 'Intel Haswell Note & Measurement Scope:'}
+                {lang === 'id' ? 'Catatan GPU Lama & Ruang Lingkup Pengukuran:' : 'Legacy GPU Note & Measurement Scope:'}
               </strong>{' '}
               {lang === 'id'
-                ? 'Pada Intel Haswell HD 4400, mode --renderer auto memakan ~6.96s probing Vulkan/llvmpipe sebelum fallback ke OpenGL (init pasca-adapter hanya ~118 ms). Gunakan --renderer opengl untuk startup instan. Angka steady-state 60s idle CPU & histogram FPS 5-tab aktif belum diukur terpisah di sesi otomatis.'
-                : 'On Intel Haswell HD 4400, --renderer auto spends ~6.96s probing incomplete Vulkan/llvmpipe before selecting OpenGL (post-adapter engine init is ~118 ms). Use --renderer opengl for instant startup. Pure 60s steady-state idle CPU and 5-tab FPS histograms were not separately recorded in this automated pass.'}
+                ? 'Pada GPU Intel generasi lama dengan dukungan Vulkan tidak lengkap, mode --renderer auto memakan waktu ekstra probing Vulkan/llvmpipe sebelum fallback ke OpenGL (init pasca-adapter hanya ~118 ms). Gunakan --renderer opengl untuk startup instan. Angka steady-state 60s idle CPU & histogram FPS 5-tab aktif belum diukur terpisah di sesi otomatis.'
+                : 'On older Intel integrated GPUs with incomplete Vulkan drivers, --renderer auto spends extra time probing Vulkan/llvmpipe before selecting OpenGL (post-adapter engine init is ~118 ms). Use --renderer opengl for instant startup. Pure 60s steady-state idle CPU and 5-tab FPS histograms were not separately recorded in this automated pass.'}
             </div>
           </div>
         </RevealInView>

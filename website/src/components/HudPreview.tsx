@@ -9,17 +9,17 @@ const TAB_DEFS: { label: string; lines: string[] }[] = [
     label: 'MAIN SHELL',
     lines: [
       'Welcome to ZERTA v0.1.0 - Rust Native',
-      'oblivion@zerta:~$ zerta --check-config',
+      'verdamt@zerta:~$ zerta --check-config',
       '  product="ZERTA" version="0.1.0" offline_first=true audio_feature=true',
       '  theme=tron layout=Standard fonts="Saira Medium / Fira Mono" shortcuts=14',
-      'oblivion@zerta:~$ ss -tulnp | grep zerta',
+      'verdamt@zerta:~$ ss -tulnp | grep zerta',
       '  (0 listening TCP/UDP sockets — in-process PTY verified)',
     ],
   },
   {
     label: '#2 - bench',
     lines: [
-      'oblivion@zerta:~/ZERTA$ cargo run --release --example phase8_bench',
+      'verdamt@zerta:~/ZERTA$ cargo run --release --example phase8_bench',
       '  icon_match_1000_files        p50:    795.65 us   (0.796 us/file)',
       '  terminal_parse_1mb_ansi      p50: 17,110.50 us   (58.4 MiB/s)',
       '  ram_440_update_10k           p50:    321.87 us   (32.2 ns/update)',
@@ -30,7 +30,7 @@ const TAB_DEFS: { label: string; lines: string[] }[] = [
   {
     label: '#3 - audit',
     lines: [
-      'oblivion@zerta:~/ZERTA$ cargo test --test phase8_security_audit',
+      'verdamt@zerta:~/ZERTA$ cargo test --test phase8_security_audit',
       '  test shell_quoting_round_trips_through_real_posix_sh ... ok',
       '  test adversarial_directory_neutralizes_fifos_and_loops ... ok',
       '  test hostile_terminal_escape_stream_stays_bounded ... ok',
@@ -41,11 +41,11 @@ const TAB_DEFS: { label: string; lines: string[] }[] = [
   {
     label: '#4 - install',
     lines: [
-      'oblivion@zerta:~$ sudo apt install ./zerta_0.1.0_amd64.deb',
+      'verdamt@zerta:~$ sudo apt install ./zerta_0.1.0_amd64.deb',
       '  Setting up zerta (0.1.0) ...',
       '  Installed /usr/bin/zerta + Hicolor icons (16..512px) + .desktop',
-      'oblivion@zerta:~$ zerta --renderer opengl --windowed',
-      '  Active wgpu adapter: Mesa Intel(R) HD Graphics 4400 [Gl]',
+      'verdamt@zerta:~$ zerta --renderer opengl --windowed',
+      '  Active wgpu adapter: Integrated Mesa OpenGL 4.6 [Gl]',
       '  Initialized 3D WGSL ENCOM Globe (3,937 tiles, 15,745 triangles)',
     ],
   },
@@ -339,7 +339,7 @@ export function HudPreview() {
                     className="truncate"
                     style={{
                       color:
-                        i === 0 || line.includes('oblivion@zerta')
+                        i === 0 || line.includes('verdamt@zerta')
                           ? 'var(--accent)'
                           : line.includes('PASS') || line.includes('0 listening')
                             ? 'var(--ok)'
@@ -351,7 +351,7 @@ export function HudPreview() {
                 ))}
                 <div className="flex items-center gap-1 pt-1" style={{ color: 'var(--accent)' }}>
                   <Terminal className="h-3 w-3 shrink-0" />
-                  <span>oblivion@zerta:~$</span>
+                  <span>verdamt@zerta:~$</span>
                   <span style={{ color: 'var(--ink)' }}>{typed}</span>
                   <span
                     className="inline-block h-3.5 w-1.5 animate-pulse"

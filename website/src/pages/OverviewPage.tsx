@@ -28,7 +28,7 @@ export function OverviewPage() {
     {
       value: '142.8 MiB',
       label: lang === 'id' ? 'Live Wayland GUI RSS' : 'Live Wayland GUI RSS',
-      sub: lang === 'id' ? '0 kB swap di Haswell 3.7 GiB RAM' : '0 kB swap on Haswell 3.7 GiB RAM',
+      sub: lang === 'id' ? '0 kB swap di laptop kelas 4 GiB RAM' : '0 kB swap on a 4 GiB RAM laptop',
     },
     {
       value: '0 Sockets',

@@ -1,7 +1,7 @@
 //! Entrypoint for the **ZERTA** desktop binary (`zerta`).
 //!
 //! Phase 4 launches the native `eframe` / `egui` / `wgpu` desktop window
-//! (with automatic Vulkan → GLES/OpenGL fallback for Intel Haswell compatibility),
+//! (with automatic Vulkan → GLES/OpenGL fallback for legacy integrated GPU compatibility),
 //! enforces single-instance locking, registers bundled SIL OFL-1.1 typography
 //! (Saira + Fira Mono + Fira Code + `~/.config/zerta/fonts/`), renders the full
 //! responsive HUD layout across all 21 built-in themes and 6 presets, and

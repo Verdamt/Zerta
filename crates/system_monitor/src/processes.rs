@@ -130,7 +130,7 @@ mod tests {
         ProcessEntry {
             pid,
             name: name.to_owned(),
-            user: "oblivion".to_owned(),
+            user: "zerta_user".to_owned(),
             cpu_pct: cpu,
             mem_pct: mem,
             state: "Run".to_owned(),

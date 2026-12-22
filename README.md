@@ -69,13 +69,13 @@ cargo build --release --bin zerta
 ./scripts/install-local-desktop.sh
 ```
 
-> **Tip for older Intel GPUs (Haswell / HD 4400):** Launch with `zerta --renderer opengl` (or set `renderer = "opengl"` in `~/.config/zerta/config.toml`) to skip Mesa Vulkan probing for instant startup.
+> **Tip for older integrated GPUs:** Launch with `zerta --renderer opengl` (or set `renderer = "opengl"` in `~/.config/zerta/config.toml`) to skip Vulkan probing for instant startup.
 
 ---
 
 ## Verified Benchmarks & Security
 
-Measured directly on **Intel Core i5-4210U (Haswell, 2c/4t) · 3.7 GiB RAM · Mesa Intel HD Graphics 4400 `[Gl]` · Linux Mint 22.3 Wayland** (full report in [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md)):
+Measured directly on a **low-power dual-core x86_64 · 4 GiB RAM class · Integrated Mesa OpenGL · Linux Wayland** reference machine (full report in [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md)):
 
 | Metric | ZERTA `v0.1.0` (Measured) | Reference eDEX-UI v2.2.8 |
 |---|---|---|

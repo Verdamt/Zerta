@@ -16,23 +16,22 @@ This document records the complete technical reverse engineering of eDEX-UI's ru
 
 ---
 
-## 2. Host Development Environment Baseline
+## 2. Target Hardware & Platform Baseline
 
-Verified on the target workstation prior to architecture design:
+Engineering constraints established prior to architecture design (ensuring smooth performance even on constrained Linux laptops):
 
-| Component | Verified Value | Engineering Implication for ZERTA |
+| Component | Target Baseline | Engineering Implication for ZERTA |
 |---|---|---|
-| **OS / Distro** | Linux Mint 22.3 (Zena), Ubuntu 24.04 (Noble) base | Debian/Ubuntu packaging targets; modern systemd/Wayland/X11 userland |
-| **Kernel** | `Linux 7.0.0-44-generic x86_64` | Full `/proc`, `/sys`, `inotify`, `netlink`, PTY support |
-| **CPU** | Intel Core i5-4210U (Haswell, 2 cores / 4 threads, 0.8–2.7 GHz) | Bounded background thread pools; strict idle CPU discipline |
-| **Memory** | 3.7 GiB physical RAM + 9.5 GiB swap (~2.1 GiB available) | Makes 50–150 MB idle RAM target essential; watch Rust build RAM (`jobs` tuning) |
-| **Storage** | 22 GiB free on `/home/oblivion` | Sufficient for Cargo workspace, incremental target dir, and assets |
-| **GPUs** | Intel Haswell-ULT Integrated (`00:02.0`) + NVIDIA GF117M (`08:00.0`) | **`vulkaninfo` reports:** `MESA-INTEL: warning: Haswell Vulkan support is incomplete`. `wgpu` MUST allow automatic fallback from Vulkan to GLES/OpenGL! |
-| **Display Session** | Wayland (`WAYLAND_DISPLAY=wayland-0`, `XDG_SESSION_TYPE=wayland`) | Native Wayland + X11 windowing support via `winit`/`eframe` |
-| **Git** | `git 2.43.0` | Ready; `ZERTA/` initialized on `main` |
-| **Rust Toolchain** | `rustc 1.100.0`, `cargo 1.100.0`, `rustup` (`stable-x86_64-unknown-linux-gnu`) | Modern Rust stable available; **`clippy`, `rustfmt`, `cargo-audit`, `cargo-deny` not yet installed** |
-| **C Compiler / Build** | `gcc`, `pkg-config 1.8.1` | Sufficient for bundled `rusqlite`; no `clang`, `lld`, `mold`, or `cmake` installed |
-| **System Dev Headers** | `x11`, `xcb`, `wayland-client/egl`, `gl`, `egl`, `glesv2`, `vulkan`, `xkbcommon`, `fontconfig`, `freetype2`, `gtk4` | GUI/GPU stack headers present; **`libasound2-dev` (ALSA) / PulseAudio / PipeWire dev headers not detected** (needed if compiling `cpal`/`rodio` audio) |
+| **OS / Distro** | Debian / Ubuntu-based Linux x86_64 | Standard `.deb` & portable `.tar.gz` packaging targets; modern systemd/Wayland/X11 userland |
+| **Kernel** | Modern Linux 6.x+ x86_64 | Full `/proc`, `/sys`, `inotify`, `netlink`, PTY support |
+| **CPU Class** | Low-power Dual-Core x86_64 (2 cores / 4 threads) | Bounded background thread pools; strict idle CPU discipline |
+| **Memory Class** | 4 GiB RAM class | Makes 50–150 MB idle RAM target essential; low-RAM Cargo build profiles supported |
+| **Storage** | Standard HDD / SSD | Fast incremental asset loading and compact release binaries |
+| **GPUs** | Modern Vulkan + legacy integrated OpenGL GPUs | `wgpu` MUST enable automatic fallback from Vulkan to GLES/OpenGL (`Backends::PRIMARY \| Backends::GL`) for GPUs with incomplete Vulkan support |
+| **Display Session** | Wayland & X11 | Native Wayland + X11 windowing support via `winit`/`eframe` |
+| **Rust Toolchain** | Rust `>= 1.95` (`stable-x86_64-unknown-linux-gnu`) | Modern Rust stable with `clippy`, `rustfmt`, `cargo-audit`, and `cargo-deny` |
+| **C Compiler / Build** | Standard GCC/Clang + `pkg-config` | Bundled `rusqlite` compilation; optional `libasound2-dev` for `--features audio` |
+| **System Libraries** | Wayland, X11/XCB, OpenGL/EGL/Vulkan, `xkbcommon`, `fontconfig` | Runtime graphics/windowing stack; optional ALSA headers only when `--features audio` is enabled |
 
 ---
 

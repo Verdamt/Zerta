@@ -82,8 +82,8 @@ zerta [OPTIONS]
 | `--print-privacy-report` | Print active network privacy & outbound activity report and exit |
 | `--version` / `--help` | Print version or usage summary |
 
-### Performance Tip for Older Intel GPUs (Haswell / HD 4400)
-On Intel Haswell GPUs where Mesa Vulkan support is incomplete, `--renderer auto` probes Vulkan and `llvmpipe` before falling back to OpenGL. Pass `--renderer opengl` (or set `renderer = "opengl"` in `~/.config/zerta/config.toml`) for instant OpenGL startup.
+### Performance Tip for Older Integrated GPUs
+On older GPUs where Mesa Vulkan support is incomplete, `--renderer auto` probes Vulkan and `llvmpipe` before falling back to OpenGL. Pass `--renderer opengl` (or set `renderer = "opengl"` in `~/.config/zerta/config.toml`) for instant OpenGL startup.
 
 ---
 
@@ -168,5 +168,5 @@ ZERTA includes **19 built-in multi-language keyboard layouts**:
 ## 8. Troubleshooting
 
 - **Audio silent:** Check that ZERTA was built with `--features audio` (`zerta --check-config` prints `audio_feature=true`), `audio = true` in `config.toml`, and `Password Mode` (`Ctrl+Shift+P`) is off.
-- **Slow startup on Intel Haswell:** Run `zerta --renderer opengl` or set `renderer = "opengl"` in `~/.config/zerta/config.toml`.
+- **Slow startup on older integrated GPUs:** Run `zerta --renderer opengl` or set `renderer = "opengl"` in `~/.config/zerta/config.toml`.
 - **Single-instance lock error:** Only one ZERTA instance runs per config directory; pass `--config-dir /tmp/zerta-alt` to launch an isolated second instance.

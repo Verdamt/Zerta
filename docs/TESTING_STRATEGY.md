@@ -14,7 +14,7 @@
 | **Integration Tests** | Real PTY lifecycle, multi-tab isolation, `/proc` readers, FS watcher, SQLite state migrations, config round-trip | Headless Linux | Phase milestones & PRs |
 | **Security Adversarial Tests** | Shell injection payloads, symlink/FIFO traps, oversized files, malformed JSON/TOML, zero open sockets check | Headless Linux | Every security/FS/terminal edit |
 | **Visual Parity & Regression** | Offscreen rendering / screenshot comparisons against `edex-ui-reference/media/screenshot_*.png` across themes & aspect ratios | Wayland / Xvfb / Software wgpu | Phases 4, 6, 7, 8 |
-| **Performance Benchmarks** | Criterion microbenchmarks + live RSS/PSS/CPU/FPS/startup telemetry on host Haswell laptop | Target Linux workstation | Phases 5, 6, 8 |
+| **Performance Benchmarks** | Deterministic microbenchmarks + live RSS/PSS/CPU/startup telemetry on constrained Linux hardware | Target Linux workstation | Phases 5, 6, 8 |
 
 ---
 
@@ -94,7 +94,7 @@ At Phases 4, 6, 7, and 8:
 
 ## 5. Performance & Resource Benchmarking Plan
 
-Benchmarks will be executed directly on the target workstation (Intel Core i5-4210U, 3.7 GiB RAM, Linux Mint 22.3 Wayland) and recorded verbatim in `benchmarks/RESULTS.md`:
+Benchmarks are executed directly on a constrained Linux x86_64 Wayland reference laptop (dual-core mobile CPU, 4 GiB RAM class) and recorded verbatim in `benchmarks/RESULTS.md`:
 
 | Benchmark | Method | Target |
 |---|---|---|

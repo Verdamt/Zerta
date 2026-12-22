@@ -19,7 +19,7 @@ What should have happened instead?
 ### Environment
 - **ZERTA version (`zerta --version`):**
 - **Install method:** `.deb` / `.tar.gz` / `AppImage` / built from source
-- **OS & Display Server:** (e.g., Linux Mint 22.3 Wayland / Ubuntu 24.04 X11)
+- **OS & Display Server:** (e.g., Ubuntu 24.04 Wayland / Debian 12 X11)
 - **GPU & Renderer:** (`--renderer auto` / `opengl` / `vulkan`)
 - **Audio feature:** (`audio_feature=true` / `false` from `zerta --check-config`)
 

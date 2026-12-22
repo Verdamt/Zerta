@@ -12,11 +12,11 @@
 | **Phase 1** | Acquisition | **COMPLETED** | Environment verified, `edex-ui-reference/` cloned untouched, `ZERTA/` initialized as independent Git repo |
 | **Phase 2** | Research & Reverse Engineering | **COMPLETED** | Full source, CSS, theme, keyboard, asset/license, and security audits completed |
 | **Phase 3** | Architecture & Scaffolding | **COMPLETED** | Workspace `Cargo.toml`, 10 crates, `LICENSE`/`THIRD_PARTY_NOTICES.md`, `core`, `configuration`, and `security` crates implemented & verified (`fmt`, `clippy`, 41 tests, `cargo audit`, `cargo deny`) |
-| **Phase 4** | Visual Foundation | **COMPLETED** | `eframe 0.38.1` / `egui 0.38.1` / `wgpu 30.0.2` (+GL fallback verified live on Intel Haswell), bundled SIL OFL-1.1 Saira/Fira fonts + `~/.config/zerta/fonts/`, dot grid, 21 themes + 6 layout presets, augmented-ui chrome, slanted 5-tab bar, draggable multi-modals, 54/54 tests |
+| **Phase 4** | Visual Foundation | **COMPLETED** | `eframe 0.38.1` / `egui 0.38.1` / `wgpu 30.0.2` (+GL fallback verified live on Wayland), bundled SIL OFL-1.1 Saira/Fira fonts + `~/.config/zerta/fonts/`, dot grid, 21 themes + 6 layout presets, augmented-ui chrome, slanted 5-tab bar, draggable multi-modals, 54/54 tests |
 | **Phase 5** | Terminal Engine | **COMPLETED** | In-process `portable-pty 0.9` + `alacritty_terminal 0.26` (zero listening sockets), 5 slanted tabs, ANSI/256/truecolor/`colorFilter` renderer, 1,500-line scrollback, mouse selection & SGR/X10 reporting, `Ctrl+Shift+C`/`V` + safe bracketed paste, direct Linux `/proc` CWD & `tpgid` tracker, 69/69 tests |
 | **Phase 6** | System & Network Monitoring | **COMPLETED** | Unified Tokio `zerta-system-monitor` & offline-first `zerta-network-monitor` actors, Clock, Sysinfo, HardwareInspector (+ DRM/hwmon GPU tooltip), Cpuinfo dual `50 ms/px` charts, 440-dot RAM matrix + Swap bar, Toplist + sortable 8-column `Active Processes` modal, Netstat, native 3D WGSL ENCOM Globe (3,937 MIT `grid.json` tiles, 6 satellites, peer pins), Conninfo mirrored `70 ms/px` charts, 82/82 tests |
 | **Phase 7** | Remaining Features & Polish | **COMPLETED** | CWD-synced Filesystem (`notify` + 1,664 SVG icons + Grid/List/Disks), safe Fuzzy/Text/Image/PDF(`hayro`)/Media/Settings/Shortcuts modals, 19-layout Virtual Keyboard + 13 dead keys + Password Mode, ZERTA boot log & glitch intro, 13 WAV SFX (`--features audio`), app icons & desktop launcher, 101/101 tests |
-| **Phase 8** | Verification & Benchmarking | **COMPLETED** | Adversarial security audit suite (`phase8_security_audit`, 107/107 tests, 0 `unsafe`, 0 listening sockets), `cargo audit`/`deny` (0 advisories), visual & 64-feature parity report (`docs/VISUAL_PARITY_REPORT.md`), real Haswell/3.7 GiB RAM benchmarks (`benchmarks/RESULTS.md`: 39 MB release binary, 142.8 MiB live GUI RSS, 0.796 µs/file icon match, 58.4 MiB/s VT parser) |
+| **Phase 8** | Verification & Benchmarking | **COMPLETED** | Adversarial security audit suite (`phase8_security_audit`, 107/107 tests, 0 `unsafe`, 0 listening sockets), `cargo audit`/`deny` (0 advisories), visual & 64-feature parity report (`docs/VISUAL_PARITY_REPORT.md`), constrained 4 GiB RAM Linux benchmarks (`benchmarks/RESULTS.md`: 39 MB release binary, 142.8 MiB live GUI RSS, 0.796 µs/file icon match, 58.4 MiB/s VT parser) |
 | **Phase 9** | Release & Packaging | **COMPLETED** | Linux x86_64 `.deb` + `.tar.gz` + AppImage-ready `ZERTA.AppDir` packaging scripts (`packaging/`), `--features audio` release binary (43 MB), `SHA256SUMS.txt`, `docs/USER_GUIDE.md`, clean install/launch verification, local desktop launcher updated, tagged `v0.1.0` |
 
 ---
@@ -34,7 +34,7 @@
 
 ### Phase 4 — Visual Foundation
 - **Deliverables**:
-  - `zerta-app` CLI (`--nointro`, `--nocursor`, `--theme`, `--windowed`), single-instance lock, `tracing` init, `eframe`/`wgpu` startup with Vulkan → GLES/GL fallback verified on Intel Haswell.
+  - `zerta-app` CLI (`--nointro`, `--nocursor`, `--theme`, `--windowed`), single-instance lock, `tracing` init, `eframe`/`wgpu` startup with Vulkan → GLES/GL fallback verified live on Linux Wayland.
   - Font loader (bundled SIL OFL-1.1 fonts: **Saira Medium / Light**, **Fira Mono**, **Fira Code** + `~/.config/zerta/fonts/` custom user font override).
   - Dot-grid background renderer (`2.04vh` tile).
   - `ViewportUnits` responsive layout solver supporting 16:9, 16:10, 21:9, 4:3, 5:4 and all 6 `LayoutPreset`s (`Standard`, `NoType`, `Disrupted`, `FullType`, `TypeLeft`, `Focus`).
@@ -78,7 +78,7 @@
   - Side-by-side visual comparison against all 4 reference screenshots (`tron`, `blade`, `tron-disrupted`, `nord`/`cyborg-focus`) documenting any intentional differences (branding, OFL UI font).
   - Full unit, integration, adversarial security, and visual regression test execution.
   - `cargo audit` & `cargo deny check` zero high/critical advisories.
-  - Measured performance report on target Haswell / 3.7 GiB RAM hardware (idle RAM, active RAM, FPS, idle CPU %, cold startup latency).
+  - Measured performance report on constrained 4 GiB RAM Linux hardware (idle RAM, active RAM, FPS, idle CPU %, cold startup latency).
 - **Exit Gate**: Zero critical/high security defects; all tests and lints green; honest benchmark report recorded.
 
 ### Phase 9 — Linux Packaging & Release

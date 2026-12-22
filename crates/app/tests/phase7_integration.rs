@@ -123,7 +123,7 @@ fn virtual_keyboard_boot_choreography_and_audio_cues_integrate_cleanly() {
     assert_eq!(kb.state.active_dead_key, None);
 
     // Boot choreography advances cleanly through all 3 stages
-    let mut boot = BootChoreography::new(false, "oblivion".to_owned());
+    let mut boot = BootChoreography::new(false, "zerta_user".to_owned());
     assert_eq!(boot.stage(), BootStage::BootLog);
     let mut t = 0.0;
     for _ in 0..400 {

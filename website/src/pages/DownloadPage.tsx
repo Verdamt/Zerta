@@ -79,7 +79,7 @@ curl -fLO ${release.deb.downloadUrl}
 # 2. Install system-wide
 sudo apt install ./${release.deb.name}
 
-# 3. Launch (use --renderer opengl on older Intel Haswell GPUs)
+# 3. Launch (use --renderer opengl on older integrated GPUs)
 zerta --renderer opengl --windowed`,
       primaryUrl: release.deb.downloadUrl,
       primaryLabel: `${lang === 'id' ? 'Unduh' : 'Download'} ${release.deb.name}`,

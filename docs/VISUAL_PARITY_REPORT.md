@@ -57,7 +57,7 @@ Audited by direct inspection of all four reference captures in `edex-ui-referenc
 4. **Media & Video Strategy (`FS-13`)**: Native audio playback is gated behind optional `--features audio` (`rodio` + `symphonia`); video defaults to metadata preview + safe OS launcher (`PreviewAndExternal`) rather than bundling heavy codecs.
 
 ### Visual Verification Scope Note
-- Code-level geometric parity (all 6 layout presets × 6 aspect ratios, chamfered polygons, slanted tab alignment, 21 theme palettes, 3,937-tile globe mesh, 1,664 SVG icon rasterization, 19 keyboard layouts, and boot choreography) is verified by automated tests (`zerta-ui` 19 tests + live Wayland Intel HD 4400 startup confirmed).
+- Code-level geometric parity (all 6 layout presets × 6 aspect ratios, chamfered polygons, slanted tab alignment, 21 theme palettes, 3,937-tile globe mesh, 1,664 SVG icon rasterization, 19 keyboard layouts, and boot choreography) is verified by automated tests (`zerta-ui` 19 tests + live Wayland OpenGL startup confirmed).
 - Automated headless PNG screenshot capture of live Wayland surfaces was not executed because GNOME Wayland restricts unprivileged screen capture without interactive portal consent; manual visual inspection on the live window (`./target/release/zerta --renderer opengl --windowed`) is recommended before final release tagging in Phase 9.
 
 ---

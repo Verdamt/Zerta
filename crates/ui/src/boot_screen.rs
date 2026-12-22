@@ -340,7 +340,7 @@ mod tests {
     #[test]
     fn boot_log_is_rebranded_to_zerta_and_advances_through_all_stages() {
         assert!(!ZERTA_BOOT_LOG.to_ascii_lowercase().contains("edex"));
-        let mut boot = BootChoreography::new(false, "oblivion".to_owned());
+        let mut boot = BootChoreography::new(false, "zerta_user".to_owned());
         assert_eq!(boot.stage(), BootStage::BootLog);
 
         let mut t = 0.0_f64;
@@ -366,7 +366,7 @@ mod tests {
 
     #[test]
     fn nointro_flag_starts_done_immediately() {
-        let boot = BootChoreography::new(true, "oblivion".to_owned());
+        let boot = BootChoreography::new(true, "zerta_user".to_owned());
         assert!(boot.is_done());
         assert_eq!(boot.hud_reveal_alpha(0.0), 1.0);
     }

@@ -172,7 +172,7 @@ export const SHORTCUTS_14: { keys: string; action: string; desc: BiText }[] = [
 
 export const CLI_FLAGS: { flag: string; desc: BiText }[] = [
   { flag: '--windowed', desc: { en: 'Start in windowed mode instead of fullscreen', id: 'Jalankan dalam mode jendela (bukan fullscreen)' } },
-  { flag: '--renderer <auto|vulkan|opengl>', desc: { en: 'Override wgpu backend (use `opengl` on Intel Haswell)', id: 'Pilih backend wgpu (pakai `opengl` di Intel Haswell)' } },
+  { flag: '--renderer <auto|vulkan|opengl>', desc: { en: 'Override wgpu backend (use `opengl` on older integrated GPUs)', id: 'Pilih backend wgpu (pakai `opengl` di GPU terintegrasi generasi lama)' } },
   { flag: '--nointro', desc: { en: 'Skip 85-line ZERTA boot log & glitch intro', id: 'Lewati boot log 85 baris & animasi glitch intro' } },
   { flag: '--theme <name>', desc: { en: 'Override theme for current session (e.g., `blade`, `nord`)', id: 'Ganti tema untuk sesi ini (misal `blade`, `nord`)' } },
   { flag: '--nocursor', desc: { en: 'Hide mouse pointer inside the ZERTA HUD', id: 'Sembunyikan kursor mouse di dalam antarmuka ZERTA' } },

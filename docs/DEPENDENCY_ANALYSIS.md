@@ -55,8 +55,8 @@ All selected crates use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`
 
 | Domain | Recommended Crate(s) | Purpose | License | Risk / Notes |
 |---|---|---|---|---|
-| **GUI Framework** | `eframe 0.38.1`, `egui 0.38.1` (`default-features = false`, `wgpu`/`wayland`/`x11`/`clipboard`) | Desktop window, immediate-mode vector HUD, slanted tabs, modals | MIT / Apache-2.0 | Verified live on Wayland + Intel Haswell via automatic GL fallback (`Mesa Intel HD Graphics 4400 [Gl]`) |
-| **GPU / 3D Rendering** | `wgpu 30.0.2`, `egui-wgpu 0.38.1`, `glam 0.34.4`, `bytemuck 1.25.2` | Native GPU UI rendering & 3D WGSL ENCOM Globe shader (3,937 tiles, 15,745 triangles) | MIT / Apache-2.0 | Configured with `wgpu::Backends::PRIMARY \| wgpu::Backends::GL` (auto-selects hardware GL over software `llvmpipe` on Haswell) |
+| **GUI Framework** | `eframe 0.38.1`, `egui 0.38.1` (`default-features = false`, `wgpu`/`wayland`/`x11`/`clipboard`) | Desktop window, immediate-mode vector HUD, slanted tabs, modals | MIT / Apache-2.0 | Verified live on Linux Wayland via automatic OpenGL fallback (`[Gl]`) |
+| **GPU / 3D Rendering** | `wgpu 30.0.2`, `egui-wgpu 0.38.1`, `glam 0.34.4`, `bytemuck 1.25.2` | Native GPU UI rendering & 3D WGSL ENCOM Globe shader (3,937 tiles, 15,745 triangles) | MIT / Apache-2.0 | Configured with `wgpu::Backends::PRIMARY \| wgpu::Backends::GL` (auto-selects hardware GL over software `llvmpipe` on legacy GPUs) |
 | **Async Runtime** | `tokio 1.55.0` (`rt-multi-thread`, `net`, `time`, `sync`, `io-util`) | Telemetry collectors, async TCP ping, TLS external IP probe, FS watcher bridge | MIT | Bounded worker threads (`1..=4`) |
 | **Terminal PTY** | `portable-pty 0.9.0` | Native in-process PTY allocation, `TIOCSWINSZ` resize, `tcgetpgrp` leader lookup | MIT | Zero localhost WebSockets; verified clean in `cargo deny` & `cargo audit` |
 | **Terminal Emulator** | `alacritty_terminal 0.26.0` (`vte 0.15.0`) | Full VT100/xterm-256color/truecolor/alt-screen/1,500-line scrollback/selection/mouse modes | Apache-2.0 | Decoupled from Alacritty's renderer; paired with ZERTA's hybrid `egui` cell renderer |

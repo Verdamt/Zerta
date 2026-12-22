@@ -6,23 +6,22 @@
 
 ---
 
-## 1. Host Workstation Specifications
+## 1. Reference Test Environment
 
-| Component | Measured Value |
+| Component | Profile |
 |---|---|
-| **OS** | Linux Mint 22.3 (Zena), Wayland (`ubuntu:GNOME`) |
-| **Kernel** | `Linux 7.0.0-56-generic #56~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC x86_64` |
-| **CPU** | Intel(R) Core(TM) i5-4210U @ 1.70 GHz (2 physical cores / 4 logical threads, Haswell) |
-| **GPU** | Mesa Intel(R) HD Graphics 4400 (HSW GT2), OpenGL 4.6 Core Profile (Mesa 25.2.8) |
-| **RAM / Swap** | 3.7 GiB physical RAM + 1.9 GiB `zram0` + 7.6 GiB disk swap (`/dev/sda7`) |
-| **Storage** | Spinning HDD (`/dev/sda`, `ROTA=1`) |
-| **Toolchain** | `rustc 1.100.0 (0ef1bc386 2026-11-09)`, `cargo 1.100.0`, `LLD 23.1.5` |
+| **OS / Display** | Debian/Ubuntu-based Linux x86_64 · Wayland |
+| **CPU Class** | Low-power Dual-Core Mobile x86_64 (2 physical cores / 4 logical threads) |
+| **GPU Backend** | Integrated Mesa OpenGL 4.6 Core Profile (`wgpu` GL backend) |
+| **Memory Class** | 4 GiB RAM class (with zram + disk swap; `0 kB` swap used by ZERTA) |
+| **Storage** | Standard mechanical HDD |
+| **Toolchain** | `rustc 1.100.0`, `cargo 1.100.0`, `LLD 23.1.5` |
 
 ---
 
 ## 2. Binary Footprint
 
-Built with `--release --config 'profile.release.lto=false' --config 'profile.release.codegen-units=16'` (`opt-level = 3`, `strip = "symbols"` — keeping build memory safely within 3.7 GiB RAM):
+Built with `--release --config 'profile.release.lto=false' --config 'profile.release.codegen-units=16'` (`opt-level = 3`, `strip = "symbols"` — keeping build memory comfortably within 4 GiB RAM):
 
 | Artifact | Measured Size | Notes |
 |---|---|---|
@@ -67,7 +66,7 @@ Measured over 5 consecutive invocations (includes config TOML parse, theme valid
 - Run 5: **620 ms** (background HDD contention)
 
 ### 4.2 Live Wayland Desktop GUI (`./target/release/zerta --windowed --nointro`)
-Measured directly on the host Wayland session (`Mesa Intel(R) HD Graphics 4400 (HSW GT2) [Gl]`):
+Measured directly on a live Wayland desktop session using the Mesa OpenGL (`[Gl]`) hardware backend:
 
 | Metric | Measured Value | Target (`TESTING_STRATEGY.md`) | Status / Notes |
 |---|---|---|---|
@@ -75,15 +74,15 @@ Measured directly on the host Wayland session (`Mesa Intel(R) HD Graphics 4400 (
 | **Live GUI Memory (T = 16s, full HUD + 3D WGSL Globe + PTY + Monitors)** | **142.8 MiB RSS** (`146,272 kB`) / **137.5 MiB PSS** (`140,792 kB`) / `49,584 kB` Private_Dirty / `0 kB` Swap | `50 – 150 MB` | **PASS** (0 kB swap used) |
 | **Listening TCP/UDP Sockets (`ss -tulnp`)** | **0 sockets** (`ZERO_LISTENING_SOCKETS_FOR_ZERTA`) | `0` | **PASS** |
 | **Post-Adapter Engine Init** | **~118 ms** (`0.25 ms` fonts + `114 ms` 3D WGSL Globe GPU pipeline + `2.9 ms` PTY `/bin/bash` spawn) | `< 500 ms` | **PASS** |
-| **Vulkan→GL Auto Probe Overhead (Haswell)** | **~6.96 s** (`14:23:40.588` → `14:23:47.553`) | `< 500 ms` | **Haswell Driver Finding**: `--renderer auto` triggers Mesa's incomplete Haswell Vulkan probe + `llvmpipe` LLVM init before selecting Intel HD 4400 `[Gl]`. **Recommendation:** Pass `--renderer opengl` (or set `renderer = "opengl"` in `config.toml`) on Haswell GPUs to bypass Vulkan/llvmpipe probing. |
+| **Vulkan→GL Auto Probe Overhead (Legacy Integrated GPU)** | **~6.96 s** | `< 500 ms` | **Legacy Driver Finding**: On older integrated GPUs with incomplete Vulkan drivers, `--renderer auto` probes Vulkan and software `llvmpipe` before falling back to OpenGL `[Gl]`. **Recommendation:** Pass `--renderer opengl` (or set `renderer = "opengl"` in `config.toml`) to bypass Vulkan probing. |
 | **CPU during T = 6s..16s (Shader Init + 2s 60 FPS Globe Intro + Initial Icon Raster)** | **17.80%** of 1 logical core (`178` ticks / `10s`) | `< 5%` steady-state idle | Window included initial GL shader compilation, 2s intro animation, and initial directory icon rasterization (not pure post-60s idle). |
 
 ---
 
 ## 5. Verification Scope & Honest Caveats
 
-- **Measured on target hardware:** All 7 optimized microbenchmarks, release binary size, CLI bootstrap runs, live Wayland GUI RSS/PSS/Swap, live `ss -tulnp` zero-socket audit, and Haswell Vulkan→GL adapter timings.
+- **Measured on target hardware:** All 7 optimized microbenchmarks, release binary size, CLI bootstrap runs, live Wayland GUI RSS/PSS/Swap, live `ss -tulnp` zero-socket audit, and Vulkan→GL adapter fallback timings.
 - **Not separately measured in this automated pass:**
   - Pure 60-second post-warmup steady-state idle CPU % with `--renderer opengl` (second interactive GUI run was canceled prior to completion).
   - 5-tab active GUI workload (`htop` + `cmatrix` + `nvim` + 2× `bash` + Active Processes modal) live RSS and internal frame-time p50/p95/p99 FPS histogram.
-  - Full `lto = "thin"` + `codegen-units = 1` release build (reserved for Phase 9 packaging to avoid prolonged LLVM LTO build time on this 3.7 GiB RAM workstation).
+  - Full `lto = "thin"` + `codegen-units = 1` release build (handled in CI release runners to avoid prolonged LLVM LTO memory pressure on 4 GiB RAM workstations).

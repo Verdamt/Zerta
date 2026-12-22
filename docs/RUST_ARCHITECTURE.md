@@ -11,7 +11,7 @@
 1. **Single-Process Native Efficiency**: One statically coordinated Rust binary containing the GPU UI thread, async background Tokio runtime, and direct OS PTY sessions — eliminating Electron's multi-process Chromium + Node cluster + loopback WebSocket architecture.
 2. **Strict Separation of Concerns**: Modular Cargo workspace with 10 focused crates and an acyclic dependency graph; domain crates (`terminal`, `system_monitor`, `network_monitor`, `filesystem`, `keyboard`, `configuration`, `security`) have **zero GUI framework dependencies** so they can be compiled, unit-tested, and benchmarked headlessly.
 3. **Security by Construction**: No local network sockets for terminal I/O, no HTML/CSS injection surface, strict shell-escaping and path-boundary enforcement via `zerta-security`, opt-in outbound telemetry, and `#![forbid(unsafe_code)]` across workspace crates (with any unavoidable OS FFI isolated and audited).
-4. **Hardware-Realistic Rendering**: Targets 60 FPS on Intel Haswell (Gen 7.5) / 3.7 GiB RAM hardware by combining `eframe`/`egui` + `wgpu` (with Vulkan → GLES/OpenGL automatic fallback) and demand-driven frame scheduling (`request_repaint_after`).
+4. **Hardware-Realistic Rendering**: Targets 60 FPS even on constrained 4 GiB RAM / integrated OpenGL laptops by combining `eframe`/`egui` + `wgpu` (with Vulkan → GLES/OpenGL automatic fallback) and demand-driven frame scheduling (`request_repaint_after`).
 
 ---
 
@@ -92,7 +92,7 @@ ZERTA/
 - **Why**:
   - `egui`'s immediate-mode `Painter` provides direct pixel-exact vector drawing (`Shape::convex_polygon`, `PathShape`, dashed lines, custom skewed parallelogram tabs, augmented-ui chamfered polygons, 440-dot RAM grid, SmoothieChart-style streaming line graphs) without fighting retained widget CSS boxes.
   - `egui_wgpu::Callback` allows embedding a **native WGSL 3D render pass** directly inside the `mod_globe` panel rectangle for the ENCOM Globe (3,937 hex tiles + depth fog + intro sweep + satellites + pins) with zero offscreen readback overhead.
-  - **Critical Hardware Adaptation**: Because the target Intel Haswell GPU emits `MESA-INTEL: warning: Haswell Vulkan support is incomplete`, configuring `wgpu` to include `Backends::GL` (and optionally supporting `eframe`'s `glow` feature or `ZERTA_RENDERER=gl|vulkan` override) guarantees reliable 60 FPS startup across both modern Vulkan GPUs and legacy Intel/OpenGL laptops.
+  - **Hardware Adaptation**: Because older integrated GPUs often ship incomplete Vulkan drivers, configuring `wgpu` to include `Backends::GL` (plus `--renderer opengl` override) guarantees reliable 60 FPS startup across both modern Vulkan GPUs and legacy OpenGL laptops.
 - **Alternatives Considered**:
   - *Iced*: Good Elm architecture, but custom shader widgets and exact chamfered/skewed polygon layouts require more boilerplate than `egui::Painter` + `egui_wgpu::Callback`.
   - *Slint / GTK4*: Better for standard desktop apps, poor fit for custom sci-fi vector HUDs, 3D WebGL-equivalent globe, and GPU terminal grids.
@@ -197,7 +197,7 @@ impl TerminalManager {
 | **Idle RAM (RSS)** | 350 – 650 MB | **50 – 150 MB** | Single Rust process, no V8/Chromium/Node cluster, LRU-cached SVG icons |
 | **Active RAM (5 tabs + viewers)** | 600 – 1,200 MB | **150 – 350 MB** | Bounded 1,500-line scrollbacks, capped file viewer buffers, shared telemetry `Arc` |
 | **UI Frame Rate** | 30–60 FPS (janky on low-end CPU) | **60 FPS** | GPU-batched `egui`/`wgpu` + native WGSL globe + zero DOM layout thrashing |
-| **Idle CPU (4-thread Haswell)** | 12 – 25% | **< 3–5%** | Direct `/proc` reads (zero subprocess forks), demand-driven redraws, 30 FPS globe option |
+| **Idle CPU (4-thread low-power CPU)** | 12 – 25% | **< 3–5%** | Direct `/proc` reads (zero subprocess forks), demand-driven redraws, 30 FPS globe option |
 | **Cold Startup (`--nointro`)** | 3 – 6 seconds | **< 500 ms** | Native binary init, lazy icon rasterization, cached DMI probe |
 
 *(All performance numbers for ZERTA will be empirically measured on the host hardware in Phase 8 and reported honestly.)*

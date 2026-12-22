@@ -11,7 +11,7 @@ All notable changes to **ZERTA** will be documented in this file.
   - AppImage-compliant `ZERTA.AppDir` builder (`AppRun`, `.DirIcon`, icons, desktop entry) with automatic `appimagetool` invocation when present on host.
   - Reproducible `dist/SHA256SUMS.txt` checksum manifest.
 - GitHub repository polish & automation: `SECURITY.md`, `CONTRIBUTING.md`, `.github/ISSUE_TEMPLATE/{bug_report.md, feature_request.md}`, `.github/workflows/ci.yml` (`fmt`, `clippy -D warnings`, workspace + `--features audio` tests, `cargo audit`, `cargo deny`), and `.github/workflows/release.yml` (automated Linux x86_64 `.deb`, `.tar.gz`, `.AppImage`, and `SHA256SUMS.txt` release builds for `Verdamt/Zerta`).
-- Complete User & Administrator Guide (`docs/USER_GUIDE.md`) and updated flagship `README.md` covering `.deb` / `.tar.gz` / AppImage / source installation, all CLI flags, Haswell `--renderer opengl` optimization, offline-first privacy settings, 21 themes & 6 presets, 19 keyboard layouts & 13 dead keys, hotkeys, built-in viewers, and troubleshooting.
+- Complete User & Administrator Guide (`docs/USER_GUIDE.md`) and updated flagship `README.md` covering `.deb` / `.tar.gz` / AppImage / source installation, all CLI flags, `--renderer opengl` optimization for legacy GPUs, offline-first privacy settings, 21 themes & 6 presets, 19 keyboard layouts & 13 dead keys, hotkeys, built-in viewers, and troubleshooting.
 - Verified clean-room extract/install/launch tests for `.deb`, `.tar.gz`, and `ZERTA.AppDir` using the optimized `--features audio` release binary (`43 MB`, `audio_feature=true`), updated local desktop integration via `scripts/install-local-desktop.sh`, and tagged release `v0.1.0`.
 
 ### Added (Phase 8 — Verification, Security Audit & Benchmarking)
@@ -21,9 +21,9 @@ All notable changes to **ZERTA** will be documented in this file.
   - Hostile terminal ANSI/OSC/CSI/binary stream fuzz test verifying 1,500-line scrollback cap and clean recovery.
   - Live full-subsystem zero-socket audit asserting 0 listening TCP/TCP6 and 0 bound UDP/UDP6 sockets while all 5 PTY tabs + System & Network actors run concurrently.
   - Workspace-wide `#![forbid(unsafe_code)]`, zero-`unsafe`, and strict `ZERTA` branding audit + 21-theme legacy JSON importer & hostile CSS stripping verification.
-- Zero-dependency deterministic microbenchmark suite (`crates/app/examples/phase8_bench.rs`) and real host workstation benchmark report (`benchmarks/RESULTS.md`) recorded on Intel Core i5-4210U (Haswell) / 3.7 GiB RAM / Linux Mint 22.3 Wayland:
+- Zero-dependency deterministic microbenchmark suite (`crates/app/examples/phase8_bench.rs`) and reference benchmark report (`benchmarks/RESULTS.md`) recorded on a constrained Linux x86_64 Wayland machine (dual-core mobile CPU, 4 GiB RAM class):
   - `icon_match`: **0.796 µs/file** (6.3× faster than `< 5 µs/file` target), `terminal_parse_1mb_ansi`: **58.4 MiB/s**, `ram_440_update`: **32.2 ns**, `color_filter_16`: **0.44 µs**, `layout_solver`: **0.03 µs**, `globe_mesh_parse`: **5.91 ms**, `fuzzy_search_1000`: **94.7 µs**.
-  - Stripped release binary (`target/release/zerta`): **39 MB**; live Wayland GUI memory on Intel HD Graphics 4400 (`[Gl]`): **142.8 MiB RSS / 137.5 MiB PSS / 0 kB Swap**, **0 listening sockets** (`ss -tulnp`).
+  - Stripped release binary (`target/release/zerta`): **39 MB**; live Wayland GUI memory on integrated Mesa OpenGL (`[Gl]`): **142.8 MiB RSS / 137.5 MiB PSS / 0 kB Swap**, **0 listening sockets** (`ss -tulnp`).
 - Visual & functional parity audit report (`docs/VISUAL_PARITY_REPORT.md`) comparing all 4 reference screenshots and all 64 `FEATURE_INVENTORY.md` items plus `SEC-REF-01..10` mitigations.
 - Full verification gates green: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, **107/107 tests** (+ 12/12 `--features audio`), `cargo audit` (0 advisories), and `cargo deny check advisories bans licenses sources` (all ok).
 
@@ -56,7 +56,7 @@ All notable changes to **ZERTA** will be documented in this file.
 - 15 new unit & live PTY integration tests across `zerta-terminal`, `zerta-ui`, and `crates/app/tests/phase5_terminal_integration.rs` (69 total workspace tests).
 
 ### Added (Phase 4 — Visual Foundation)
-- Native desktop GUI window via `eframe 0.38.1`, `egui 0.38.1`, `egui-wgpu 0.38.1`, and `wgpu 30.0.2` with automatic Vulkan → OpenGL (`PRIMARY | GL`) backend fallback verified live on Wayland + Intel Haswell (`Mesa Intel(R) HD Graphics 4400 (HSW GT2) [Gl]`).
+- Native desktop GUI window via `eframe 0.38.1`, `egui 0.38.1`, `egui-wgpu 0.38.1`, and `wgpu 30.0.2` with automatic Vulkan → OpenGL (`PRIMARY | GL`) backend fallback verified live on Wayland with integrated Mesa OpenGL (`[Gl]`).
 - Bundled SIL OFL-1.1 typography in `assets/fonts/` (`Saira-Medium.ttf`, `Saira-Light.ttf`, `FiraMono-Regular.ttf`, `FiraCode-Regular.ttf`, `SAIRA_OFL.txt`) plus validated custom font discovery in `~/.config/zerta/fonts/` (SFNT magic check + 16 MiB size cap).
 - Responsive `LayoutGeometry` solver (`crates/ui/src/layout.rs`) supporting all 6 declarative layout presets (`Standard`, `NoType`, `Disrupted`, `FullType`, `TypeLeft`, `Focus`), 4 aspect-ratio classes (`16:9`, `16:10`, `21:9`, `4:3`/`5:4`), and smooth 16:9 `keep_geometry` clamping.
 - GPU theme resolution (`ResolvedVisualTheme`) covering all 21 built-in themes with live zero-restart hot-switching and light-surface detection (`interstellar`).

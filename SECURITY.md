@@ -13,7 +13,7 @@ ZERTA is engineered as a defense-in-depth native Rust desktop application. Key g
 - **Memory Safety:** `#![forbid(unsafe_code)]` enforced across all 10 workspace crates (`0` `unsafe` blocks).
 - **Zero Listening Network Sockets:** In-process `portable-pty` + `alacritty_terminal` architecture opens zero TCP or UDP listeners.
 - **No HTML/JS/CSS Injection Surface:** Native `egui`/`wgpu` rendering eliminates Electron `nodeIntegration` and DOM XSS by construction.
-- **Strict Shell & Filesystem Boundaries:** POSIX single-quoting (`shell_quote_posix`, `cd -- '...'`), control-character rejection, symlink-loop/FIFO/oversized/binary guards, atomic saves, and executable/`.desktop` external-opener blocking.
+- **Strict Shell, Paste & Filesystem Boundaries:** Strict allowlist paste sanitization, POSIX + `fish` quoting (`shell_quote_posix`, `shell_quote_fish`, `cd -- '...'`, fail-closed unsupported shells & non-shell PTY guard), control-character rejection, symlink-loop/FIFO/oversized/binary & image/SVG/PDF decompression-bomb guards, permission-preserving atomic saves, executable/`.desktop` external-opener blocking, and active best-effort secret redaction in logs and error modals.
 - **Offline-First Privacy Defaults:** Zero unsolicited outbound requests (`allow_ping_probe = false`, `allow_external_ip_lookup = false`, `allow_update_check = false`, local-only `.mmdb` GeoIP).
 - **Supply Chain Auditing:** Reproducible `Cargo.lock` checked via `cargo audit` and `cargo deny` (`deny.toml`).
 

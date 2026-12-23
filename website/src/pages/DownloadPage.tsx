@@ -154,7 +154,7 @@ cargo build --release --features audio \\
   }
 
   const current = snippets[tab]
-  const shaBlock = `${FALLBACK_SHA256.deb}  zerta_0.1.0_amd64.deb\n${FALLBACK_SHA256.tarball}  zerta-0.1.0-linux-x86_64.tar.gz`
+  const shaBlock = `${FALLBACK_SHA256.deb}  zerta_0.1.1_amd64.deb\n${FALLBACK_SHA256.tarball}  zerta-0.1.1-linux-x86_64.tar.gz\n${FALLBACK_SHA256.appimage}  zerta-0.1.1-x86_64.AppImage`
 
   return (
     <div>

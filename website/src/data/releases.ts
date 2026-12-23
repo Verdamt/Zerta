@@ -22,28 +22,35 @@ export const PORTAL_URL = 'https://verdamt.github.io/'
 export const RELEASES_API = 'https://api.github.com/repos/Verdamt/Zerta/releases/latest'
 
 export const FALLBACK_SHA256 = {
-  deb: 'a1121200639fded4378e9268dd1eb4a182635780a2815a9875eef415f9825930',
-  tarball: 'd2b36ab9e175b35ad96ecfcebd10191932ffe9a583a23f9b9ff453c156b96bfa',
+  deb: 'ddd3ccf64728ecd32b4196427b3302ffe8611c149c314bdb472d60b3a558f27e',
+  tarball: 'f17f75a7a3f4e2de0e7d718fd044b8da89ea2f910d7bc81454e6e26fd215bbe0',
+  appimage: 'b816501de99af3fcce5f94f755cb9e3fe7a9ae62f9f2e2a02b5ff15039cb0546',
 }
 
 export const FALLBACK_RELEASE: ReleaseInfo = {
-  tag: 'v0.1.0',
-  title: 'ZERTA v0.1.0',
-  releaseUrl: 'https://github.com/Verdamt/Zerta/releases/tag/v0.1.0',
-  publishedAt: '2026-12-22',
+  tag: 'v0.1.1',
+  title: 'ZERTA v0.1.1',
+  releaseUrl: 'https://github.com/Verdamt/Zerta/releases/tag/v0.1.1',
+  publishedAt: '2026-12-23',
   deb: {
-    name: 'zerta_0.1.0_amd64.deb',
-    sizeBytes: 15_702_832,
-    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.0/zerta_0.1.0_amd64.deb',
+    name: 'zerta_0.1.1_amd64.deb',
+    sizeBytes: 15_628_072,
+    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.1/zerta_0.1.1_amd64.deb',
     downloads: 0,
   },
   tarball: {
-    name: 'zerta-0.1.0-linux-x86_64.tar.gz',
-    sizeBytes: 19_400_000,
-    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.0/zerta-0.1.0-linux-x86_64.tar.gz',
+    name: 'zerta-0.1.1-linux-x86_64.tar.gz',
+    sizeBytes: 19_176_021,
+    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.1/zerta-0.1.1-linux-x86_64.tar.gz',
     downloads: 0,
   },
-  checksumsUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.0/SHA256SUMS.txt',
+  appimage: {
+    name: 'zerta-0.1.1-x86_64.AppImage',
+    sizeBytes: 18_790_904,
+    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.1/zerta-0.1.1-x86_64.AppImage',
+    downloads: 0,
+  },
+  checksumsUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.1/SHA256SUMS.txt',
   live: false,
 }
 

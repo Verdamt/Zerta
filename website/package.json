@@ -1,7 +1,7 @@
 {
   "name": "zerta-web",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": "Samasta Baskara <https://github.com/Verdamt>",
   "type": "module",
   "description": "Official product website & download hub for ZERTA — Rust-native sci-fi desktop terminal emulator, system/network monitor, and virtual keyboard by Verdamt.",

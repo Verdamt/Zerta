@@ -16,7 +16,7 @@ use zerta_filesystem::{
 use zerta_keyboard::VirtualKeyboardEngine;
 use zerta_network_monitor::{
     check_latest_release, NetworkMonitorConfig, NetworkMonitorHandle, NetworkSnapshot,
-    UpdateCheckOutcome, DEFAULT_RELEASES_API_URL,
+    UpdateCheckOutcome, DEFAULT_RELEASES_LATEST_URL,
 };
 use zerta_security::{
     build_cd_command_for_shell, quote_path_for_shell, redact_text, validate_open_file, ShellDialect,
@@ -312,6 +312,9 @@ impl ZertaApp {
     }
 
     fn active_shell_dialect(&self) -> ShellDialect {
+        if let Some(fg) = self.terminals.active_foreground_process() {
+            return ShellDialect::from_shell_str(&fg);
+        }
         ShellDialect::from_shell_str(&self.config.shell)
     }
 
@@ -705,12 +708,15 @@ impl ZertaApp {
         let active = self.terminals.active_tab();
         match action {
             FilesystemAction::OpenDirectory(dir) => {
+                let dialect = self.active_shell_dialect();
                 let detached = self.hud.filesystem.snapshot.detached_from_tty
-                    || !self.terminals.is_slot_active(active);
+                    || !self.terminals.is_slot_active(active)
+                    || !dialect.is_supported();
                 if detached {
+                    // Never send `cd` into a non-shell foreground process (e.g., vim, ssh, sudo)
+                    // or unsupported shell dialect; navigate the filesystem pane detached instead.
                     self.load_fs_directory(&dir, true, now_secs);
                 } else {
-                    let dialect = self.active_shell_dialect();
                     match build_cd_command_for_shell(&dir, dialect) {
                         Ok(cmd) => {
                             let _ = self.terminals.send_text(active, &cmd);
@@ -967,7 +973,8 @@ impl ZertaApp {
                     let repaint_ctx = ctx.clone();
                     rt.spawn(async move {
                         let outcome =
-                            check_latest_release(&policy, VERSION, DEFAULT_RELEASES_API_URL).await;
+                            check_latest_release(&policy, VERSION, DEFAULT_RELEASES_LATEST_URL)
+                                .await;
                         let _ = tx.send(outcome);
                         repaint_ctx.request_repaint();
                     });
@@ -976,7 +983,7 @@ impl ZertaApp {
                         "Update Checker",
                         Some(format!("v{VERSION}")),
                         ModalContent::Message(format!(
-                            "Checking {DEFAULT_RELEASES_API_URL} over HTTPS..."
+                            "Checking {DEFAULT_RELEASES_LATEST_URL} over HTTPS..."
                         )),
                     );
                 } else {

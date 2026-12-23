@@ -11,13 +11,23 @@ use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 use image::imageops::FilterType;
+use image::{ImageReader, Limits};
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use zerta_security::{read_validated_utf8_text, validate_open_file};
+
+/// Maximum pre-decode image width/height allowed before rejecting potential decompression bombs.
+const MAX_DECODE_IMAGE_DIM: u32 = 16_384;
+
+/// Maximum memory allocation allowed during image decoding (64 MiB safety cap).
+const MAX_DECODE_IMAGE_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Maximum rendered PDF page width or height in pixels (prevents giant MediaBox OOM).
+const MAX_PDF_RENDER_DIM: f32 = 4096.0;
 
 static ATOMIC_SAVE_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -107,13 +117,16 @@ impl PdfDocument {
             ))
         })?;
 
-        let scale = zoom.clamp(0.5, 2.0);
+        let requested_scale = zoom.clamp(0.5, 2.0);
+        let (base_w, base_h) = page.render_dimensions();
+        let max_side = base_w.max(base_h).max(1.0);
+        let safe_scale = requested_scale.min(MAX_PDF_RENDER_DIM / max_side).max(0.1);
         let cache = RenderCache::new();
         let interp = InterpreterSettings::default();
         let render_settings = RenderSettings::default();
         let pixmap_settings = PixmapSettings {
-            x_scale: scale,
-            y_scale: scale,
+            x_scale: safe_scale,
+            y_scale: safe_scale,
             bg_color: WHITE,
         };
 
@@ -393,7 +406,36 @@ pub fn decode_image_rgba(
         });
     }
 
-    let mut img = image::load_from_memory(&bytes)
+    let mut reader = ImageReader::new(Cursor::new(&bytes))
+        .with_guessed_format()
+        .map_err(|err| FsError::Viewer(format!("failed to detect image format: {err}")))?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_DECODE_IMAGE_DIM);
+    limits.max_image_height = Some(MAX_DECODE_IMAGE_DIM);
+    limits.max_alloc = Some(MAX_DECODE_IMAGE_ALLOC_BYTES);
+    reader.limits(limits);
+
+    let (orig_w, orig_h) = reader
+        .into_dimensions()
+        .map_err(|err| FsError::Viewer(format!("invalid or oversized image header: {err}")))?;
+    if orig_w == 0 || orig_h == 0 || orig_w > MAX_DECODE_IMAGE_DIM || orig_h > MAX_DECODE_IMAGE_DIM
+    {
+        return Err(FsError::Viewer(format!(
+            "refusing oversized image ({orig_w}x{orig_h}, max {MAX_DECODE_IMAGE_DIM}px)"
+        )));
+    }
+
+    let mut decode_reader = ImageReader::new(Cursor::new(&bytes))
+        .with_guessed_format()
+        .map_err(|err| FsError::Viewer(format!("failed to detect image format: {err}")))?;
+    let mut decode_limits = Limits::default();
+    decode_limits.max_image_width = Some(MAX_DECODE_IMAGE_DIM);
+    decode_limits.max_image_height = Some(MAX_DECODE_IMAGE_DIM);
+    decode_limits.max_alloc = Some(MAX_DECODE_IMAGE_ALLOC_BYTES);
+    decode_reader.limits(decode_limits);
+
+    let mut img = decode_reader
+        .decode()
         .map_err(|err| FsError::Viewer(format!("failed to decode image: {err}")))?;
     if img.width() > max_dim || img.height() > max_dim {
         img = img.resize(max_dim, max_dim, FilterType::Triangle);
@@ -610,6 +652,28 @@ trailer << /Size 4 /Root 1 0 R >>\nstartxref\n183\n%%EOF\n";
         assert_eq!(
             std::fs::read_to_string(&script).unwrap(),
             "#!/bin/sh\necho new\n"
+        );
+    }
+
+    #[test]
+    fn rejects_png_decompression_bomb_before_allocating_bitmap() {
+        let dir = tempdir().unwrap();
+        let bomb = dir.path().join("bomb.png");
+        // Minimal PNG signature + IHDR chunk declaring 30,000 x 30,000 RGBA (~3.6 GiB uncompressed)
+        let mut png = Vec::new();
+        png.extend_from_slice(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
+        png.extend_from_slice(&13_u32.to_be_bytes());
+        png.extend_from_slice(b"IHDR");
+        png.extend_from_slice(&30_000_u32.to_be_bytes());
+        png.extend_from_slice(&30_000_u32.to_be_bytes());
+        png.extend_from_slice(&[8, 6, 0, 0, 0]); // 8-bit RGBA
+        png.extend_from_slice(&0_u32.to_be_bytes()); // dummy CRC (dimensions checked pre-decode)
+        std::fs::write(&bomb, &png).unwrap();
+
+        let res = decode_image_rgba(&bomb, 1024 * 1024, 1024);
+        assert!(
+            matches!(res, Err(FsError::Viewer(_))),
+            "30000x30000 PNG bomb must be rejected before full decode"
         );
     }
 }

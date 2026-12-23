@@ -172,11 +172,11 @@ fn encode_modified_char(ch: char, mods: TermModifiers) -> Option<Vec<u8>> {
 
 /// Encodes clipboard text for pasting into a PTY.
 ///
-/// Normalizes `\r\n` / `\n` line endings to `\r` and removes dangerous control characters
-/// (`ESC` `0x1b`, 8-bit C1 CSI `U+009B`, `NUL` `0x00`; plus `Ctrl+C` `0x03` and `Ctrl+D` `0x04`
-/// inside bracketed paste) after stripping any nested `\x1b[200~` / `\x1b[201~` markers to a
-/// fixed point so malicious clipboard text can never escape bracketed-paste mode or inject raw
-/// terminal escape sequences.
+/// Normalizes `\r\n` / `\n` line endings to `\r`, strips any nested bracketed-paste markers
+/// (`\x1b[200~`, `\x1b[201~`, `\u{009b}200~`, `\u{009b}201~`) to a fixed point, and applies a
+/// strict character allowlist (printable characters plus `\t` and `\r` only) so no C0/C1 control
+/// byte (`ESC`, `Ctrl+C`, `Ctrl+D`, `Ctrl+Z`, `Ctrl+\`, `NUL`, `DEL`, etc.) can escape paste mode
+/// or disrupt the foreground TUI/shell.
 #[must_use]
 pub fn encode_paste(text: &str, bracketed_paste: bool) -> Vec<u8> {
     let mut sanitized = text.replace("\r\n", "\r").replace('\n', "\r");
@@ -195,17 +195,10 @@ pub fn encode_paste(text: &str, bracketed_paste: bool) -> Vec<u8> {
         sanitized = next;
     }
 
-    // Defense in depth: strip all remaining ESC (0x1b), 8-bit C1 CSI (U+009B), and NUL (0x00),
-    // and in bracketed-paste mode also strip Ctrl+C (0x03) and Ctrl+D (0x04).
-    sanitized.retain(|ch| {
-        if matches!(ch, '\x1b' | '\u{009b}' | '\0') {
-            return false;
-        }
-        if bracketed_paste && matches!(ch, '\x03' | '\x04') {
-            return false;
-        }
-        true
-    });
+    // Strict allowlist: permit only non-control Unicode scalars plus `\t` and normalized `\r`.
+    // Blocks ESC (0x1b), C1 CSI (U+009B), Ctrl+C (0x03), Ctrl+D (0x04), Ctrl+Z (0x1a),
+    // Ctrl+\ (0x1c), BEL (0x07), NUL (0x00), DEL (0x7f), and all other C0/C1 control chars.
+    sanitized.retain(|ch| !ch.is_control() || matches!(ch, '\t' | '\r'));
 
     if !bracketed_paste {
         return sanitized.into_bytes();
@@ -382,8 +375,8 @@ mod tests {
             "\x1b[20\x1b[200~1~id\n",
             // 8-bit C1 CSI terminator bypass
             "safe\u{009b}201~id\n",
-            // Raw ESC, Ctrl+C, Ctrl+D, and NUL injection
-            "hello\x1b]52;c;evil\x03\x04\0world\t\n",
+            // Raw ESC, Ctrl+C, Ctrl+D, Ctrl+Z (0x1a), Ctrl+\ (0x1c), BEL, DEL, and NUL injection
+            "hello\x1b]52;c;evil\x03\x04\x1a\x1c\x07\x7f\0world\t\n日本語🚀",
         ];
 
         for payload in payloads {
@@ -392,18 +385,19 @@ mod tests {
             assert!(as_str.starts_with("\x1b[200~"));
             assert!(as_str.ends_with("\x1b[201~"));
             let inner = &as_str[6..as_str.len() - 6];
-            assert!(!inner.contains('\x1b'), "ESC leaked in {inner:?}");
-            assert!(!inner.contains('\u{009b}'), "C1 CSI leaked in {inner:?}");
-            assert!(!inner.contains('\x03'), "Ctrl+C leaked in {inner:?}");
-            assert!(!inner.contains('\x04'), "Ctrl+D leaked in {inner:?}");
-            assert!(!inner.contains('\0'), "NUL leaked in {inner:?}");
+            assert!(
+                inner
+                    .chars()
+                    .all(|ch| !ch.is_control() || matches!(ch, '\t' | '\r')),
+                "disallowed control character leaked in {inner:?}"
+            );
             assert!(!inner.contains("\x1b[201~"));
             assert!(!inner.contains("\x1b[200~"));
         }
 
-        // Non-bracketed paste also strips ESC, C1 CSI, and NUL while preserving tabs and newlines
-        let raw = encode_paste("a\tb\x1b[31m\u{009b}201~\0\nc", false);
-        assert_eq!(raw, b"a\tb[31m\rc");
+        // Non-bracketed paste also enforces the strict allowlist while preserving tabs, CR, and UTF-8
+        let raw = encode_paste("a\tb\x1b[31m\u{009b}201~\x1a\x1c\0\nc_日本語", false);
+        assert_eq!(raw, "a\tb[31m\rc_日本語".as_bytes());
     }
 
     #[test]

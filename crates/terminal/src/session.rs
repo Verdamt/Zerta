@@ -730,6 +730,14 @@ impl TerminalManager {
             .and_then(|s| s.proc_snapshot.cwd.clone())
     }
 
+    /// Returns the active tab's live foreground process name (from `/proc/<fg_pid>/comm`).
+    #[must_use]
+    pub fn active_foreground_process(&self) -> Option<String> {
+        self.sessions[self.active_tab]
+            .as_ref()
+            .and_then(|s| s.proc_snapshot.foreground_process.clone())
+    }
+
     /// Formats all 5 `#main_shell_tabs` labels from live tab state.
     #[must_use]
     pub fn tab_labels(&self) -> [String; MAX_TERMINAL_TABS] {

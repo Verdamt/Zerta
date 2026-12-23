@@ -4,35 +4,51 @@ use std::path::{Path, PathBuf};
 /// Target shell syntax dialect for safe argument quoting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ShellDialect {
-    /// POSIX-compliant shells (`sh`, `bash`, `zsh`, `dash`, `ksh`) where `\` is literal
-    /// inside single quotes.
+    /// POSIX-compliant shells (`sh`, `bash`, `zsh`, `dash`, `ash`, `ksh`, `mksh`) where `\` is
+    /// literal inside single quotes.
     #[default]
     Posix,
     /// Fish shell (`fish`), which interprets `\\` and `\'` escapes inside single quotes.
     Fish,
+    /// Unrecognized or non-POSIX shell (e.g. `nu`/`nushell`, `tcsh`, `csh`, `pwsh`) or non-shell
+    /// foreground process (`vim`, `ssh`, `sudo`). Quoting fails closed rather than guessing POSIX.
+    Unsupported,
 }
 
 impl ShellDialect {
-    /// Infers the quoting dialect from a configured shell binary path or command name.
+    /// Infers the quoting dialect from a shell binary path or process name (`/proc/<pid>/comm`).
+    ///
+    /// Uses an explicit allowlist of known POSIX shells and `fish`; unrecognized shells or
+    /// interactive applications return [`ShellDialect::Unsupported`] so callers fail closed.
     #[must_use]
     pub fn from_shell_path(shell: &Path) -> Self {
-        let is_fish = shell
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|name| {
-                name.eq_ignore_ascii_case("fish") || name.eq_ignore_ascii_case("fish.exe")
-            });
-        if is_fish {
-            Self::Fish
-        } else {
-            Self::Posix
+        let Some(name) = shell.file_name().and_then(|n| n.to_str()) else {
+            return Self::Unsupported;
+        };
+        let stripped = name.trim_start_matches('-');
+        let normalized = stripped
+            .strip_suffix(".exe")
+            .unwrap_or(stripped)
+            .to_ascii_lowercase();
+        match normalized.as_str() {
+            "sh" | "bash" | "zsh" | "dash" | "ash" | "ksh" | "mksh" | "pdksh" | "oksh" => {
+                Self::Posix
+            }
+            "fish" => Self::Fish,
+            _ => Self::Unsupported,
         }
     }
 
-    /// Infers the quoting dialect from a shell path string.
+    /// Infers the quoting dialect from a shell path or process name string.
     #[must_use]
     pub fn from_shell_str(shell: &str) -> Self {
         Self::from_shell_path(Path::new(shell))
+    }
+
+    /// Returns `true` if this dialect represents a supported interactive shell safe for quoting.
+    #[must_use]
+    pub const fn is_supported(self) -> bool {
+        !matches!(self, Self::Unsupported)
     }
 }
 
@@ -91,10 +107,17 @@ pub fn shell_quote_fish(input: &str) -> Result<String, SecurityError> {
 }
 
 /// Quotes `input` safely for the specified [`ShellDialect`].
+///
+/// Fails closed with [`SecurityError::InvalidShellBinary`] when `dialect` is
+/// [`ShellDialect::Unsupported`].
 pub fn shell_quote(input: &str, dialect: ShellDialect) -> Result<String, SecurityError> {
     match dialect {
         ShellDialect::Posix => shell_quote_posix(input),
         ShellDialect::Fish => shell_quote_fish(input),
+        ShellDialect::Unsupported => Err(SecurityError::InvalidShellBinary {
+            path: PathBuf::from("<unsupported-shell>"),
+            reason: "refusing to quote for unsupported shell or non-shell foreground process",
+        }),
     }
 }
 
@@ -271,6 +294,25 @@ mod tests {
             ShellDialect::from_shell_path(Path::new("/usr/bin/zsh")),
             ShellDialect::Posix
         );
+        assert_eq!(ShellDialect::from_shell_str("-bash"), ShellDialect::Posix);
+        assert_eq!(
+            ShellDialect::from_shell_path(Path::new("/usr/bin/nu")),
+            ShellDialect::Unsupported
+        );
+        assert_eq!(
+            ShellDialect::from_shell_str("tcsh"),
+            ShellDialect::Unsupported
+        );
+        assert_eq!(
+            ShellDialect::from_shell_str("vim"),
+            ShellDialect::Unsupported
+        );
+        assert_eq!(
+            ShellDialect::from_shell_str("ssh"),
+            ShellDialect::Unsupported
+        );
+        assert!(shell_quote("safe", ShellDialect::Unsupported).is_err());
+        assert!(build_cd_command_for_shell(Path::new("/tmp"), ShellDialect::Unsupported).is_err());
 
         // Exact fish backslash-quote injection payload: `a\';id;#`
         assert_eq!(shell_quote_fish("a\\';id;#").unwrap(), "'a\\\\\\';id;#'");

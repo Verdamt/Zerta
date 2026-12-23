@@ -20,7 +20,12 @@ const MAX_EXT_IP_RESPONSE_BYTES: usize = 4096;
 /// Maximum response payload read during an opt-in GitHub release check (64 KiB safety cap).
 const MAX_UPDATE_RESPONSE_BYTES: usize = 65_536;
 
-/// Official GitHub Releases API endpoint for opt-in ZERTA update checks.
+/// Official GitHub Releases redirect endpoint for rate-limit-free opt-in ZERTA update checks
+/// (`HEAD` returns `302 Location: https://github.com/Verdamt/Zerta/releases/tag/vX.Y.Z` without
+/// consuming the 60 req/hr unauthenticated GitHub REST API quota).
+pub const DEFAULT_RELEASES_LATEST_URL: &str = "https://github.com/Verdamt/Zerta/releases/latest";
+
+/// Legacy GitHub Releases REST API endpoint retained for JSON manifest parsers/tests.
 pub const DEFAULT_RELEASES_API_URL: &str =
     "https://api.github.com/repos/Verdamt/Zerta/releases/latest";
 
@@ -287,7 +292,64 @@ pub fn parse_github_release_response(raw: &str) -> Result<ReleaseInfo, String> {
     Ok(ReleaseInfo { tag_name, html_url })
 }
 
-async fn https_get_bounded(
+/// Parses a `HEAD https://github.com/<owner>/<repo>/releases/latest` redirect response
+/// (`301`/`302`/`303`/`307`/`308` with a `Location:` header ending in `/releases/tag/<tag>`).
+///
+/// Rejects redirects pointing away from `github.com` or using non-HTTPS schemes.
+pub fn parse_github_release_redirect_response(raw: &str) -> Result<ReleaseInfo, String> {
+    let headers = raw.split_once("\r\n\r\n").map_or(raw, |(h, _)| h);
+
+    let status_line = headers
+        .lines()
+        .next()
+        .ok_or_else(|| "malformed HTTP response (missing status line)".to_owned())?;
+    let status_code = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok())
+        .ok_or_else(|| "malformed HTTP status code".to_owned())?;
+    if !matches!(status_code, 301 | 302 | 303 | 307 | 308) {
+        return Err(format!("HTTP {status_code} from release redirect endpoint"));
+    }
+
+    let location = headers
+        .lines()
+        .skip(1)
+        .find_map(|line| {
+            let (name, val) = line.split_once(':')?;
+            if name.trim().eq_ignore_ascii_case("location") {
+                Some(val.trim())
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| "release redirect missing Location header".to_owned())?;
+
+    let parsed = validate_https_only_url(location)
+        .map_err(|err| format!("unsafe redirect Location URL: {err}"))?;
+    if !parsed
+        .host_str()
+        .is_some_and(|h| h.eq_ignore_ascii_case("github.com"))
+    {
+        return Err("refusing release redirect to unexpected host".to_owned());
+    }
+
+    let tag_name = parsed
+        .path()
+        .split_once("/releases/tag/")
+        .map(|(_, rest)| rest.trim_matches('/'))
+        .filter(|s| !s.is_empty() && !s.contains('/'))
+        .ok_or_else(|| "redirect Location does not point to a release tag".to_owned())?
+        .to_owned();
+
+    Ok(ReleaseInfo {
+        tag_name,
+        html_url: parsed.to_string(),
+    })
+}
+
+async fn https_request_bounded(
+    method: &str,
     parsed: &Url,
     accept_header: &str,
     max_bytes: usize,
@@ -323,6 +385,8 @@ async fn https_get_bounded(
     let server_name =
         ServerName::try_from(host.clone()).map_err(|_| "invalid TLS server name".to_owned())?;
 
+    let method = method.to_owned();
+    let accept_header = accept_header.to_owned();
     let work = async move {
         let tcp = TcpStream::connect((host.as_str(), port))
             .await
@@ -333,7 +397,7 @@ async fn https_get_bounded(
             .map_err(|err| format!("TLS handshake failed: {err}"))?;
 
         let req = format!(
-            "GET {path_and_query} HTTP/1.1\r\n\
+            "{method} {path_and_query} HTTP/1.1\r\n\
              Host: {host}\r\n\
              User-Agent: ZERTA/{VERSION}\r\n\
              Accept: {accept_header}\r\n\
@@ -372,8 +436,12 @@ async fn https_get_bounded(
         .map_err(|_| format!("HTTPS request timed out after {}s", timeout.as_secs()))?
 }
 
-/// Performs an opt-in HTTPS GET request against GitHub Releases and compares `current_version`
-/// against the published `tag_name`.
+/// Performs an opt-in HTTPS release check and compares `current_version` against the published
+/// `tag_name`.
+///
+/// For `https://github.com/.../releases/latest`, sends a lightweight `HEAD` request and reads
+/// the redirect `Location` header (avoiding the unauthenticated `api.github.com` 60 req/hr IP
+/// rate limit). For JSON endpoints, performs a bounded `GET` and parses `tag_name`.
 ///
 /// Returns [`UpdateCheckOutcome::DisabledByPolicy`] immediately with **zero network activity**
 /// when `policy.allow_update_check` is `false` (the default offline-first setting).
@@ -391,21 +459,38 @@ pub async fn check_latest_release(
         Err(err) => return UpdateCheckOutcome::Failed(redact_text(&err.to_string())),
     };
 
-    let raw = match https_get_bounded(
-        &parsed,
-        "application/vnd.github+json",
-        MAX_UPDATE_RESPONSE_BYTES,
-        Duration::from_secs(6),
-    )
-    .await
-    {
-        Ok(resp) => resp,
-        Err(err) => return UpdateCheckOutcome::Failed(redact_text(&err)),
-    };
+    let use_head_redirect = parsed
+        .host_str()
+        .is_some_and(|h| h.eq_ignore_ascii_case("github.com"))
+        && parsed
+            .path()
+            .trim_end_matches('/')
+            .ends_with("/releases/latest");
 
-    let release = match parse_github_release_response(&raw) {
-        Ok(info) => info,
-        Err(err) => return UpdateCheckOutcome::Failed(redact_text(&err)),
+    let release = if use_head_redirect {
+        match https_request_bounded("HEAD", &parsed, "*/*", 8192, Duration::from_secs(6)).await {
+            Ok(raw) => match parse_github_release_redirect_response(&raw) {
+                Ok(info) => info,
+                Err(err) => return UpdateCheckOutcome::Failed(redact_text(&err)),
+            },
+            Err(err) => return UpdateCheckOutcome::Failed(redact_text(&err)),
+        }
+    } else {
+        match https_request_bounded(
+            "GET",
+            &parsed,
+            "application/vnd.github+json",
+            MAX_UPDATE_RESPONSE_BYTES,
+            Duration::from_secs(6),
+        )
+        .await
+        {
+            Ok(raw) => match parse_github_release_response(&raw) {
+                Ok(info) => info,
+                Err(err) => return UpdateCheckOutcome::Failed(redact_text(&err)),
+            },
+            Err(err) => return UpdateCheckOutcome::Failed(redact_text(&err)),
+        }
     };
 
     match compare_release_versions(current_version, &release.tag_name) {
@@ -492,6 +577,34 @@ mod tests {
 
         let bad_json = "HTTP/1.1 200 OK\r\n\r\nnot-json";
         assert!(parse_github_release_response(bad_json).is_err());
+    }
+
+    #[test]
+    fn parses_github_release_head_redirect_and_rejects_offhost_redirects() {
+        let ok_redirect = "HTTP/1.1 302 Found\r\n\
+            Location: https://github.com/Verdamt/Zerta/releases/tag/v0.1.2\r\n\
+            Content-Length: 0\r\n\r\n";
+        let info =
+            parse_github_release_redirect_response(ok_redirect).unwrap_or_else(|_| ReleaseInfo {
+                tag_name: String::new(),
+                html_url: String::new(),
+            });
+        assert_eq!(info.tag_name, "v0.1.2");
+        assert_eq!(
+            info.html_url,
+            "https://github.com/Verdamt/Zerta/releases/tag/v0.1.2"
+        );
+
+        let evil_redirect = "HTTP/1.1 302 Found\r\n\
+            Location: https://evil.example/Verdamt/Zerta/releases/tag/v9.9.9\r\n\r\n";
+        assert!(parse_github_release_redirect_response(evil_redirect).is_err());
+
+        let http_redirect = "HTTP/1.1 302 Found\r\n\
+            Location: http://github.com/Verdamt/Zerta/releases/tag/v0.1.2\r\n\r\n";
+        assert!(parse_github_release_redirect_response(http_redirect).is_err());
+
+        let not_found = "HTTP/1.1 404 Not Found\r\n\r\n";
+        assert!(parse_github_release_redirect_response(not_found).is_err());
     }
 
     #[test]

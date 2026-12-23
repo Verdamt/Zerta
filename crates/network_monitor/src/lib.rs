@@ -15,8 +15,9 @@ pub use collector::{NetworkMonitorConfig, NetworkMonitorHandle};
 pub use geoip::LocalGeoIp;
 pub use probes::{
     check_latest_release, compare_release_versions, fetch_external_ip,
-    parse_external_ip_http_response, parse_github_release_response, parse_semver_key,
-    probe_tcp_ping, ReleaseInfo, UpdateCheckOutcome, DEFAULT_RELEASES_API_URL,
+    parse_external_ip_http_response, parse_github_release_redirect_response,
+    parse_github_release_response, parse_semver_key, probe_tcp_ping, ReleaseInfo,
+    UpdateCheckOutcome, DEFAULT_RELEASES_API_URL, DEFAULT_RELEASES_LATEST_URL,
 };
 pub use proc_net::{
     extract_public_ipv4s, is_globally_routable, parse_proc_net_tcp, parse_proc_net_tcp6,

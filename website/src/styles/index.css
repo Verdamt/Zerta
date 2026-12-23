@@ -1,70 +1,69 @@
 @import "tailwindcss";
 
 /* ============================================================================
-   ZERTA · Verdamt Design System
-   Restrained Matte Dark + Live ZERTA Theme Accents (Tron, Blade, Nord, Matrix, Red)
-   Clean, calm, zero visual clutter — consistent with Verdamt engineering labs.
+   ZERTA · VERDAMT Obsidian Design System
+   Matte Obsidian + 5 Curated ZERTA Themes (Obsidian, Nord, Amber, Mono, Crimson)
    ============================================================================ */
 
 :root {
-  --bg: #0a0a0b;
-  --surface: #111316;
-  --surface-tint: #15181c;
-  --subtle: #181c20;
-  --code-bg: #0d0f12;
-  --border: #20252a;
-  --border-strong: #2e363e;
+  --bg: #080b12;
+  --surface: #0e131e;
+  --surface-tint: #131a29;
+  --subtle: #182032;
+  --code-bg: #0a0e17;
+  --border: #1e273a;
+  --border-strong: #2d3a54;
 
-  --ink: #eef2f3;
-  --ink-2: #a9b3b6;
-  --muted: #748085;
+  --ink: #eaeff7;
+  --ink-2: #a8b4c7;
+  --muted: #6f7c93;
 
-  /* Default ZERTA Tron accent (restrained matte cyan) */
-  --accent: #aacfd1;
-  --accent-rgb: 170, 207, 209;
-  --accent-soft: rgba(170, 207, 209, 0.11);
-  --accent-ring: rgba(170, 207, 209, 0.28);
+  /* Default VERDAMT Obsidian accent (Antique Gold) */
+  --accent: #c8af7e;
+  --accent-rgb: 200, 175, 126;
+  --accent-soft: rgba(200, 175, 126, 0.12);
+  --accent-ring: rgba(200, 175, 126, 0.3);
 
-  --ok: #7eb894;
-  --ok-soft: rgba(126, 184, 148, 0.11);
-  --warn: #c7a86b;
-  --warn-soft: rgba(199, 168, 107, 0.11);
-  --danger: #cc7a7a;
-  --danger-soft: rgba(204, 122, 122, 0.11);
+  --ok: #6fc39a;
+  --ok-soft: rgba(111, 195, 154, 0.12);
+  --warn: #e0a458;
+  --warn-soft: rgba(224, 164, 88, 0.12);
+  --danger: #e05252;
+  --danger-soft: rgba(224, 82, 82, 0.12);
 
-  --btn-bg: #eef2f3;
-  --btn-fg: #0a0a0b;
+  --btn-bg: #eaeff7;
+  --btn-fg: #080b12;
 
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 28px -16px rgba(0, 0, 0, 0.65);
   --shadow-frame: 0 28px 72px -24px rgba(0, 0, 0, 0.86), 0 0 0 1px rgba(255, 255, 255, 0.05);
 }
 
-:root[data-theme="blade"] {
-  --accent: #cc8f56;
-  --accent-rgb: 204, 143, 86;
-  --accent-soft: rgba(204, 143, 86, 0.12);
-  --accent-ring: rgba(204, 143, 86, 0.3);
-}
-
-:root[data-theme="nord"] {
+:root[data-theme="nord-slate"] {
   --accent: #88c0d0;
   --accent-rgb: 136, 192, 208;
   --accent-soft: rgba(136, 192, 208, 0.12);
   --accent-ring: rgba(136, 192, 208, 0.3);
 }
 
-:root[data-theme="matrix"] {
-  --accent: #74bd88;
-  --accent-rgb: 116, 189, 136;
-  --accent-soft: rgba(116, 189, 136, 0.12);
-  --accent-ring: rgba(116, 189, 136, 0.3);
+:root[data-theme="midnight-amber"] {
+  --accent: #e0a458;
+  --accent-rgb: 224, 164, 88;
+  --accent-soft: rgba(224, 164, 88, 0.12);
+  --accent-ring: rgba(224, 164, 88, 0.3);
 }
 
-:root[data-theme="red"] {
-  --accent: #c96f6f;
-  --accent-rgb: 201, 111, 111;
-  --accent-soft: rgba(201, 111, 111, 0.12);
-  --accent-ring: rgba(201, 111, 111, 0.3);
+:root[data-theme="stealth-mono"] {
+  --accent: #b8c2cc;
+  --accent-rgb: 184, 194, 204;
+  --accent-soft: rgba(184, 194, 204, 0.12);
+  --accent-ring: rgba(184, 194, 204, 0.3);
+}
+
+:root[data-theme="crimson-watch"] {
+  --accent: #e05252;
+  --accent-rgb: 224, 82, 82;
+  --accent-soft: rgba(224, 82, 82, 0.12);
+  --accent-ring: rgba(224, 82, 82, 0.3);
 }
 
 @layer base {

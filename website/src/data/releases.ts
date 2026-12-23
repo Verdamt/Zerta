@@ -22,35 +22,35 @@ export const PORTAL_URL = 'https://verdamt.github.io/'
 export const RELEASES_API = 'https://api.github.com/repos/Verdamt/Zerta/releases/latest'
 
 export const FALLBACK_SHA256 = {
-  deb: 'a075ebd077a0202e2df4df4ef64bf179bb96d86e9d7849916fad9ae36850e0f5',
-  tarball: 'efab5199eaa65d4533c61cf0d81964f5b363b3b0c137d0baceafae2115dc1a74',
-  appimage: '305f47a823b31a84ab6b5e7f933bff500b4e2ebc7b2538e1aca0b418a7f41efc',
+  deb: 'b3ad99c8f81afb24674e461e10ae686463edc05f360ce40e3d94c2cca46670e1',
+  tarball: '5483bba6aad6e1ce3153b503d7b9d07f1c368977b050152b87d7247346509979',
+  appimage: 'c60f0ccf41c370fdb9b2140618a5aae940b98c7040f264acce539b4753e776bc',
 }
 
 export const FALLBACK_RELEASE: ReleaseInfo = {
-  tag: 'v0.1.2',
-  title: 'ZERTA v0.1.2',
-  releaseUrl: 'https://github.com/Verdamt/Zerta/releases/tag/v0.1.2',
+  tag: 'v0.1.3',
+  title: 'ZERTA v0.1.3',
+  releaseUrl: 'https://github.com/Verdamt/Zerta/releases/tag/v0.1.3',
   publishedAt: '2026-12-23',
   deb: {
-    name: 'zerta_0.1.2_amd64.deb',
-    sizeBytes: 15_749_436,
-    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.2/zerta_0.1.2_amd64.deb',
+    name: 'zerta_0.1.3_amd64.deb',
+    sizeBytes: 15_709_166,
+    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.3/zerta_0.1.3_amd64.deb',
     downloads: 0,
   },
   tarball: {
-    name: 'zerta-0.1.2-linux-x86_64.tar.gz',
-    sizeBytes: 19_331_031,
-    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.2/zerta-0.1.2-linux-x86_64.tar.gz',
+    name: 'zerta-0.1.3-linux-x86_64.tar.gz',
+    sizeBytes: 19_282_793,
+    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.3/zerta-0.1.3-linux-x86_64.tar.gz',
     downloads: 0,
   },
   appimage: {
-    name: 'zerta-0.1.2-x86_64.AppImage',
-    sizeBytes: 18_917_880,
-    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.2/zerta-0.1.2-x86_64.AppImage',
+    name: 'zerta-0.1.3-x86_64.AppImage',
+    sizeBytes: 18_856_440,
+    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.3/zerta-0.1.3-x86_64.AppImage',
     downloads: 0,
   },
-  checksumsUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.2/SHA256SUMS.txt',
+  checksumsUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.3/SHA256SUMS.txt',
   live: false,
 }
 

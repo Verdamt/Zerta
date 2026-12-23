@@ -1,11 +1,11 @@
 import {
   ArrowRight,
   ArrowUpRight,
+  Command,
   Cpu,
   Download,
   FolderTree,
   Globe,
-  Keyboard,
   Lock,
   Palette,
   ShieldCheck,
@@ -61,35 +61,35 @@ export function OverviewPage() {
     },
     {
       icon: Globe,
-      title: lang === 'id' ? '3D WGSL Globe & Network' : '3D WGSL Globe & Network',
+      title: lang === 'id' ? '3D WGSL Globe On-Demand' : 'On-Demand 3D WGSL Globe',
       desc:
         lang === 'id'
-          ? 'Pipeline 3D WGSL native merender 3.937 tile ENCOM (15.745 segitiga) + 6 satelit, grafik trafik cermin 70 ms/px, dan kebijakan strict offline-first dengan GeoIP lokal.'
-          : 'Native 3D WGSL pipeline rendering 3,937 ENCOM tiles (15,745 triangles) + 6 satellites, mirrored 70 ms/px traffic charts, and strict offline-first policy with local GeoIP.',
+          ? 'Pipeline 3D WGSL native merender 3.937 tile (15.745 segitiga) + 6 satelit di tab GLOBE dengan on-demand GPU redraw gating dan kebijakan strict offline-first.'
+          : 'Native 3D WGSL pipeline rendering 3,937 tiles (15,745 triangles) + 6 satellites inside the GLOBE rail tab with on-demand GPU redraw gating and strict offline-first defaults.',
     },
     {
       icon: FolderTree,
       title: lang === 'id' ? 'Filesystem & Viewer Aman' : 'Filesystem & Safe Viewers',
       desc:
         lang === 'id'
-          ? 'Watcher notify sinkron CWD, 1.664 ikon SVG (resvg 0.796 µs/file), FuzzyFinder, editor teks atomik, viewer gambar/SVG, serta pembaca PDF pure-Rust (hayro).'
-          : 'CWD-synced notify watcher, 1,664 SVG icons (resvg at 0.796 µs/file), FuzzyFinder, atomic UTF-8 text editor, Image/SVG viewer, and pure-Rust PDF reader (hayro).',
+          ? 'Watcher notify sinkron CWD, 1.664 ikon SVG (resvg 0.796 µs/file), FuzzyFinder, editor teks atomik (jaga izin 0600/0755), viewer gambar berbatas 64 MiB, dan PDF pure-Rust (hayro).'
+          : 'CWD-synced notify watcher, 1,664 SVG icons (resvg at 0.796 µs/file), FuzzyFinder, atomic UTF-8 text editor (preserving 0600/0755 perms), 64 MiB-capped Image/SVG viewer, and pure-Rust PDF reader.',
     },
     {
-      icon: Keyboard,
-      title: lang === 'id' ? 'Keyboard Virtual 19 Layout' : '19-Layout Virtual Keyboard',
+      icon: Command,
+      title: lang === 'id' ? 'Zerta Command & Palette' : 'Zerta Command & Palette',
       desc:
         lang === 'id'
-          ? '19 layout multibahasa (en-WORKMAN diperbaiki), 13 mode dead-key + Yunani, mirroring tombol fisik, hold-repeat 400ms/70ms, dan Password Mode (Ctrl+Shift+P).'
-          : '19 multi-language layouts (repaired en-WORKMAN), 13 dead-key modes + Greek, live physical key mirroring, 400ms/70ms hold-repeat, and Password Mode (Ctrl+Shift+P).',
+          ? 'Layout terminal lega (~76%) + Inspector Rail lipat (SYS | GLOBE | FILES | RADAR, Ctrl+Shift+B), mode Zen (Ctrl+Shift+Z), dan Command Palette aman-terminal (Ctrl+Shift+P).'
+          : 'Wide (~76%) terminal workspace + collapsible Inspector Rail (SYS | GLOBE | FILES | RADAR, Ctrl+Shift+B), Zen focus mode (Ctrl+Shift+Z), and terminal-safe Command Palette (Ctrl+Shift+P).',
     },
     {
       icon: Palette,
-      title: lang === 'id' ? '21 Tema × 6 Preset Live' : '21 Themes × 6 Live Presets',
+      title: lang === 'id' ? 'VERDAMT Obsidian · 5 Tema' : 'VERDAMT Obsidian · 5 Themes',
       desc:
         lang === 'id'
-          ? 'Ganti tema & preset layout langsung tanpa memutus sesi shell (Ctrl+Shift+T), tipografi SIL OFL-1.1 Saira + Fira Mono/Code, dan 13 audio SFX WAV bawaan.'
-          : 'Hot-switch themes and layout presets instantaneously without restarting shells (Ctrl+Shift+T), bundled SIL OFL-1.1 Saira + Fira Mono/Code fonts, and 13 embedded WAV SFX cues.',
+          ? '5 tema terkurasi dengan ganti live tanpa restart (Ctrl+Shift+T), boot screen kalibrasi emblem <1 detik, tipografi SIL OFL-1.1 Saira + Fira Mono/Code, dan 13 audio SFX WAV.'
+          : '5 curated themes with zero-restart live switching (Ctrl+Shift+T), sub-second emblem calibration boot intro, bundled SIL OFL-1.1 Saira + Fira Mono/Code fonts, and 13 embedded WAV SFX cues.',
     },
   ]
 
@@ -109,7 +109,7 @@ export function OverviewPage() {
                 }}
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
-                <span>v0.1.2 · Linux x86_64 · Rust Native</span>
+                <span>v0.1.3 · Linux x86_64 · Rust Native</span>
               </span>
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px]"
@@ -129,14 +129,14 @@ export function OverviewPage() {
               style={{ color: 'var(--ink)' }}
             >
               {lang === 'id'
-                ? 'Terminal desktop sci-fi native Rust. Tanpa Electron.'
-                : 'A Rust-native sci-fi desktop terminal. Zero Electron.'}
+                ? 'Terminal kokpit keamanan native Rust. Tanpa Electron.'
+                : 'A Rust-native security cockpit terminal. Zero Electron.'}
             </h1>
 
             <p className="mt-5 max-w-2xl text-base leading-relaxed sm:text-lg" style={{ color: 'var(--ink-2)' }}>
               {lang === 'id'
-                ? 'ZERTA menyatukan emulator terminal 5-tab, monitor sistem & jaringan dengan globe 3D WGSL, browser filesystem + viewer bawaan, dan keyboard virtual 19 layout ke dalam satu binary native 43 MB yang offline-first.'
-                : 'ZERTA combines a 5-tab PTY terminal, real-time system & network monitor with a 3D WGSL globe, CWD-synced filesystem viewers, and a 19-layout virtual keyboard inside a single 43 MB offline-first native binary.'}
+                ? 'ZERTA menyatukan terminal PTY 5-tab, Inspector Rail lipat (telemetri sistem & jaringan, Globe 3D WGSL on-demand, explorer CWD + viewer aman, radar postur keamanan), dan Command Palette dalam satu binary native offline-first bertema VERDAMT Obsidian.'
+                : 'ZERTA combines a 5-tab PTY terminal, collapsible Inspector Rail (live system & network telemetry, on-demand 3D WGSL Obsidian Globe, CWD file viewers, security posture radar), and a terminal-safe Command Palette inside one offline-first VERDAMT Obsidian native binary.'}
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -147,7 +147,7 @@ export function OverviewPage() {
                 style={{ backgroundColor: 'var(--btn-bg)', color: 'var(--btn-fg)' }}
               >
                 <Download className="h-4 w-4" />
-                <span>{lang === 'id' ? 'Unduh ZERTA v0.1.2' : 'Download ZERTA v0.1.2'}</span>
+                <span>{lang === 'id' ? 'Unduh ZERTA v0.1.3' : 'Download ZERTA v0.1.3'}</span>
               </button>
 
               <button

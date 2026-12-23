@@ -2,14 +2,19 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 
 export type Lang = 'en' | 'id'
 export type PageRoute = 'overview' | 'architecture' | 'features' | 'benchmarks' | 'download'
-export type ZertaThemeId = 'tron' | 'blade' | 'nord' | 'matrix' | 'red'
+export type ZertaThemeId =
+  | 'verdamt-obsidian'
+  | 'nord-slate'
+  | 'midnight-amber'
+  | 'stealth-mono'
+  | 'crimson-watch'
 
 export const ZERTA_THEMES: { id: ZertaThemeId; label: string; hex: string }[] = [
-  { id: 'tron', label: 'Tron', hex: '#aacfd1' },
-  { id: 'blade', label: 'Blade', hex: '#cc8f56' },
-  { id: 'nord', label: 'Nord', hex: '#88c0d0' },
-  { id: 'matrix', label: 'Matrix', hex: '#74bd88' },
-  { id: 'red', label: 'Red', hex: '#c96f6f' },
+  { id: 'verdamt-obsidian', label: 'Obsidian', hex: '#c8af7e' },
+  { id: 'nord-slate', label: 'Nord Slate', hex: '#88c0d0' },
+  { id: 'midnight-amber', label: 'Amber', hex: '#e0a458' },
+  { id: 'stealth-mono', label: 'Stealth', hex: '#b8c2cc' },
+  { id: 'crimson-watch', label: 'Crimson', hex: '#e05252' },
 ]
 
 const HASH_TO_PAGE: Record<string, PageRoute> = {
@@ -54,7 +59,7 @@ function readInitialTheme(): ZertaThemeId {
   } catch {
     // ignore storage failures
   }
-  return 'tron'
+  return 'verdamt-obsidian'
 }
 
 interface AppContextValue {

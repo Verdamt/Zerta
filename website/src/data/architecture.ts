@@ -39,19 +39,19 @@ export const WORKSPACE_CRATES: WorkspaceCrate[] = [
     dir: 'crates/configuration',
     pkg: 'zerta-configuration',
     role: {
-      en: 'Typed TOML config & 14 shortcuts, 21 built-in themes, safe legacy JSON theme importer, custom font discovery, and atomic writes.',
-      id: 'Konfigurasi TOML & 14 shortcut, 21 tema bawaan, importer JSON legacy aman, font kustom, dan penyimpanan atomik.',
+      en: 'Typed TOML config & 17 terminal-safe shortcuts, 5 curated themes, safe legacy JSON importer, custom font discovery, and atomic writes.',
+      id: 'Konfigurasi TOML & 17 shortcut aman-terminal, 5 tema terkurasi, importer JSON legacy aman, font kustom, dan penyimpanan atomik.',
     },
-    highlights: ['21 themes', '6 layout presets', 'atomic save'],
+    highlights: ['5 curated themes', 'Command & Zen layouts', 'atomic save'],
   },
   {
     dir: 'crates/ui',
     pkg: 'zerta-ui',
     role: {
-      en: 'Responsive egui/wgpu HUD, SIL OFL-1.1 typography, chamfered vector chrome, 3D WGSL ENCOM Globe, boot choreography, and modals.',
-      id: 'HUD responsif egui/wgpu, tipografi SIL OFL-1.1, chrome vektor chamfer, 3D WGSL ENCOM Globe, boot intro, dan modal.',
+      en: 'VERDAMT Obsidian egui/wgpu HUD, collapsible Inspector Rail, Ctrl+Shift+P Command Palette, on-demand 3D WGSL Globe, and <1s boot intro.',
+      id: 'HUD VERDAMT Obsidian egui/wgpu, Inspector Rail lipat, Command Palette Ctrl+Shift+P, Globe 3D WGSL on-demand, dan boot intro <1d.',
     },
-    highlights: ['wgpu 30.0', '3,937-tile WGSL globe', '4 aspect ratios'],
+    highlights: ['wgpu 30.0', 'on-demand 3D globe', 'Command Palette'],
   },
   {
     dir: 'crates/terminal',
@@ -84,19 +84,10 @@ export const WORKSPACE_CRATES: WorkspaceCrate[] = [
     dir: 'crates/filesystem',
     pkg: 'zerta-filesystem',
     role: {
-      en: 'CWD-synced `notify` watcher, 1,664 SVG icon `resvg` cache, Grid/List/Disks views, FuzzyFinder, Text/Image/SVG/PDF (`hayro`) viewers.',
-      id: 'Watcher `notify` sinkron CWD, cache 1.664 ikon SVG `resvg`, Grid/List/Disks, FuzzyFinder, viewer Text/Image/SVG/PDF (`hayro`).',
+      en: 'CWD-synced `notify` watcher, 1,664 SVG icon `resvg` cache, Grid/List/Disks views, FuzzyFinder, hardened Text/Image/SVG/PDF (`hayro`) viewers.',
+      id: 'Watcher `notify` sinkron CWD, cache 1.664 ikon SVG `resvg`, Grid/List/Disks, FuzzyFinder, viewer Text/Image/SVG/PDF (`hayro`) diperkeras.',
     },
-    highlights: ['notify 9.0', 'resvg 0.51', 'hayro 0.10 PDF'],
-  },
-  {
-    dir: 'crates/keyboard',
-    pkg: 'zerta-keyboard',
-    role: {
-      en: '19 multi-language layouts (repaired `en-WORKMAN`), 13 dead-key modes + Greek, 400ms/70ms hold-repeat, physical mirroring, Password Mode.',
-      id: '19 layout multibahasa (`en-WORKMAN` diperbaiki), 13 dead-key + Yunani, hold-repeat 400ms/70ms, mirroring fisik, Password Mode.',
-    },
-    highlights: ['19 layouts', '13 dead-key modes', 'Password Mode'],
+    highlights: ['notify 9.0', '64 MiB anti-bomb', 'hayro 0.10 PDF'],
   },
 ]
 
@@ -195,10 +186,10 @@ export const SECURITY_MITIGATIONS: SecurityMitigation[] = [
       id: 'Sanitizer `_purifyCSS` tidak lengkap dan pemanggilan `require()` pada JSON tema yang bisa diubah user.',
     },
     zertaControl: {
-      en: 'Typed TOML themes + declarative 6-value `LayoutPreset`; legacy importer strips arbitrary CSS & `@import`.',
-      id: 'Tema TOML bertipe + 6 `LayoutPreset` deklaratif; importer legacy membuang CSS & `@import` berbahaya.',
+      en: 'Typed TOML themes + 2 declarative `LayoutPreset`s (`Command`, `Zen`); legacy importer strips arbitrary CSS & `@import`.',
+      id: 'Tema TOML bertipe + 2 `LayoutPreset` deklaratif (`Command`, `Zen`); importer legacy membuang CSS & `@import` berbahaya.',
     },
-    verifiedBy: 'All 21 reference JSON themes + hostile CSS test',
+    verifiedBy: '5 curated themes + hostile CSS importer test',
   },
   {
     id: 'SEC-REF-08',

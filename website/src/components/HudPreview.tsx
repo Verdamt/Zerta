@@ -6,63 +6,66 @@ type HudTab = 0 | 1 | 2 | 3
 
 const TAB_DEFS: { label: string; lines: string[] }[] = [
   {
-    label: 'MAIN SHELL',
+    label: '01 MAIN',
     lines: [
-      'Welcome to ZERTA v0.1.2 - Rust Native',
+      'Welcome to ZERTA v0.1.3 - Rust Native',
       'verdamt@zerta:~$ zerta --check-config',
-      '  product="ZERTA" version="0.1.2" offline_first=true audio_feature=true',
-      '  theme=tron layout=Standard fonts="Saira Medium / Fira Mono" shortcuts=14',
+      '  product="ZERTA" version="0.1.3" offline_first=true audio_feature=true',
+      '  theme=verdamt-obsidian layout=Command fonts="Saira Medium / Fira Mono" shortcuts=17',
       'verdamt@zerta:~$ ss -tulnp | grep zerta',
       '  (0 listening TCP/UDP sockets — in-process PTY verified)',
     ],
   },
   {
-    label: '#2 - bench',
+    label: '02 BENCH',
     lines: [
       'verdamt@zerta:~/ZERTA$ cargo run --release --example phase8_bench',
       '  icon_match_1000_files        p50:    795.65 us   (0.796 us/file)',
       '  terminal_parse_1mb_ansi      p50: 17,110.50 us   (58.4 MiB/s)',
       '  ram_440_update_10k           p50:    321.87 us   (32.2 ns/update)',
       '  globe_mesh_parse_3937_tiles  p50:  5,910.12 us   (15,745 tris)',
-      '  Live Wayland GUI RSS: 142.8 MiB (0 kB swap) · Binary: 43 MB',
+      '  Live Wayland GUI RSS: 142.8 MiB (0 kB swap) · 9 Rust Crates',
     ],
   },
   {
-    label: '#3 - audit',
+    label: '03 AUDIT',
     lines: [
       'verdamt@zerta:~/ZERTA$ cargo test --test phase8_security_audit',
       '  test shell_quoting_round_trips_through_real_posix_sh ... ok',
-      '  test adversarial_directory_neutralizes_fifos_and_loops ... ok',
+      '  test v012_micro_hardening_invariants_hold ... ok',
       '  test hostile_terminal_escape_stream_stays_bounded ... ok',
       '  test zero_listening_tcp_and_udp_sockets_live ... ok',
-      '  test workspace_enforces_forbid_unsafe_code ... ok  [107/107 PASS]',
+      '  test workspace_enforces_forbid_unsafe_code ... ok  [ALL PASS]',
     ],
   },
   {
-    label: '#4 - install',
+    label: '04 INSTALL',
     lines: [
-      'verdamt@zerta:~$ sudo apt install ./zerta_0.1.2_amd64.deb',
-      '  Setting up zerta (0.1.2) ...',
+      'verdamt@zerta:~$ sudo apt install ./zerta_0.1.3_amd64.deb',
+      '  Setting up zerta (0.1.3) ...',
       '  Installed /usr/bin/zerta + Hicolor icons (16..512px) + .desktop',
       'verdamt@zerta:~$ zerta --renderer opengl --windowed',
       '  Active wgpu adapter: Integrated Mesa OpenGL 4.6 [Gl]',
-      '  Initialized 3D WGSL ENCOM Globe (3,937 tiles, 15,745 triangles)',
+      '  Initialized VERDAMT Obsidian HUD + on-demand 3D WGSL Globe',
     ],
   },
 ]
 
-const MINI_KB_ROWS = [
-  ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
-  ['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 'ENT'],
-  ['Z', 'X', 'C', 'V', 'B', 'N', 'M', 'SPACE', 'CLR'],
+const PALETTE_ACTIONS = [
+  { label: 'SYS', hint: 'Telemetry' },
+  { label: 'GLOBE', hint: '3D WGSL' },
+  { label: 'FILES', hint: 'CWD' },
+  { label: 'RADAR', hint: 'Posture' },
+  { label: 'ZEN', hint: 'Ctrl+Shift+Z' },
+  { label: 'RAIL', hint: 'Ctrl+Shift+B' },
 ]
 
 const THEME_FILES: { name: string; themeId: ZertaThemeId }[] = [
-  { name: 'tron.toml', themeId: 'tron' },
-  { name: 'blade.toml', themeId: 'blade' },
-  { name: 'nord.toml', themeId: 'nord' },
-  { name: 'matrix.toml', themeId: 'matrix' },
-  { name: 'red.toml', themeId: 'red' },
+  { name: 'verdamt-obsidian.toml', themeId: 'verdamt-obsidian' },
+  { name: 'nord-slate.toml', themeId: 'nord-slate' },
+  { name: 'midnight-amber.toml', themeId: 'midnight-amber' },
+  { name: 'stealth-mono.toml', themeId: 'stealth-mono' },
+  { name: 'crimson-watch.toml', themeId: 'crimson-watch' },
 ]
 
 function useClockString() {
@@ -166,7 +169,7 @@ export function HudPreview() {
   const clock = useClockString()
 
   const activeHex = useMemo(
-    () => ZERTA_THEMES.find((t) => t.id === theme)?.hex ?? '#aacfd1',
+    () => ZERTA_THEMES.find((t) => t.id === theme)?.hex ?? '#c8af7e',
     [theme],
   )
 
@@ -182,18 +185,11 @@ export function HudPreview() {
     return arr
   }, [])
 
-  const handleKeyPress = (k: string) => {
-    setBlinkKey(k)
-    window.setTimeout(() => setBlinkKey((cur) => (cur === k ? null : cur)), 140)
-    if (k === 'CLR') {
-      setTyped('')
-    } else if (k === 'SPACE') {
-      setTyped((prev) => (prev.length < 36 ? `${prev} ` : prev))
-    } else if (k === 'ENT') {
-      setActiveTab((prev) => (((prev + 1) % 4) as HudTab))
-    } else {
-      setTyped((prev) => (prev.length < 36 ? `${prev}${k.toLowerCase()}` : prev))
-    }
+  const handlePaletteClick = (label: string) => {
+    setBlinkKey(label)
+    window.setTimeout(() => setBlinkKey((cur) => (cur === label ? null : cur)), 200)
+    setTyped(`zerta --inspector ${label.toLowerCase()}`)
+    setActiveTab((prev) => (((prev + 1) % 4) as HudTab))
   }
 
   return (
@@ -213,7 +209,7 @@ export function HudPreview() {
         <div className="flex items-center gap-2.5">
           <Monitor className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
           <span className="font-display font-medium tracking-[0.12em]" style={{ color: 'var(--ink)' }}>
-            ZERTA v0.1.2
+            ZERTA v0.1.3
           </span>
           <span className="font-mono text-[10px]" style={{ color: 'var(--muted)' }}>
             · {theme.toUpperCase()} · 16:9
@@ -361,7 +357,7 @@ export function HudPreview() {
               </div>
             </div>
 
-            {/* Bottom Interactive Strip: Theme Filesystem + Mini Virtual Keyboard */}
+            {/* Bottom Interactive Strip: Theme Filesystem + Mini Command Palette */}
             <div className="grid gap-3 sm:grid-cols-[1fr_1.45fr]">
               {/* Mini Filesystem Theme Switcher */}
               <div
@@ -393,40 +389,35 @@ export function HudPreview() {
                 </div>
               </div>
 
-              {/* Mini Clickable Virtual Keyboard */}
+              {/* Mini Command Palette Preview */}
               <div
                 className="rounded-lg border p-2.5"
                 style={{ backgroundColor: 'rgba(10, 14, 19, 0.82)', borderColor: 'rgba(var(--accent-rgb), 0.2)' }}
               >
-                <div className="mb-1.5 flex items-center justify-between font-display text-[9.5px] tracking-[0.12em]" style={{ color: 'var(--muted)' }}>
-                  <span>VIRTUAL KEYBOARD · 19 LAYOUTS</span>
-                  <span>en-US</span>
+                <div className="mb-2 flex items-center justify-between font-display text-[9.5px] tracking-[0.12em]" style={{ color: 'var(--muted)' }}>
+                  <span>COMMAND PALETTE · Ctrl+Shift+P</span>
+                  <span>ZERTA COMMAND</span>
                 </div>
-                <div className="space-y-1">
-                  {MINI_KB_ROWS.map((row, ri) => (
-                    <div key={ri} className="flex gap-1">
-                      {row.map((k) => {
-                        const lit = blinkKey === k
-                        return (
-                          <button
-                            key={k}
-                            type="button"
-                            onClick={() => handleKeyPress(k)}
-                            className={`rounded-[3px] border py-1 font-mono text-[9.5px] transition-colors cursor-pointer ${
-                              k === 'SPACE' ? 'flex-[2.4]' : k === 'ENT' || k === 'CLR' ? 'flex-[1.3]' : 'flex-1'
-                            }`}
-                            style={{
-                              backgroundColor: lit ? activeHex : 'rgba(var(--accent-rgb), 0.04)',
-                              color: lit ? '#06090e' : 'var(--accent)',
-                              borderColor: 'rgba(var(--accent-rgb), 0.24)',
-                            }}
-                          >
-                            {k}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  ))}
+                <div className="grid grid-cols-3 gap-1.5">
+                  {PALETTE_ACTIONS.map((item) => {
+                    const lit = blinkKey === item.label
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => handlePaletteClick(item.label)}
+                        className="rounded-[4px] border px-2 py-1.5 text-left font-mono text-[9.5px] transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor: lit ? activeHex : 'rgba(var(--accent-rgb), 0.05)',
+                          color: lit ? '#080b12' : 'var(--accent)',
+                          borderColor: 'rgba(var(--accent-rgb), 0.25)',
+                        }}
+                      >
+                        <div className="font-semibold">{item.label}</div>
+                        <div className="text-[8.5px] opacity-75">{item.hint}</div>
+                      </button>
+                    )
+                  })}
                 </div>
               </div>
             </div>

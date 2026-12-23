@@ -96,15 +96,15 @@ export const MICROBENCH_ROWS: MicroBenchRow[] = [
     },
   },
   {
-    name: 'layout_solver_36_cases',
+    name: 'layout_solver_24_cases',
     iterations: 200,
     meanUs: '1.24',
     p50Us: '1.13',
     p95Us: '1.72',
     p99Us: '1.92',
     summary: {
-      en: '0.03 µs/solve across 6 layout presets × 6 viewport resolutions',
-      id: '0.03 µs/kalkulasi pada 6 preset layout × 6 resolusi layar',
+      en: '0.03 µs/solve across Command & Zen presets × rail states × 6 viewport resolutions',
+      id: '0.03 µs/kalkulasi pada preset Command & Zen × status rail × 6 resolusi layar',
     },
   },
   {

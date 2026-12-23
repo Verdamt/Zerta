@@ -1,10 +1,9 @@
-import { Command, FileCode2, Keyboard, LayoutGrid, Palette, Volume2 } from 'lucide-react'
+import { Command, FileCode2, LayoutGrid, Palette, Shield, Volume2 } from 'lucide-react'
 import { RevealInView, StaggerGrid, StaggerItem } from '../components/MotionPrimitives'
 import { useApp, ZERTA_THEMES } from '../context/AppContext'
 import {
-  BUILTIN_THEMES_21,
-  DEAD_KEY_MODES_13,
-  KEYBOARD_LAYOUTS_19,
+  BUILTIN_THEMES_5,
+  INSPECTOR_TABS,
   LAYOUT_PRESETS,
   SHORTCUTS_14,
 } from '../data/features'
@@ -28,17 +27,17 @@ export function FeaturesPage() {
               }}
             >
               <Palette className="h-3.5 w-3.5" />
-              <span>64 Feature Parity Matrix · Zero Restart Customization</span>
+              <span>VERDAMT Obsidian · Zero-Restart Customization</span>
             </span>
             <h1 className="mt-5 font-display text-3xl font-medium sm:text-5xl" style={{ color: 'var(--ink)' }}>
               {lang === 'id'
-                ? 'Tema, layout, keyboard virtual, dan viewer bawaan.'
-                : 'Themes, layouts, virtual keyboard, and built-in viewers.'}
+                ? 'Tema terkurasi, Inspector Rail, Command Palette, dan viewer aman.'
+                : 'Curated themes, Inspector Rail, Command Palette, and safe viewers.'}
             </h1>
             <p className="mt-4 text-base leading-relaxed sm:text-lg" style={{ color: 'var(--ink-2)' }}>
               {lang === 'id'
-                ? 'Dirancang dengan paritas fitur penuh terhadap eDEX-UI, diperkeras tanpa XSS maupun injeksi shell, dengan font SIL OFL-1.1 dan audio SFX opsional.'
-                : 'Engineered for comprehensive feature parity with eDEX-UI, hardened against XSS and shell injection, using SIL OFL-1.1 fonts and optional native audio SFX.'}
+                ? 'Dirancang sebagai kokpit terminal keamanan native Linux dengan identitas visual VERDAMT Obsidian, shortcut aman-terminal, font SIL OFL-1.1, dan audio SFX opsional.'
+                : 'Engineered as a Linux-native security cockpit terminal with the VERDAMT Obsidian visual language, terminal-safe shortcuts, SIL OFL-1.1 fonts, and optional native audio SFX.'}
             </p>
           </div>
 
@@ -47,12 +46,12 @@ export function FeaturesPage() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h2 className="font-display text-lg font-medium" style={{ color: 'var(--ink)' }}>
-                  {lang === 'id' ? '21 Tema Bawaan (Coba Switch Live)' : '21 Built-In Themes (Try Live Switching)'}
+                  {lang === 'id' ? '5 Tema Terkurasi (Coba Switch Live)' : '5 Curated Themes (Try Live Switching)'}
                 </h2>
                 <p className="mt-1 text-xs" style={{ color: 'var(--muted)' }}>
                   {lang === 'id'
-                    ? 'Klik 5 tema utama di samping untuk langsung mengubah aksen situs ini, atau pakai Ctrl+Shift+T di dalam aplikasi.'
-                    : 'Click the 5 flagship themes to switch this site accent live, or press Ctrl+Shift+T inside ZERTA.'}
+                    ? 'Klik tema di samping untuk langsung mengganti aksen halaman ini, atau tekan Ctrl+Shift+P / Ctrl+Shift+T di dalam ZERTA.'
+                    : 'Click any curated theme to switch this site accent live, or press Ctrl+Shift+P / Ctrl+Shift+T inside ZERTA.'}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -79,13 +78,13 @@ export function FeaturesPage() {
             </div>
 
             <div className="mt-5 flex flex-wrap gap-2 border-t pt-5" style={{ borderColor: 'var(--border)' }}>
-              {BUILTIN_THEMES_21.map((name) => (
+              {BUILTIN_THEMES_5.map((name) => (
                 <span
                   key={name}
                   className="rounded-md border px-2.5 py-1 font-mono text-[11px]"
                   style={{
                     backgroundColor: 'var(--code-bg)',
-                    borderColor: 'var(--border)',
+                    borderColor: name === theme ? 'var(--accent-ring)' : 'var(--border)',
                     color: name === theme ? 'var(--accent)' : 'var(--ink-2)',
                   }}
                 >
@@ -97,25 +96,25 @@ export function FeaturesPage() {
         </div>
       </section>
 
-      {/* 6 Layout Presets */}
+      {/* 2 Declarative Workspace Layouts */}
       <section className="border-b" style={{ borderColor: 'var(--border)' }}>
         <div className="mx-auto max-w-7xl px-6 py-16 sm:px-10 lg:px-12">
           <RevealInView>
             <div className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.14em]" style={{ color: 'var(--accent)' }}>
               <LayoutGrid className="h-3.5 w-3.5" />
-              <span>6 Declarative Layout Presets</span>
+              <span>2 Declarative Workspace Modes</span>
             </div>
             <h2 className="mt-2 font-display text-2xl font-medium sm:text-3xl" style={{ color: 'var(--ink)' }}>
               {lang === 'id'
-                ? 'Responsif di 16:9, 16:10, 21:9, dan 4:3 tanpa injectCSS.'
-                : 'Responsive across 16:9, 16:10, 21:9, and 4:3 without unsafe injectCSS.'}
+                ? 'Zerta Command & Zen — lega, presisi, dan responsif di 16:9, 16:10, 21:9, & 4:3.'
+                : 'Zerta Command & Zen — spacious, precise, and responsive across 16:9, 16:10, 21:9, & 4:3.'}
             </h2>
           </RevealInView>
 
-          <StaggerGrid className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <StaggerGrid className="mt-8 grid gap-4 md:grid-cols-2">
             {LAYOUT_PRESETS.map((preset) => (
               <StaggerItem key={preset.name}>
-                <div className="zerta-card h-full rounded-xl p-5">
+                <div className="zerta-card h-full rounded-xl p-6">
                   <div className="font-mono text-sm font-semibold" style={{ color: 'var(--accent)' }}>
                     LayoutPreset::{preset.name}
                   </div>
@@ -129,51 +128,47 @@ export function FeaturesPage() {
         </div>
       </section>
 
-      {/* Keyboard + Viewers + Audio */}
+      {/* Inspector Rail + Safe Viewers + Audio */}
       <section className="border-b" style={{ borderColor: 'var(--border)' }}>
         <div className="mx-auto max-w-7xl px-6 py-16 sm:px-10 lg:px-12">
           <div className="grid gap-6 lg:grid-cols-2">
-            {/* Virtual Keyboard */}
+            {/* Collapsible Inspector Rail */}
             <RevealInView className="zerta-card rounded-2xl p-6">
               <div className="flex items-center gap-2.5">
-                <Keyboard className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                <Shield className="h-4 w-4" style={{ color: 'var(--accent)' }} />
                 <h2 className="font-display text-xl font-medium" style={{ color: 'var(--ink)' }}>
-                  {lang === 'id' ? '19 Layout Keyboard & 13 Dead-Key' : '19 Keyboard Layouts & 13 Dead Keys'}
+                  {lang === 'id' ? 'Inspector Rail Lipat (4 Tab)' : 'Collapsible Inspector Rail (4 Tabs)'}
                 </h2>
               </div>
               <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--ink-2)' }}>
                 {lang === 'id'
-                  ? 'Termasuk layout en-WORKMAN yang sudah diperbaiki, bug stuck-cedilla yang diperbaiki, mirroring keyboard fisik, hold-repeat 400ms/70ms, dan Password Mode (Ctrl+Shift+P).'
-                  : 'Includes repaired en-WORKMAN, single-use cedilla fix, live physical key mirroring, 400ms/70ms hold-repeat, and Password Mode (Ctrl+Shift+P).'}
+                  ? 'Buka/tutup instan lewat Ctrl+Shift+B tanpa mengganggu sesi PTY. Globe 3D WGSL otomatis berhenti merender GPU saat tab GLOBE tidak aktif.'
+                  : 'Toggle instantaneously with Ctrl+Shift+B without interrupting PTY sessions. The 3D WGSL Globe pauses GPU redraws automatically whenever the GLOBE tab is inactive.'}
               </p>
 
-              <div className="mt-4 flex flex-wrap gap-1.5">
-                {KEYBOARD_LAYOUTS_19.map((kb) => (
-                  <span
-                    key={kb}
-                    className="rounded border px-2 py-0.5 font-mono text-[11px]"
-                    style={{ backgroundColor: 'var(--code-bg)', borderColor: 'var(--border)', color: 'var(--ink-2)' }}
+              <div className="mt-4 space-y-3">
+                {INSPECTOR_TABS.map((t) => (
+                  <div
+                    key={t.name}
+                    className="rounded-lg border p-3"
+                    style={{ backgroundColor: 'var(--code-bg)', borderColor: 'var(--border)' }}
                   >
-                    {kb}
-                  </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="rounded px-1.5 py-0.5 font-mono text-[10.5px] font-semibold"
+                        style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
+                      >
+                        {t.name}
+                      </span>
+                      <span className="text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                        {pick(t.title, lang)}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
+                      {pick(t.desc, lang)}
+                    </p>
+                  </div>
                 ))}
-              </div>
-
-              <div className="mt-4 border-t pt-4" style={{ borderColor: 'var(--border)' }}>
-                <div className="mb-2 font-mono text-[10.5px] uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
-                  13 Dead-Key Diacritics + Greek
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {DEAD_KEY_MODES_13.map((dk) => (
-                    <span
-                      key={dk}
-                      className="rounded px-2 py-0.5 font-mono text-[10.5px]"
-                      style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent)' }}
-                    >
-                      {dk}
-                    </span>
-                  ))}
-                </div>
               </div>
             </RevealInView>
 
@@ -183,26 +178,32 @@ export function FeaturesPage() {
                 <div className="flex items-center gap-2.5">
                   <FileCode2 className="h-4 w-4" style={{ color: 'var(--accent)' }} />
                   <h2 className="font-display text-xl font-medium" style={{ color: 'var(--ink)' }}>
-                    {lang === 'id' ? 'Viewer Bawaan yang Aman' : 'Built-In Safe Viewers'}
+                    {lang === 'id' ? 'Viewer Bawaan yang Diperkeras' : 'Hardened Built-In Viewers'}
                   </h2>
                 </div>
                 <ul className="mt-3 space-y-2 text-sm" style={{ color: 'var(--ink-2)' }}>
                   <li>
                     <strong style={{ color: 'var(--ink)' }}>Text Editor:</strong>{' '}
-                    {lang === 'id' ? 'UTF-8 hingga 10 MiB, deteksi biner, simpan atomik.' : 'UTF-8 up to 10 MiB, binary guard, atomic disk saves.'}
+                    {lang === 'id'
+                      ? 'UTF-8 hingga 10 MiB, deteksi biner, simpan atomik menjaga izin 0600/0755.'
+                      : 'UTF-8 up to 10 MiB, binary guard, atomic saves preserving exact 0600/0755 permissions.'}
                   </li>
                   <li>
                     <strong style={{ color: 'var(--ink)' }}>Image &amp; SVG:</strong>{' '}
-                    PNG, JPEG, GIF, WebP, BMP, ICO + SVG rasterization (`resvg`).
+                    {lang === 'id'
+                      ? 'PNG/JPEG/GIF/WebP/BMP/ICO berbatas memori 64 MiB (anti-decompression bomb) + SVG (blokir DTD/ENTITY).'
+                      : 'PNG/JPEG/GIF/WebP/BMP/ICO with pre-decode 64 MiB limits (anti-bomb) + SVG (blocks DTD/ENTITY).'}
                   </li>
                   <li>
                     <strong style={{ color: 'var(--ink)' }}>PDF Reader:</strong>{' '}
-                    {lang === 'id' ? 'Pure-Rust hayro (zoom 50%–200%, navigasi halaman).' : 'Pure-Rust hayro engine (50%–200% zoom, page nav).'}
+                    {lang === 'id'
+                      ? 'Pure-Rust hayro (maks 2.000 halaman, pixmap dibatasi 4096×4096 px).'
+                      : 'Pure-Rust hayro engine (2,000-page cap, 4096×4096 px pixmap cap).'}
                   </li>
                   <li>
                     <strong style={{ color: 'var(--ink)' }}>Media &amp; External:</strong>{' '}
                     {lang === 'id'
-                      ? 'Audio native (--features audio); video preview + xdg-open aman (memblokir executable & .desktop).'
+                      ? 'Audio native (--features audio); video preview + xdg-open aman (blokir executable & .desktop).'
                       : 'Native audio (--features audio); video metadata preview + safe xdg-open (blocks executables & .desktop).'}
                   </li>
                 </ul>
@@ -217,8 +218,8 @@ export function FeaturesPage() {
                 </div>
                 <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--ink-2)' }}>
                   {lang === 'id'
-                    ? 'Cue alarm, denied, error, expand, folder, granted, info, keyboard, panels, scan, stdin, stdout, dan theme (GPL-3.0) diputar via rodio + ALSA, lengkap dengan kontrol volume & suppress otomatis di Password Mode.'
-                    : 'alarm, denied, error, expand, folder, granted, info, keyboard, panels, scan, stdin, stdout, and theme cues (GPL-3.0) powered by rodio + ALSA with volume controls and automatic Password Mode muting.'}
+                    ? 'Cue alarm, denied, error, expand, folder, granted, info, keyboard, panels, scan, stdin, stdout, dan theme (GPL-3.0) diputar via rodio + ALSA, lengkap dengan kontrol volume & Password Audio Mask Mode (Ctrl+Shift+M).'
+                    : 'alarm, denied, error, expand, folder, granted, info, keyboard, panels, scan, stdin, stdout, and theme cues (GPL-3.0) powered by rodio + ALSA with volume controls and Password Audio Mask Mode (Ctrl+Shift+M).'}
                 </p>
               </div>
             </RevealInView>
@@ -234,7 +235,7 @@ export function FeaturesPage() {
             <span>shortcuts.toml</span>
           </div>
           <h2 className="mt-2 font-display text-2xl font-medium sm:text-3xl" style={{ color: 'var(--ink)' }}>
-            {lang === 'id' ? 'Pintasan Keyboard Default' : 'Default Interactive Shortcuts'}
+            {lang === 'id' ? 'Pintasan Keyboard Default (Aman-Terminal)' : 'Default Terminal-Safe Shortcuts'}
           </h2>
 
           <div className="mt-6 overflow-x-auto rounded-xl border" style={{ borderColor: 'var(--border)' }}>

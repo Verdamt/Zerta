@@ -21,7 +21,7 @@ export function Footer() {
             />
             <div>
               <div className="font-display text-sm font-medium tracking-[0.06em]" style={{ color: 'var(--ink)' }}>
-                ZERTA v0.1.1 · VERDAMT
+                ZERTA v0.1.2 · VERDAMT
               </div>
               <div className="mt-0.5 text-xs" style={{ color: 'var(--muted)' }}>
                 {lang === 'id'

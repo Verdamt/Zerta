@@ -8,9 +8,9 @@ const TAB_DEFS: { label: string; lines: string[] }[] = [
   {
     label: 'MAIN SHELL',
     lines: [
-      'Welcome to ZERTA v0.1.1 - Rust Native',
+      'Welcome to ZERTA v0.1.2 - Rust Native',
       'verdamt@zerta:~$ zerta --check-config',
-      '  product="ZERTA" version="0.1.1" offline_first=true audio_feature=true',
+      '  product="ZERTA" version="0.1.2" offline_first=true audio_feature=true',
       '  theme=tron layout=Standard fonts="Saira Medium / Fira Mono" shortcuts=14',
       'verdamt@zerta:~$ ss -tulnp | grep zerta',
       '  (0 listening TCP/UDP sockets — in-process PTY verified)',
@@ -41,8 +41,8 @@ const TAB_DEFS: { label: string; lines: string[] }[] = [
   {
     label: '#4 - install',
     lines: [
-      'verdamt@zerta:~$ sudo apt install ./zerta_0.1.1_amd64.deb',
-      '  Setting up zerta (0.1.1) ...',
+      'verdamt@zerta:~$ sudo apt install ./zerta_0.1.2_amd64.deb',
+      '  Setting up zerta (0.1.2) ...',
       '  Installed /usr/bin/zerta + Hicolor icons (16..512px) + .desktop',
       'verdamt@zerta:~$ zerta --renderer opengl --windowed',
       '  Active wgpu adapter: Integrated Mesa OpenGL 4.6 [Gl]',
@@ -213,7 +213,7 @@ export function HudPreview() {
         <div className="flex items-center gap-2.5">
           <Monitor className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
           <span className="font-display font-medium tracking-[0.12em]" style={{ color: 'var(--ink)' }}>
-            ZERTA v0.1.1
+            ZERTA v0.1.2
           </span>
           <span className="font-mono text-[10px]" style={{ color: 'var(--muted)' }}>
             · {theme.toUpperCase()} · 16:9

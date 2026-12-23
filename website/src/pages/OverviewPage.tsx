@@ -109,7 +109,7 @@ export function OverviewPage() {
                 }}
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
-                <span>v0.1.1 · Linux x86_64 · Rust Native</span>
+                <span>v0.1.2 · Linux x86_64 · Rust Native</span>
               </span>
               <span
                 className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px]"
@@ -147,7 +147,7 @@ export function OverviewPage() {
                 style={{ backgroundColor: 'var(--btn-bg)', color: 'var(--btn-fg)' }}
               >
                 <Download className="h-4 w-4" />
-                <span>{lang === 'id' ? 'Unduh ZERTA v0.1.1' : 'Download ZERTA v0.1.1'}</span>
+                <span>{lang === 'id' ? 'Unduh ZERTA v0.1.2' : 'Download ZERTA v0.1.2'}</span>
               </button>
 
               <button

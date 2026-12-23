@@ -86,7 +86,7 @@ export function BenchmarksPage() {
                     <div className="mt-6 space-y-4">
                       <div>
                         <div className="flex justify-between font-mono text-xs">
-                          <span style={{ color: 'var(--accent)' }}>ZERTA v0.1.1</span>
+                          <span style={{ color: 'var(--accent)' }}>ZERTA v0.1.2</span>
                           <span style={{ color: 'var(--ink)' }}>{bar.zertaValue} {bar.unit}</span>
                         </div>
                         <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full" style={{ backgroundColor: 'var(--subtle)' }}>

@@ -2,6 +2,19 @@
 
 All notable changes to **ZERTA** will be documented in this file.
 
+## [0.1.1] - 2026-12-23
+
+### Security
+- **Bracketed-paste sanitization (`crates/terminal/src/input.rs`):** Replaced single-pass marker stripping with fixed-point marker removal plus full stripping of `ESC` (`0x1b`), 8-bit C1 CSI (`U+009B`), `NUL` (`0x00`), and (`bracketed_paste`) `Ctrl+C` (`0x03`) / `Ctrl+D` (`0x04`) so nested markers and control sequences cannot escape paste mode.
+- **Fish-safe shell quoting & fail-closed path insertion (`crates/security/src/shell.rs`, `crates/app/src/app.rs`):** Added `ShellDialect` (`Posix`, `Fish`), `shell_quote_fish` (escaping `\` → `\\` and `'` → `\'`), `shell_quote`, `quote_path_for_shell`, and `build_cd_command_for_shell`. Fixed a fail-open quoting fallback in `FileViewerKind::Unsupported` so invalid/control-character filenames are rejected via warning modal instead of forwarded raw to the PTY, and eliminated double `\r\r` on directory clicks.
+- **Atomic file save permissions (`crates/filesystem/src/viewers.rs`):** `save_text_atomic` now creates overwrite temporary files with restrictive `0o600` mode on Unix and restores the original file's exact permission bits (`0600` private files, `0755` executable scripts) on the open file descriptor prior to `sync_all()` + `rename()`.
+- **Active secret redaction (`crates/security/src/redaction.rs`, `crates/app/src/{main.rs, app.rs}`):** Upgraded `redact_text` to preserve line structure while scrubbing `Bearer`/`Basic` tokens, URL credentials, common token prefixes (`ghp_`, `github_pat_`, `sk-`, `AKIA`, `xoxb-`), and sensitive `KEY=VALUE` / `KEY:VALUE` pairs; wired directly into ZERTA's `tracing` stderr writer and user-facing diagnostic/error modals.
+- **Supply-chain CI & release hardening (`.github/workflows/{release.yml, ci.yml, pages.yml}`):** Pinned `appimagetool` to fixed release `1.9.1` with mandatory SHA-256 verification, separated `build-linux-packages` (`contents: read`) from `publish-release` (`contents: write`), pinned all GitHub Actions across workflows to 40-character commit SHAs, and installed `fish` in CI to execute live `fish` quoting round-trip tests.
+
+### Fixed & Changed
+- **Honest opt-in HTTPS update check (`crates/network_monitor/src/probes.rs`, `crates/app/src/app.rs`):** Replaced the `CheckForUpdates` placeholder with a real background opt-in HTTPS GET check against GitHub Releases (over existing `rustls` + `tokio-rustls`, 6s timeout, 64 KiB cap, strict semver comparison, zero startup requests) that honestly reports up-to-date, newer release, policy-disabled, or failure states.
+- **Branding assets (`ZERTA-Logo.jpeg`, `assets/icons/app/`):** Updated ZERTA repository crest and multi-resolution desktop application icons (`16..512px`) to the new antique-gold winged terminal emblem.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added (Phase 9 — Linux Packaging, GitHub Release Automation & Documentation)

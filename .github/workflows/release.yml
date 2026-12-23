@@ -7,23 +7,25 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build and attach artifacts to (e.g. v0.1.0)"
+        description: "Release tag to build and attach artifacts to (e.g. v0.1.1)"
         required: true
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   build-linux-packages:
-    name: Build & Publish .deb, .tar.gz, .AppImage
+    name: Build & Verify .deb, .tar.gz, .AppImage
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ inputs.tag || github.ref }}
 
@@ -34,18 +36,24 @@ jobs:
             libasound2-dev pkg-config fakeroot desktop-file-utils squashfs-tools curl
 
       - name: Setup Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
 
       - name: Cache Cargo registry & target
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
 
       - name: Build optimized release binary (`--features audio`)
         run: cargo build --release --features audio --bin zerta
 
-      - name: Download official appimagetool (x86_64)
+      - name: Download & SHA-256 verify pinned appimagetool (v1.9.1, x86_64)
+        env:
+          APPIMAGETOOL_VERSION: "1.9.1"
+          APPIMAGETOOL_SHA256: "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
         run: |
           curl -fsSL -o /tmp/appimagetool \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+            "https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/appimagetool-x86_64.AppImage"
+          printf '%s  /tmp/appimagetool\n' "${APPIMAGETOOL_SHA256}" | sha256sum -c -
           chmod +x /tmp/appimagetool
 
       - name: Build .deb, .tar.gz, .AppImage, and SHA256SUMS.txt
@@ -61,13 +69,43 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS.txt)
           dpkg-deb --info dist/zerta_*_amd64.deb
 
+      - name: Stage verified release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: zerta-linux-x86_64-dist
+          path: |
+            dist/zerta_*_amd64.deb
+            dist/zerta-*-linux-x86_64.tar.gz
+            dist/zerta-*-x86_64.AppImage
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 5
+
+  publish-release:
+    name: Publish Verified Artifacts to GitHub Release
+    runs-on: ubuntu-24.04
+    needs: build-linux-packages
+    permissions:
+      contents: write
+    steps:
+      - name: Download staged release artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: zerta-linux-x86_64-dist
+          path: dist
+
+      - name: Re-verify SHA-256 checksums before publishing
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+
       - name: Upload artifacts to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+          if gh release view "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "${RELEASE_TAG}" \
+              --repo "${GITHUB_REPOSITORY}" \
               dist/zerta_*_amd64.deb \
               dist/zerta-*-linux-x86_64.tar.gz \
               dist/zerta-*-x86_64.AppImage \
@@ -75,6 +113,7 @@ jobs:
               --clobber
           else
             gh release create "${RELEASE_TAG}" \
+              --repo "${GITHUB_REPOSITORY}" \
               dist/zerta_*_amd64.deb \
               dist/zerta-*-linux-x86_64.tar.gz \
               dist/zerta-*-x86_64.AppImage \

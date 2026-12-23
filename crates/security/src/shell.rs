@@ -1,17 +1,60 @@
 use crate::error::SecurityError;
 use std::path::{Path, PathBuf};
 
-/// Quotes an arbitrary string for safe insertion into a POSIX shell (`sh`, `bash`, `zsh`, `fish`).
-///
-/// Rejects ASCII control characters (`0x00..=0x1F` and `0x7F`, including `\r`, `\n`, `\0`, and ESC)
-/// so crafted filenames can never inject a second command or terminal escape sequence.
-/// All other characters are wrapped in single quotes with internal `'` escaped as `'\''`.
-pub fn shell_quote_posix(input: &str) -> Result<String, SecurityError> {
+/// Target shell syntax dialect for safe argument quoting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShellDialect {
+    /// POSIX-compliant shells (`sh`, `bash`, `zsh`, `dash`, `ksh`) where `\` is literal
+    /// inside single quotes.
+    #[default]
+    Posix,
+    /// Fish shell (`fish`), which interprets `\\` and `\'` escapes inside single quotes.
+    Fish,
+}
+
+impl ShellDialect {
+    /// Infers the quoting dialect from a configured shell binary path or command name.
+    #[must_use]
+    pub fn from_shell_path(shell: &Path) -> Self {
+        let is_fish = shell
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|name| {
+                name.eq_ignore_ascii_case("fish") || name.eq_ignore_ascii_case("fish.exe")
+            });
+        if is_fish {
+            Self::Fish
+        } else {
+            Self::Posix
+        }
+    }
+
+    /// Infers the quoting dialect from a shell path string.
+    #[must_use]
+    pub fn from_shell_str(shell: &str) -> Self {
+        Self::from_shell_path(Path::new(shell))
+    }
+}
+
+fn reject_control_chars(input: &str) -> Result<(), SecurityError> {
     for byte in input.bytes() {
         if byte < 0x20 || byte == 0x7f {
             return Err(SecurityError::DisallowedControlChar { byte });
         }
     }
+    Ok(())
+}
+
+/// Quotes an arbitrary string for safe insertion into a POSIX shell (`sh`, `bash`, `zsh`, `dash`, `ksh`).
+///
+/// Do **not** use this for `fish` (which interprets `\` escapes inside single quotes); use
+/// [`shell_quote_fish`] or [`shell_quote`] with [`ShellDialect::Fish`] instead.
+///
+/// Rejects ASCII control characters (`0x00..=0x1F` and `0x7F`, including `\r`, `\n`, `\0`, and ESC)
+/// so crafted filenames can never inject a second command or terminal escape sequence.
+/// All other characters are wrapped in single quotes with internal `'` escaped as `'\''`.
+pub fn shell_quote_posix(input: &str) -> Result<String, SecurityError> {
+    reject_control_chars(input)?;
 
     let mut out = String::with_capacity(input.len() + 2);
     out.push('\'');
@@ -26,19 +69,63 @@ pub fn shell_quote_posix(input: &str) -> Result<String, SecurityError> {
     Ok(out)
 }
 
-/// Safely quotes a filesystem path for insertion into the active terminal (`Shift+Click` / FuzzyFinder).
+/// Quotes an arbitrary string for safe insertion into the `fish` shell.
+///
+/// Because `fish` treats `\` as an escape prefix inside single quotes (`\\` and `\'`),
+/// every `\` is doubled to `\\` and every `'` is escaped as `\'` inside `'...'`.
+/// Rejects ASCII control characters (`0x00..=0x1F` and `0x7F`).
+pub fn shell_quote_fish(input: &str) -> Result<String, SecurityError> {
+    reject_control_chars(input)?;
+
+    let mut out = String::with_capacity(input.len() + 2);
+    out.push('\'');
+    for ch in input.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("\\'"),
+            _ => out.push(ch),
+        }
+    }
+    out.push('\'');
+    Ok(out)
+}
+
+/// Quotes `input` safely for the specified [`ShellDialect`].
+pub fn shell_quote(input: &str, dialect: ShellDialect) -> Result<String, SecurityError> {
+    match dialect {
+        ShellDialect::Posix => shell_quote_posix(input),
+        ShellDialect::Fish => shell_quote_fish(input),
+    }
+}
+
+/// Safely quotes a filesystem path for insertion into a POSIX terminal (`Shift+Click` / FuzzyFinder).
 pub fn quote_path_for_terminal(path: &Path) -> Result<String, SecurityError> {
+    quote_path_for_shell(path, ShellDialect::Posix)
+}
+
+/// Safely quotes a filesystem path for insertion into a terminal running `dialect`.
+pub fn quote_path_for_shell(path: &Path, dialect: ShellDialect) -> Result<String, SecurityError> {
     let raw = path
         .to_str()
         .ok_or_else(|| SecurityError::NonUtf8Path(path.to_path_buf()))?;
-    shell_quote_posix(raw)
+    shell_quote(raw, dialect)
 }
 
-/// Builds a command-injection-safe `cd` command for CWD-synchronized directory clicks.
+/// Builds a command-injection-safe `cd` command for POSIX shells (includes trailing `\r`).
 ///
 /// Uses `--` so directory names beginning with `-` cannot be interpreted as `cd` flags.
 pub fn build_cd_command(dir: &Path) -> Result<String, SecurityError> {
-    let quoted = quote_path_for_terminal(dir)?;
+    build_cd_command_for_shell(dir, ShellDialect::Posix)
+}
+
+/// Builds a command-injection-safe `cd` command for `dialect` (includes trailing `\r`).
+///
+/// Uses `--` so directory names beginning with `-` cannot be interpreted as `cd` flags.
+pub fn build_cd_command_for_shell(
+    dir: &Path,
+    dialect: ShellDialect,
+) -> Result<String, SecurityError> {
+    let quoted = quote_path_for_shell(dir, dialect)?;
     Ok(format!("cd -- {quoted}\r"))
 }
 
@@ -162,6 +249,63 @@ mod tests {
     fn builds_cd_command_with_double_dash_separator() {
         let cmd = build_cd_command(Path::new("-L")).unwrap();
         assert_eq!(cmd, "cd -- '-L'\r");
+        assert!(!cmd.ends_with("\r\r"));
+
+        let fish_cmd =
+            build_cd_command_for_shell(Path::new("a\\';id;#"), ShellDialect::Fish).unwrap();
+        assert_eq!(fish_cmd, "cd -- 'a\\\\\\';id;#'\r");
+    }
+
+    #[test]
+    fn detects_shell_dialect_and_quotes_fish_backslash_payloads() {
+        assert_eq!(
+            ShellDialect::from_shell_path(Path::new("/usr/bin/fish")),
+            ShellDialect::Fish
+        );
+        assert_eq!(ShellDialect::from_shell_str("fish"), ShellDialect::Fish);
+        assert_eq!(
+            ShellDialect::from_shell_path(Path::new("/bin/bash")),
+            ShellDialect::Posix
+        );
+        assert_eq!(
+            ShellDialect::from_shell_path(Path::new("/usr/bin/zsh")),
+            ShellDialect::Posix
+        );
+
+        // Exact fish backslash-quote injection payload: `a\';id;#`
+        assert_eq!(shell_quote_fish("a\\';id;#").unwrap(), "'a\\\\\\';id;#'");
+        // Trailing backslash must not escape the closing single quote
+        assert_eq!(shell_quote_fish("dir\\").unwrap(), "'dir\\\\'");
+        assert!(shell_quote_fish("bad\nid").is_err());
+
+        // If `fish` is installed on the host/CI runner, verify byte-for-byte round-trip execution
+        if Command::new("fish").arg("--version").output().is_ok() {
+            let payloads = [
+                "a\\';id;#",
+                "trailing\\",
+                "foo\\'bar\\\\baz",
+                "$(touch /tmp/zerta_fish_should_never_exist)",
+                "`whoami`",
+                "it's $HOME and (id)",
+                "-rf",
+                "unicode_日本語_🚀",
+            ];
+            for payload in payloads {
+                let quoted = shell_quote_fish(payload).unwrap();
+                let output = Command::new("fish")
+                    .arg("--no-config")
+                    .arg("-c")
+                    .arg(format!("printf '%s' {quoted}"))
+                    .output()
+                    .expect("spawn fish");
+                assert!(output.status.success(), "fish failed for {payload:?}");
+                let round_tripped = String::from_utf8(output.stdout).unwrap();
+                assert_eq!(
+                    round_tripped, payload,
+                    "fish round-trip mismatch for {payload:?}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -3,6 +3,7 @@
 
 use rustls::RootCertStore;
 use rustls_pki_types::ServerName;
+use std::cmp::Ordering;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,10 +12,44 @@ use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use url::Url;
 use zerta_core::VERSION;
-use zerta_security::{validate_external_url, PrivacyPolicy};
+use zerta_security::{redact_text, validate_external_url, validate_https_only_url, PrivacyPolicy};
 
 /// Maximum response payload read during an opt-in external IP lookup (4 KiB safety cap).
 const MAX_EXT_IP_RESPONSE_BYTES: usize = 4096;
+
+/// Maximum response payload read during an opt-in GitHub release check (64 KiB safety cap).
+const MAX_UPDATE_RESPONSE_BYTES: usize = 65_536;
+
+/// Official GitHub Releases API endpoint for opt-in ZERTA update checks.
+pub const DEFAULT_RELEASES_API_URL: &str =
+    "https://api.github.com/repos/Verdamt/Zerta/releases/latest";
+
+/// Official fallback URL for the ZERTA releases page.
+const DEFAULT_RELEASES_HTML_URL: &str = "https://github.com/Verdamt/Zerta/releases";
+
+/// Parsed metadata from an opt-in GitHub Releases API response.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseInfo {
+    pub tag_name: String,
+    pub html_url: String,
+}
+
+/// Result of an opt-in HTTPS release update check (`CFG-06`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateCheckOutcome {
+    /// Local version is equal to or newer than the latest published release.
+    UpToDate { current: String, latest: String },
+    /// A newer release tag is available on GitHub Releases.
+    UpdateAvailable {
+        current: String,
+        latest: String,
+        release_url: String,
+    },
+    /// Blocked by ZERTA's offline-first privacy policy (`allow_update_check = false`).
+    DisabledByPolicy(String),
+    /// Network, TLS, HTTP status, or response parsing error.
+    Failed(String),
+}
 
 /// Performs an opt-in async TCP connect latency probe (`ping_host:ping_port`, 1.9s timeout).
 ///
@@ -148,6 +183,248 @@ fn parse_json_ip_field(raw: &str) -> Option<IpAddr> {
     ip_str.trim().parse::<IpAddr>().ok()
 }
 
+/// Parses a semantic version string (`"0.1.1"`, `"v0.2.0"`, `"v0.2.0-rc.1"`) into
+/// `(major, minor, patch, is_stable)` where stable releases sort newer than prereleases
+/// of the same triple.
+#[must_use]
+pub fn parse_semver_key(raw: &str) -> Option<(u64, u64, u64, bool)> {
+    let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+    let without_build = trimmed.split('+').next()?;
+    let (core, pre) = match without_build.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (without_build, None),
+    };
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse::<u64>().ok()?;
+    let minor = parts.next()?.parse::<u64>().ok()?;
+    let patch = parts.next()?.parse::<u64>().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch, pre.is_none()))
+}
+
+/// Compares `current` and `latest` semantic version strings.
+#[must_use]
+pub fn compare_release_versions(current: &str, latest: &str) -> Option<Ordering> {
+    let cur = parse_semver_key(current)?;
+    let lat = parse_semver_key(latest)?;
+    Some(cur.cmp(&lat))
+}
+
+fn decode_chunked_body(raw_body: &str) -> Result<String, String> {
+    let mut out = String::new();
+    let mut rest = raw_body;
+    loop {
+        let Some((size_line, after_size)) = rest.split_once("\r\n") else {
+            return Err("truncated chunked HTTP response".to_owned());
+        };
+        let hex = size_line.split(';').next().unwrap_or("").trim();
+        let chunk_len = usize::from_str_radix(hex, 16)
+            .map_err(|_| "invalid chunk size in HTTP response".to_owned())?;
+        if chunk_len == 0 {
+            break;
+        }
+        if after_size.len() < chunk_len {
+            return Err("incomplete chunk payload in HTTP response".to_owned());
+        }
+        out.push_str(&after_size[..chunk_len]);
+        let after_chunk = &after_size[chunk_len..];
+        rest = after_chunk.strip_prefix("\r\n").unwrap_or(after_chunk);
+    }
+    Ok(out)
+}
+
+/// Parses an HTTP/1.1 GitHub Releases API response into [`ReleaseInfo`].
+pub fn parse_github_release_response(raw: &str) -> Result<ReleaseInfo, String> {
+    let (headers, raw_body) = raw
+        .split_once("\r\n\r\n")
+        .ok_or_else(|| "malformed HTTP response (missing header separator)".to_owned())?;
+
+    let status_line = headers
+        .lines()
+        .next()
+        .ok_or_else(|| "malformed HTTP response (missing status line)".to_owned())?;
+    let status_code = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok())
+        .ok_or_else(|| "malformed HTTP status code".to_owned())?;
+    if status_code != 200 {
+        return Err(format!("HTTP {status_code} from release server"));
+    }
+
+    let is_chunked = headers.lines().skip(1).any(|line| {
+        let lower = line.to_ascii_lowercase();
+        lower.starts_with("transfer-encoding:") && lower.contains("chunked")
+    });
+
+    let body = if is_chunked {
+        decode_chunked_body(raw_body)?
+    } else {
+        raw_body.to_owned()
+    };
+
+    let json: serde_json::Value = serde_json::from_str(body.trim())
+        .map_err(|err| format!("invalid release JSON payload: {err}"))?;
+    let tag_name = json
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "release payload missing `tag_name`".to_owned())?
+        .to_owned();
+
+    let html_url = json
+        .get("html_url")
+        .and_then(|v| v.as_str())
+        .and_then(|u| validate_https_only_url(u).ok())
+        .map_or_else(
+            || DEFAULT_RELEASES_HTML_URL.to_owned(),
+            |validated| validated.to_string(),
+        );
+
+    Ok(ReleaseInfo { tag_name, html_url })
+}
+
+async fn https_get_bounded(
+    parsed: &Url,
+    accept_header: &str,
+    max_bytes: usize,
+    timeout: Duration,
+) -> Result<String, String> {
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| "URL missing host".to_owned())?
+        .to_owned();
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    let path_and_query = match parsed.query() {
+        Some(q) => format!("{}?{q}", parsed.path()),
+        None => parsed.path().to_owned(),
+    };
+
+    let mut roots = RootCertStore::empty();
+    let native = rustls_native_certs::load_native_certs();
+    for cert in native.certs {
+        let _ = roots.add(cert);
+    }
+    if roots.is_empty() {
+        return Err("no OS root TLS certificates available".to_owned());
+    }
+
+    #[allow(deprecated)]
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let tls_cfg = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|err| format!("TLS configuration error: {err}"))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let connector = TlsConnector::from(Arc::new(tls_cfg));
+    let server_name =
+        ServerName::try_from(host.clone()).map_err(|_| "invalid TLS server name".to_owned())?;
+
+    let work = async move {
+        let tcp = TcpStream::connect((host.as_str(), port))
+            .await
+            .map_err(|err| format!("connection failed: {err}"))?;
+        let mut tls = connector
+            .connect(server_name, tcp)
+            .await
+            .map_err(|err| format!("TLS handshake failed: {err}"))?;
+
+        let req = format!(
+            "GET {path_and_query} HTTP/1.1\r\n\
+             Host: {host}\r\n\
+             User-Agent: ZERTA/{VERSION}\r\n\
+             Accept: {accept_header}\r\n\
+             Accept-Encoding: identity\r\n\
+             Connection: close\r\n\r\n"
+        );
+        tls.write_all(req.as_bytes())
+            .await
+            .map_err(|err| format!("failed to send HTTPS request: {err}"))?;
+        tls.flush()
+            .await
+            .map_err(|err| format!("failed to flush HTTPS request: {err}"))?;
+
+        let mut buf = Vec::with_capacity(4096);
+        let mut chunk = [0_u8; 4096];
+        loop {
+            let n = tls
+                .read(&mut chunk)
+                .await
+                .map_err(|err| format!("failed to read HTTPS response: {err}"))?;
+            if n == 0 {
+                break;
+            }
+            let remaining = max_bytes.saturating_sub(buf.len());
+            if remaining == 0 {
+                break;
+            }
+            buf.extend_from_slice(&chunk[..n.min(remaining)]);
+        }
+
+        Ok::<String, String>(String::from_utf8_lossy(&buf).into_owned())
+    };
+
+    tokio::time::timeout(timeout, work)
+        .await
+        .map_err(|_| format!("HTTPS request timed out after {}s", timeout.as_secs()))?
+}
+
+/// Performs an opt-in HTTPS GET request against GitHub Releases and compares `current_version`
+/// against the published `tag_name`.
+///
+/// Returns [`UpdateCheckOutcome::DisabledByPolicy`] immediately with **zero network activity**
+/// when `policy.allow_update_check` is `false` (the default offline-first setting).
+pub async fn check_latest_release(
+    policy: &PrivacyPolicy,
+    current_version: &str,
+    endpoint: &str,
+) -> UpdateCheckOutcome {
+    if let Err(err) = policy.check_update_check_allowed() {
+        return UpdateCheckOutcome::DisabledByPolicy(err.to_string());
+    }
+
+    let parsed = match validate_https_only_url(endpoint) {
+        Ok(url) => url,
+        Err(err) => return UpdateCheckOutcome::Failed(redact_text(&err.to_string())),
+    };
+
+    let raw = match https_get_bounded(
+        &parsed,
+        "application/vnd.github+json",
+        MAX_UPDATE_RESPONSE_BYTES,
+        Duration::from_secs(6),
+    )
+    .await
+    {
+        Ok(resp) => resp,
+        Err(err) => return UpdateCheckOutcome::Failed(redact_text(&err)),
+    };
+
+    let release = match parse_github_release_response(&raw) {
+        Ok(info) => info,
+        Err(err) => return UpdateCheckOutcome::Failed(redact_text(&err)),
+    };
+
+    match compare_release_versions(current_version, &release.tag_name) {
+        Some(Ordering::Less) => UpdateCheckOutcome::UpdateAvailable {
+            current: current_version.to_owned(),
+            latest: release.tag_name,
+            release_url: release.html_url,
+        },
+        Some(Ordering::Equal | Ordering::Greater) => UpdateCheckOutcome::UpToDate {
+            current: current_version.to_owned(),
+            latest: release.tag_name,
+        },
+        None => UpdateCheckOutcome::Failed(format!(
+            "unrecognized release version tag `{}`",
+            redact_text(&release.tag_name)
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,7 +439,59 @@ mod tests {
             let offline = PrivacyPolicy::offline_default();
             assert_eq!(probe_tcp_ping(&offline).await, None);
             assert_eq!(fetch_external_ip(&offline).await, None);
+            assert!(matches!(
+                check_latest_release(&offline, "0.1.1", DEFAULT_RELEASES_API_URL).await,
+                UpdateCheckOutcome::DisabledByPolicy(_)
+            ));
         });
+    }
+
+    #[test]
+    fn parses_github_release_json_and_compares_semver() {
+        assert_eq!(
+            compare_release_versions("0.1.0", "v0.1.1"),
+            Some(Ordering::Less)
+        );
+        assert_eq!(
+            compare_release_versions("0.1.1", "v0.1.1"),
+            Some(Ordering::Equal)
+        );
+        assert_eq!(
+            compare_release_versions("0.2.0", "v0.1.1"),
+            Some(Ordering::Greater)
+        );
+        assert_eq!(
+            compare_release_versions("0.1.1-rc.1", "v0.1.1"),
+            Some(Ordering::Less)
+        );
+        assert_eq!(compare_release_versions("0.1.1", "nightly"), None);
+
+        let ok_resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n\
+            {\"tag_name\":\"v0.2.0\",\"html_url\":\"https://github.com/Verdamt/Zerta/releases/tag/v0.2.0\"}";
+        let info = parse_github_release_response(ok_resp).unwrap_or_else(|_| ReleaseInfo {
+            tag_name: String::new(),
+            html_url: String::new(),
+        });
+        assert_eq!(info.tag_name, "v0.2.0");
+        assert_eq!(
+            info.html_url,
+            "https://github.com/Verdamt/Zerta/releases/tag/v0.2.0"
+        );
+
+        let chunked = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n\
+            16\r\n{\"tag_name\":\"v0.1.2\"}\n\r\n0\r\n\r\n";
+        let chunked_info = parse_github_release_response(chunked).unwrap_or_else(|_| ReleaseInfo {
+            tag_name: String::new(),
+            html_url: String::new(),
+        });
+        assert_eq!(chunked_info.tag_name, "v0.1.2");
+        assert_eq!(chunked_info.html_url, DEFAULT_RELEASES_HTML_URL);
+
+        let err_resp = "HTTP/1.1 403 Forbidden\r\n\r\n{\"message\":\"rate limit\"}";
+        assert!(parse_github_release_response(err_resp).is_err());
+
+        let bad_json = "HTTP/1.1 200 OK\r\n\r\nnot-json";
+        assert!(parse_github_release_response(bad_json).is_err());
     }
 
     #[test]

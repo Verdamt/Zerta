@@ -21,7 +21,8 @@ pub use fs_guard::{
 pub use privacy::{NetworkActivityDescriptor, NetworkActivityKind, PrivacyPolicy};
 pub use redaction::{is_sensitive_key, redact_env_entry, redact_text};
 pub use shell::{
-    build_cd_command, is_potentially_executable, quote_path_for_terminal, shell_quote_posix,
-    validate_shell_binary,
+    build_cd_command, build_cd_command_for_shell, is_potentially_executable, quote_path_for_shell,
+    quote_path_for_terminal, shell_quote, shell_quote_fish, shell_quote_posix,
+    validate_shell_binary, ShellDialect,
 };
 pub use url_guard::{validate_external_url, validate_https_only_url};

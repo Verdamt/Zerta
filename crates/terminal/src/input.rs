@@ -172,16 +172,45 @@ fn encode_modified_char(ch: char, mods: TermModifiers) -> Option<Vec<u8>> {
 
 /// Encodes clipboard text for pasting into a PTY.
 ///
-/// Normalizes `\r\n` / `\n` line endings to `\r` and, when `bracketed_paste` is active,
-/// strips any embedded `\x1b[200~` / `\x1b[201~` sequences before wrapping so malicious
-/// clipboard text can never escape bracketed-paste mode and execute commands prematurely.
+/// Normalizes `\r\n` / `\n` line endings to `\r` and removes dangerous control characters
+/// (`ESC` `0x1b`, 8-bit C1 CSI `U+009B`, `NUL` `0x00`; plus `Ctrl+C` `0x03` and `Ctrl+D` `0x04`
+/// inside bracketed paste) after stripping any nested `\x1b[200~` / `\x1b[201~` markers to a
+/// fixed point so malicious clipboard text can never escape bracketed-paste mode or inject raw
+/// terminal escape sequences.
 #[must_use]
 pub fn encode_paste(text: &str, bracketed_paste: bool) -> Vec<u8> {
-    let normalized = text.replace("\r\n", "\r").replace('\n', "\r");
-    if !bracketed_paste {
-        return normalized.into_bytes();
+    let mut sanitized = text.replace("\r\n", "\r").replace('\n', "\r");
+
+    // Strip literal bracketed-paste markers to a fixed point so clean payloads do not leave
+    // stray `[201~` fragments behind, and nested markers (`\x1b[20\x1b[201~1~`) cannot re-form.
+    loop {
+        let next = sanitized
+            .replace("\x1b[200~", "")
+            .replace("\x1b[201~", "")
+            .replace("\u{009b}200~", "")
+            .replace("\u{009b}201~", "");
+        if next.len() == sanitized.len() {
+            break;
+        }
+        sanitized = next;
     }
-    let sanitized = normalized.replace("\x1b[200~", "").replace("\x1b[201~", "");
+
+    // Defense in depth: strip all remaining ESC (0x1b), 8-bit C1 CSI (U+009B), and NUL (0x00),
+    // and in bracketed-paste mode also strip Ctrl+C (0x03) and Ctrl+D (0x04).
+    sanitized.retain(|ch| {
+        if matches!(ch, '\x1b' | '\u{009b}' | '\0') {
+            return false;
+        }
+        if bracketed_paste && matches!(ch, '\x03' | '\x04') {
+            return false;
+        }
+        true
+    });
+
+    if !bracketed_paste {
+        return sanitized.into_bytes();
+    }
+
     let mut out = Vec::with_capacity(sanitized.len() + 12);
     out.extend_from_slice(b"\x1b[200~");
     out.extend_from_slice(sanitized.as_bytes());
@@ -341,7 +370,40 @@ mod tests {
         let inner = &as_str[6..as_str.len() - 6];
         assert!(!inner.contains("\x1b[200~"));
         assert!(!inner.contains("\x1b[201~"));
+        assert!(!inner.contains('\x1b'));
         assert_eq!(inner, "echo ok\rrm -rf /");
+    }
+
+    #[test]
+    fn bracketed_paste_defeats_nested_markers_c1_csi_and_control_bytes() {
+        let payloads = [
+            // Nested marker bypass: single-pass replace would reassemble `\x1b[201~`
+            "\x1b[20\x1b[201~1~id\n",
+            "\x1b[20\x1b[200~1~id\n",
+            // 8-bit C1 CSI terminator bypass
+            "safe\u{009b}201~id\n",
+            // Raw ESC, Ctrl+C, Ctrl+D, and NUL injection
+            "hello\x1b]52;c;evil\x03\x04\0world\t\n",
+        ];
+
+        for payload in payloads {
+            let encoded = encode_paste(payload, true);
+            let as_str = String::from_utf8_lossy(&encoded);
+            assert!(as_str.starts_with("\x1b[200~"));
+            assert!(as_str.ends_with("\x1b[201~"));
+            let inner = &as_str[6..as_str.len() - 6];
+            assert!(!inner.contains('\x1b'), "ESC leaked in {inner:?}");
+            assert!(!inner.contains('\u{009b}'), "C1 CSI leaked in {inner:?}");
+            assert!(!inner.contains('\x03'), "Ctrl+C leaked in {inner:?}");
+            assert!(!inner.contains('\x04'), "Ctrl+D leaked in {inner:?}");
+            assert!(!inner.contains('\0'), "NUL leaked in {inner:?}");
+            assert!(!inner.contains("\x1b[201~"));
+            assert!(!inner.contains("\x1b[200~"));
+        }
+
+        // Non-bracketed paste also strips ESC, C1 CSI, and NUL while preserving tabs and newlines
+        let raw = encode_paste("a\tb\x1b[31m\u{009b}201~\0\nc", false);
+        assert_eq!(raw, b"a\tb[31m\rc");
     }
 
     #[test]

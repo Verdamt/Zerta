@@ -269,14 +269,29 @@ pub fn load_text_for_editor(path: &Path, max_bytes: u64) -> Result<String, FsErr
 
 /// Atomically writes `content` to `path` via an exclusive same-directory temp file
 /// (`create_new(true)`, preventing symlink-following attacks) + `sync_all` + `rename`.
+///
+/// When overwriting an existing regular file on Unix, the temporary file is created with
+/// restrictive `0o600` permissions before any bytes are written, and the original file's
+/// permission bits (e.g. `0o600` private secrets or `0o755` scripts) are restored on the open
+/// descriptor prior to `rename`.
 pub fn save_text_atomic(path: &Path, content: &str) -> Result<(), FsError> {
-    if let Ok(meta) = std::fs::symlink_metadata(path) {
-        if !meta.file_type().is_file() {
-            return Err(FsError::Viewer(
-                "refusing to overwrite non-regular file or symlink".to_owned(),
-            ));
+    let existing_perms = match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if !meta.file_type().is_file() {
+                return Err(FsError::Viewer(
+                    "refusing to overwrite non-regular file or symlink".to_owned(),
+                ));
+            }
+            Some(meta.permissions())
         }
-    }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(source) => {
+            return Err(FsError::Io {
+                path: path.to_path_buf(),
+                source,
+            });
+        }
+    };
 
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
     let base_name = path
@@ -291,11 +306,14 @@ pub fn save_text_atomic(path: &Path, content: &str) -> Result<(), FsError> {
             ".{base_name}.zerta-tmp.{}.{seq}",
             std::process::id()
         ));
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        if existing_perms.is_some() {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        match opts.open(&candidate) {
             Ok(f) => {
                 chosen_tmp = Some((candidate, f));
                 break;
@@ -314,7 +332,15 @@ pub fn save_text_atomic(path: &Path, content: &str) -> Result<(), FsError> {
         FsError::Viewer("could not allocate unique temporary file for atomic save".to_owned())
     })?;
 
-    let write_res = f.write_all(content.as_bytes()).and_then(|()| f.sync_all());
+    let write_res = f
+        .write_all(content.as_bytes())
+        .and_then(|()| {
+            if let Some(perms) = existing_perms {
+                f.set_permissions(perms)?;
+            }
+            Ok(())
+        })
+        .and_then(|()| f.sync_all());
     drop(f);
 
     if let Err(source) = write_res {
@@ -548,5 +574,42 @@ trailer << /Size 4 /Root 1 0 R >>\nstartxref\n183\n%%EOF\n";
             open_in_external_app(&fifo),
             Err(FsError::Viewer(_))
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn save_text_atomic_preserves_private_and_executable_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempdir().unwrap();
+
+        let secret = dir.path().join("secret.env");
+        std::fs::write(&secret, "API_KEY=old\n").unwrap();
+        std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+        save_text_atomic(&secret, "API_KEY=new\n").unwrap();
+        let secret_mode = std::fs::symlink_metadata(&secret)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(secret_mode, 0o600, "private 0600 mode must be preserved");
+        assert_eq!(std::fs::read_to_string(&secret).unwrap(), "API_KEY=new\n");
+
+        let script = dir.path().join("deploy.sh");
+        std::fs::write(&script, "#!/bin/sh\necho old\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        save_text_atomic(&script, "#!/bin/sh\necho new\n").unwrap();
+        let script_mode = std::fs::symlink_metadata(&script)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(script_mode, 0o755, "executable 0755 mode must be preserved");
+        assert_eq!(
+            std::fs::read_to_string(&script).unwrap(),
+            "#!/bin/sh\necho new\n"
+        );
     }
 }

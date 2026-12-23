@@ -1,7 +1,7 @@
 use crate::instance_lock::SingleInstanceLock;
 use egui::{CentralPanel, CursorIcon, Frame, Key, ViewportCommand};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 use std::time::Duration;
 use zerta_configuration::{load_theme, AppConfig, AppPaths, ShortcutKind, ShortcutsConfig};
 use zerta_core::{
@@ -14,9 +14,12 @@ use zerta_filesystem::{
     DirectoryWatcher, FileViewerKind, PdfDocument,
 };
 use zerta_keyboard::VirtualKeyboardEngine;
-use zerta_network_monitor::{NetworkMonitorConfig, NetworkMonitorHandle, NetworkSnapshot};
+use zerta_network_monitor::{
+    check_latest_release, NetworkMonitorConfig, NetworkMonitorHandle, NetworkSnapshot,
+    UpdateCheckOutcome, DEFAULT_RELEASES_API_URL,
+};
 use zerta_security::{
-    build_cd_command, shell_quote_posix, validate_external_url, validate_open_file,
+    build_cd_command_for_shell, quote_path_for_shell, redact_text, validate_open_file, ShellDialect,
 };
 use zerta_system_monitor::{SystemMonitorConfig, SystemMonitorHandle, SystemSnapshot};
 use zerta_terminal::{
@@ -132,6 +135,7 @@ pub(crate) struct ZertaApp {
     telemetry_runtime: Option<tokio::runtime::Runtime>,
     system_monitor: Option<SystemMonitorHandle>,
     network_monitor: Option<NetworkMonitorHandle>,
+    pending_update_check: Option<mpsc::Receiver<UpdateCheckOutcome>>,
     last_terminal_gen_scanned: u64,
     last_terminal_gen_audio: u64,
     audio: AudioService,
@@ -292,6 +296,7 @@ impl ZertaApp {
             telemetry_runtime,
             system_monitor,
             network_monitor,
+            pending_update_check: None,
             last_terminal_gen_scanned: 0,
             last_terminal_gen_audio: 0,
             audio,
@@ -304,6 +309,10 @@ impl ZertaApp {
         self.terminals
             .active_cwd()
             .unwrap_or_else(|| resolve_initial_cwd(self.config.cwd.as_ref()))
+    }
+
+    fn active_shell_dialect(&self) -> ShellDialect {
+        ShellDialect::from_shell_str(&self.config.shell)
     }
 
     fn load_fs_directory(&mut self, dir: &Path, detached: bool, now_secs: f64) {
@@ -473,22 +482,28 @@ impl ZertaApp {
                 Err(err) => self.report_file_error(path, &err.to_string(), now_ms),
             },
             FileViewerKind::Unsupported => {
-                let path_str = path.to_string_lossy();
-                let quoted = shell_quote_posix(&path_str).unwrap_or_else(|_| path_str.into_owned());
-                let active = self.terminals.active_tab();
-                let _ = self.terminals.send_text(active, &quoted);
-                let _ = self.audio.trigger(AudioCue::Info, false, now_ms);
+                let dialect = self.active_shell_dialect();
+                match quote_path_for_shell(path, dialect) {
+                    Ok(quoted) => {
+                        let active = self.terminals.active_tab();
+                        let _ = self.terminals.send_text(active, &quoted);
+                        let _ = self.audio.trigger(AudioCue::Info, false, now_ms);
+                    }
+                    Err(err) => self.report_file_error(path, &err.to_string(), now_ms),
+                }
             }
         }
     }
 
     fn report_file_error(&mut self, path: &Path, message: &str, now_ms: u64) {
         let _ = self.audio.trigger(AudioCue::Denied, false, now_ms);
+        let safe_path = redact_text(&path.display().to_string());
+        let safe_message = redact_text(message);
         self.hud.modals.open(
             ModalKind::Warning,
             "Cannot Open File",
             None,
-            ModalContent::Message(format!("{}\n\n{message}", path.display())),
+            ModalContent::Message(format!("{safe_path}\n\n{safe_message}")),
         );
     }
 
@@ -695,9 +710,10 @@ impl ZertaApp {
                 if detached {
                     self.load_fs_directory(&dir, true, now_secs);
                 } else {
-                    match build_cd_command(&dir) {
+                    let dialect = self.active_shell_dialect();
+                    match build_cd_command_for_shell(&dir, dialect) {
                         Ok(cmd) => {
-                            let _ = self.terminals.send_text(active, &format!("{cmd}\r"));
+                            let _ = self.terminals.send_text(active, &cmd);
                             let _ = self.audio.trigger(AudioCue::Folder, false, now_ms);
                         }
                         Err(err) => self.report_file_error(&dir, &err.to_string(), now_ms),
@@ -706,8 +722,8 @@ impl ZertaApp {
             }
             FilesystemAction::OpenFile(path) => self.open_file_in_viewer(&path, now_ms),
             FilesystemAction::InsertQuotedPath(path) => {
-                let path_str = path.to_string_lossy();
-                match shell_quote_posix(&path_str) {
+                let dialect = self.active_shell_dialect();
+                match quote_path_for_shell(&path, dialect) {
                     Ok(quoted) => {
                         let _ = self.terminals.send_text(active, &quoted);
                         let _ = self.audio.trigger(
@@ -817,8 +833,8 @@ impl ZertaApp {
                 }
             }
             ModalAction::InsertQuotedPath(path) => {
-                let path_str = path.to_string_lossy();
-                match shell_quote_posix(&path_str) {
+                let dialect = self.active_shell_dialect();
+                match quote_path_for_shell(&path, dialect) {
                     Ok(quoted) => {
                         let active = self.terminals.active_tab();
                         let _ = self.terminals.send_text(active, &quoted);
@@ -924,26 +940,56 @@ impl ZertaApp {
                 }
             }
             ModalAction::CheckForUpdates => {
-                // Strictly opt-in update check (`CFG-06`, disabled by default)
-                const DEFAULT_RELEASES_URL: &str =
-                    "https://api.github.com/repos/Verdamt/Zerta/releases/latest";
-                let msg = match self.config.privacy.check_update_check_allowed() {
-                    Ok(()) => match validate_external_url(DEFAULT_RELEASES_URL) {
-                        Ok(url) => format!(
-                            "ZERTA v{VERSION} (Rust Native)\nOpt-in HTTPS endpoint verified: {url}\n(Local release is current; zero unsolicited startup requests.)"
+                // Strictly opt-in update check (`CFG-06`, disabled by default; zero startup traffic)
+                if let Err(err) = self.config.privacy.check_update_check_allowed() {
+                    self.hud.modals.open(
+                        ModalKind::Info,
+                        "Update Checker",
+                        Some(format!("v{VERSION}")),
+                        ModalContent::Message(format!(
+                            "Update checks disabled by offline-first privacy policy: {}",
+                            redact_text(&err.to_string())
+                        )),
+                    );
+                } else if self.pending_update_check.is_some() {
+                    self.hud.modals.open(
+                        ModalKind::Info,
+                        "Update Checker",
+                        Some(format!("v{VERSION}")),
+                        ModalContent::Message(
+                            "An opt-in HTTPS update check is already in progress...".to_owned(),
                         ),
-                        Err(err) => format!("Rejected invalid update endpoint: {err}"),
-                    },
-                    Err(err) => {
-                        format!("Update checks disabled by offline-first privacy policy: {err}")
-                    }
-                };
-                self.hud.modals.open(
-                    ModalKind::Info,
-                    "Update Checker",
-                    Some(format!("v{VERSION}")),
-                    ModalContent::Message(msg),
-                );
+                    );
+                } else if let Some(ref rt) = self.telemetry_runtime {
+                    let (tx, rx) = mpsc::channel();
+                    self.pending_update_check = Some(rx);
+                    let policy = self.config.privacy.clone();
+                    let repaint_ctx = ctx.clone();
+                    rt.spawn(async move {
+                        let outcome =
+                            check_latest_release(&policy, VERSION, DEFAULT_RELEASES_API_URL).await;
+                        let _ = tx.send(outcome);
+                        repaint_ctx.request_repaint();
+                    });
+                    self.hud.modals.open(
+                        ModalKind::Info,
+                        "Update Checker",
+                        Some(format!("v{VERSION}")),
+                        ModalContent::Message(format!(
+                            "Checking {DEFAULT_RELEASES_API_URL} over HTTPS..."
+                        )),
+                    );
+                } else {
+                    self.hud.modals.open(
+                        ModalKind::Warning,
+                        "Update Checker",
+                        Some(format!("v{VERSION}")),
+                        ModalContent::Message(
+                            "Failed to check for updates: background async runtime unavailable."
+                                .to_owned(),
+                        ),
+                    );
+                }
             }
             ModalAction::OpenModal { kind, title, body } => {
                 self.hud
@@ -1073,6 +1119,61 @@ impl eframe::App for ZertaApp {
 
         if self.config.nocursor {
             ctx.set_cursor_icon(CursorIcon::None);
+        }
+
+        // Poll completion of any user-initiated opt-in HTTPS update check
+        if let Some(ref rx) = self.pending_update_check {
+            match rx.try_recv() {
+                Ok(outcome) => {
+                    self.pending_update_check = None;
+                    let (kind, msg) = match outcome {
+                        UpdateCheckOutcome::UpToDate { current, latest } => (
+                            ModalKind::Info,
+                            format!("ZERTA v{current} is up to date (latest release: {latest})."),
+                        ),
+                        UpdateCheckOutcome::UpdateAvailable {
+                            current,
+                            latest,
+                            release_url,
+                        } => (
+                            ModalKind::Info,
+                            format!(
+                                "A newer ZERTA release is available!\n\nCurrent: v{current}\nLatest:  {latest}\nRelease: {release_url}"
+                            ),
+                        ),
+                        UpdateCheckOutcome::DisabledByPolicy(reason) => (
+                            ModalKind::Info,
+                            format!(
+                                "Update checks disabled by offline-first privacy policy: {}",
+                                redact_text(&reason)
+                            ),
+                        ),
+                        UpdateCheckOutcome::Failed(reason) => (
+                            ModalKind::Warning,
+                            format!("Failed to check for updates: {}", redact_text(&reason)),
+                        ),
+                    };
+                    self.hud.modals.open(
+                        kind,
+                        "Update Checker",
+                        Some(format!("v{VERSION}")),
+                        ModalContent::Message(msg),
+                    );
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.pending_update_check = None;
+                    self.hud.modals.open(
+                        ModalKind::Warning,
+                        "Update Checker",
+                        Some(format!("v{VERSION}")),
+                        ModalContent::Message(
+                            "Failed to check for updates: background check task exited unexpectedly."
+                                .to_owned(),
+                        ),
+                    );
+                }
+            }
         }
 
         for event in self.terminals.poll_lifecycle_and_proc() {

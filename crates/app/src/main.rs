@@ -17,9 +17,11 @@ use crate::instance_lock::SingleInstanceLock;
 use clap::{Parser, ValueEnum};
 use egui::{IconData, ViewportBuilder};
 use egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::EnvFilter;
 use zerta_configuration::{
     discover_custom_fonts, load_theme, AppConfig, AppPaths, RendererBackend, ShortcutsConfig,
@@ -27,6 +29,7 @@ use zerta_configuration::{
 use zerta_core::{
     audio::is_audio_feature_compiled, StateDb, BINARY_NAME, PRODUCT_NAME, VERSION, WINDOW_TITLE,
 };
+use zerta_security::redact_text;
 use zerta_ui::ResolvedVisualTheme;
 
 /// CLI override for GPU rendering backend.
@@ -88,11 +91,40 @@ struct Cli {
     check_config: bool,
 }
 
+/// `tracing` writer that scrubs sensitive secrets via [`zerta_security::redact_text`]
+/// before forwarding log lines to stderr.
+struct RedactingStderrWriter;
+
+struct RedactingStderrGuard;
+
+impl Write for RedactingStderrGuard {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let raw = String::from_utf8_lossy(buf);
+        let scrubbed = redact_text(&raw);
+        let mut stderr = io::stderr().lock();
+        stderr.write_all(scrubbed.as_bytes())?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        io::stderr().lock().flush()
+    }
+}
+
+impl<'a> MakeWriter<'a> for RedactingStderrWriter {
+    type Writer = RedactingStderrGuard;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        RedactingStderrGuard
+    }
+}
+
 fn init_logging() {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     let _ = tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_target(false)
+        .with_writer(RedactingStderrWriter)
         .try_init();
 }
 

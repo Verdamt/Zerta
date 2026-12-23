@@ -24,6 +24,11 @@
   <url type="homepage">https://github.com/Verdamt/Zerta</url>
   <url type="bugtracker">https://github.com/Verdamt/Zerta/issues</url>
   <releases>
+    <release version="0.1.1" date="2026-12-23">
+      <description>
+        <p>Security hardening release: fixes nested bracketed-paste sanitization, adds fish-aware shell quoting and fail-closed unsupported-file path insertion, preserves file permissions during atomic saves, implements real opt-in HTTPS release checking, wires active secret redaction into logs and error modals, pins release tooling with SHA-256 verification, and updates ZERTA application icons.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-22">
       <description>
         <p>Initial v0.1.0 release with full terminal, monitoring, 3D globe, filesystem, viewers, virtual keyboard, boot intro, and optional native audio SFX.</p>

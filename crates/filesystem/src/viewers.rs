@@ -29,6 +29,12 @@ const MAX_DECODE_IMAGE_ALLOC_BYTES: u64 = 64 * 1024 * 1024;
 /// Maximum rendered PDF page width or height in pixels (prevents giant MediaBox OOM).
 const MAX_PDF_RENDER_DIM: f32 = 4096.0;
 
+/// Maximum page count permitted when opening an in-process PDF document.
+const MAX_PDF_PAGES: usize = 2_000;
+
+/// Maximum raw XML size permitted for in-process SVG preview (2 MiB cap).
+const MAX_SVG_VIEWER_BYTES: usize = 2 * 1024 * 1024;
+
 static ATOMIC_SAVE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Viewer category resolved from extension + content magic bytes.
@@ -87,6 +93,11 @@ impl PdfDocument {
         let pdf = Pdf::new(Arc::new(bytes))
             .map_err(|err| FsError::Viewer(format!("failed to parse PDF: {err:?}")))?;
         let page_count = pdf.pages().len();
+        if page_count > MAX_PDF_PAGES {
+            return Err(FsError::Viewer(format!(
+                "refusing oversized PDF ({page_count} pages, max {MAX_PDF_PAGES})"
+            )));
+        }
         Ok(Self {
             path: validated.canonical_path,
             pdf,
@@ -394,8 +405,20 @@ pub fn decode_image_rgba(
         .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
 
     if is_svg {
+        if bytes.len() > MAX_SVG_VIEWER_BYTES {
+            return Err(FsError::Viewer(format!(
+                "refusing oversized SVG ({} bytes, max {MAX_SVG_VIEWER_BYTES})",
+                bytes.len()
+            )));
+        }
         let xml = String::from_utf8(bytes)
             .map_err(|_| FsError::Viewer("SVG file is not valid UTF-8".to_owned()))?;
+        let upper = xml.to_ascii_uppercase();
+        if upper.contains("<!ENTITY") || upper.contains("<!DOCTYPE") {
+            return Err(FsError::Viewer(
+                "refusing SVG with XML DTD/ENTITY declarations".to_owned(),
+            ));
+        }
         let raster = render_svg_to_rgba(&xml, max_dim, max_dim)
             .ok_or_else(|| FsError::Viewer("failed to rasterize SVG image".to_owned()))?;
         return Ok(DecodedRgbaImage {
@@ -675,5 +698,16 @@ trailer << /Size 4 /Root 1 0 R >>\nstartxref\n183\n%%EOF\n";
             matches!(res, Err(FsError::Viewer(_))),
             "30000x30000 PNG bomb must be rejected before full decode"
         );
+
+        let entity_svg = dir.path().join("entity.svg");
+        std::fs::write(
+            &entity_svg,
+            r#"<!DOCTYPE svg [<!ENTITY lol "lol">]><svg xmlns="http://www.w3.org/2000/svg"/>"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            decode_image_rgba(&entity_svg, 1024 * 1024, 512),
+            Err(FsError::Viewer(_))
+        ));
     }
 }

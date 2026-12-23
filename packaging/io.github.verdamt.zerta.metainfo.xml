@@ -24,6 +24,11 @@
   <url type="homepage">https://github.com/Verdamt/Zerta</url>
   <url type="bugtracker">https://github.com/Verdamt/Zerta/issues</url>
   <releases>
+    <release version="0.1.2" date="2026-12-23">
+      <description>
+        <p>Micro-hardening security patch: upgrades paste sanitization to a strict character allowlist, blocks directory-click PTY injection into non-shell processes (vim, ssh, sudo) and unsupported shells, switches opt-in update checks to rate-limit-free GitHub HEAD redirects, guards image/SVG/PDF previews against decompression bombs and XML DTD/ENTITY payloads, and strengthens best-effort secret redaction for JWTs, PEM keys, CLI flags, and spaced JSON/YAML/header values.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-23">
       <description>
         <p>Security hardening release: fixes nested bracketed-paste sanitization, adds fish-aware shell quoting and fail-closed unsupported-file path insertion, preserves file permissions during atomic saves, implements real opt-in HTTPS release checking, wires active secret redaction into logs and error modals, pins release tooling with SHA-256 verification, and updates ZERTA application icons.</p>

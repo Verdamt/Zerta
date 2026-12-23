@@ -5440,7 +5440,7 @@ dependencies = [
 
 [[package]]
 name = "zerta-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "clap",
  "eframe",
@@ -5464,7 +5464,7 @@ dependencies = [
 
 [[package]]
 name = "zerta-configuration"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "directories",
  "serde",
@@ -5478,7 +5478,7 @@ dependencies = [
 
 [[package]]
 name = "zerta-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "jiff",
  "rodio",
@@ -5491,7 +5491,7 @@ dependencies = [
 
 [[package]]
 name = "zerta-filesystem"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "hayro",
  "image",
@@ -5513,7 +5513,7 @@ dependencies = [
 
 [[package]]
 name = "zerta-keyboard"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -5525,7 +5525,7 @@ dependencies = [
 
 [[package]]
 name = "zerta-network-monitor"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "maxminddb",
  "rustls",
@@ -5545,7 +5545,7 @@ dependencies = [
 
 [[package]]
 name = "zerta-security"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "tempfile",
@@ -5555,7 +5555,7 @@ dependencies = [
 
 [[package]]
 name = "zerta-system-monitor"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "serde",
  "sysinfo",
@@ -5565,7 +5565,7 @@ dependencies = [
 
 [[package]]
 name = "zerta-terminal"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "alacritty_terminal",
  "parking_lot",
@@ -5580,7 +5580,7 @@ dependencies = [
 
 [[package]]
 name = "zerta-ui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bytemuck",
  "egui",

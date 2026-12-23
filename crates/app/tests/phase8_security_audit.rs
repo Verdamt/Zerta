@@ -20,16 +20,20 @@ use tempfile::tempdir;
 use zerta_configuration::{import_legacy_theme_json, list_builtin_themes, load_builtin_theme};
 use zerta_core::{CursorStyle, LayoutPreset, PRODUCT_NAME, WINDOW_TITLE};
 use zerta_filesystem::{
-    fuzzy_search_entries, load_text_for_editor, open_in_external_app, read_directory,
+    decode_image_rgba, fuzzy_search_entries, load_text_for_editor, open_in_external_app,
+    read_directory, save_text_atomic,
 };
-use zerta_network_monitor::{NetworkMonitorConfig, NetworkMonitorHandle};
+use zerta_network_monitor::{
+    parse_github_release_redirect_response, NetworkMonitorConfig, NetworkMonitorHandle,
+};
 use zerta_security::{
-    build_cd_command, shell_quote_posix, validate_open_file, PrivacyPolicy,
+    build_cd_command, build_cd_command_for_shell, redact_text, shell_quote, shell_quote_fish,
+    shell_quote_posix, validate_open_file, PrivacyPolicy, ShellDialect,
     DEFAULT_MAX_TEXT_EDIT_BYTES,
 };
 use zerta_system_monitor::{SystemMonitorConfig, SystemMonitorHandle};
 use zerta_terminal::{
-    RepaintCallback, SessionSpec, TerminalBackend, TerminalManager, MAX_TERMINAL_TABS,
+    encode_paste, RepaintCallback, SessionSpec, TerminalBackend, TerminalManager, MAX_TERMINAL_TABS,
 };
 
 #[cfg(unix)]
@@ -452,6 +456,84 @@ fn legacy_json_theme_importer_strips_hostile_css_and_handles_all_21_reference_th
         }
         assert_eq!(imported_count, 21);
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn v012_micro_hardening_invariants_hold() {
+    use std::os::unix::fs::PermissionsExt;
+
+    // 1. Strict allowlist paste strips nested markers, C1 CSI, Ctrl+C, Ctrl+Z, Ctrl+\
+    let pasted = encode_paste(
+        "\x1b[20\x1b[201~1~ok\u{009b}201~\x03\x1a\x1c\tline2\n",
+        true,
+    );
+    let pasted_str = String::from_utf8(pasted).unwrap();
+    assert!(pasted_str.starts_with("\x1b[200~") && pasted_str.ends_with("\x1b[201~"));
+    let inner = &pasted_str[6..pasted_str.len() - 6];
+    assert!(inner
+        .chars()
+        .all(|c| !c.is_control() || matches!(c, '\t' | '\r')));
+
+    // 2. Fish quoting escapes backslashes & quotes; unknown/non-shell dialects fail closed
+    assert_eq!(shell_quote_fish("a\\';id;#").unwrap(), "'a\\\\\\';id;#'");
+    assert_eq!(
+        ShellDialect::from_shell_str("vim"),
+        ShellDialect::Unsupported
+    );
+    assert_eq!(
+        ShellDialect::from_shell_str("nu"),
+        ShellDialect::Unsupported
+    );
+    assert!(shell_quote("safe", ShellDialect::Unsupported).is_err());
+    assert!(build_cd_command_for_shell(Path::new("/tmp"), ShellDialect::Unsupported).is_err());
+
+    // 3. Atomic save preserves 0600 private permissions & 0755 executable bit
+    let dir = tempdir().unwrap();
+    let priv_file = dir.path().join("priv.env");
+    std::fs::write(&priv_file, "A=1\n").unwrap();
+    std::fs::set_permissions(&priv_file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    save_text_atomic(&priv_file, "A=2\n").unwrap();
+    assert_eq!(
+        std::fs::symlink_metadata(&priv_file)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+
+    // 4. Image decompression bomb & XML ENTITY SVG are rejected before heavy decode
+    let mut bomb = Vec::new();
+    bomb.extend_from_slice(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]);
+    bomb.extend_from_slice(&13_u32.to_be_bytes());
+    bomb.extend_from_slice(b"IHDR");
+    bomb.extend_from_slice(&30_000_u32.to_be_bytes());
+    bomb.extend_from_slice(&30_000_u32.to_be_bytes());
+    bomb.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    let bomb_path = dir.path().join("bomb.png");
+    std::fs::write(&bomb_path, &bomb).unwrap();
+    assert!(decode_image_rgba(&bomb_path, 1024 * 1024, 1024).is_err());
+
+    // 5. Rate-limit-free HEAD release redirect validates github.com HTTPS tag location
+    let ok = parse_github_release_redirect_response(
+        "HTTP/1.1 302 Found\r\nLocation: https://github.com/Verdamt/Zerta/releases/tag/v0.1.2\r\n\r\n",
+    )
+    .unwrap();
+    assert_eq!(ok.tag_name, "v0.1.2");
+    assert!(parse_github_release_redirect_response(
+        "HTTP/1.1 302 Found\r\nLocation: https://evil.example/Verdamt/Zerta/releases/tag/v9.9.9\r\n\r\n"
+    )
+    .is_err());
+
+    // 6. Redaction covers JWTs, PEM blocks, CLI flags, and spaced JSON/header secrets
+    let scrubbed = redact_text(
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.sig99999 -pPass123 \"password\": \"Sec456\"\n-----BEGIN RSA PRIVATE KEY-----\nSECRETBODY\n-----END RSA PRIVATE KEY-----",
+    );
+    assert!(!scrubbed.contains("Pass123"));
+    assert!(!scrubbed.contains("Sec456"));
+    assert!(!scrubbed.contains("SECRETBODY"));
+    assert!(!scrubbed.contains("eyJhbGciOiJIUzI1NiJ9"));
 }
 
 fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {

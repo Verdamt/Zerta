@@ -17,7 +17,11 @@ use zerta_security::{redact_text, validate_external_url, validate_https_only_url
 /// Maximum response payload read during an opt-in external IP lookup (4 KiB safety cap).
 const MAX_EXT_IP_RESPONSE_BYTES: usize = 4096;
 
-/// Maximum response payload read during an opt-in GitHub release check (64 KiB safety cap).
+/// Maximum response header bytes read during a `HEAD` release redirect check (16 KiB —
+/// GitHub `HEAD` responses include large `content-security-policy` headers > 4 KiB).
+const MAX_UPDATE_HEAD_BYTES: usize = 16_384;
+
+/// Maximum response payload read during an opt-in GitHub release JSON check (64 KiB safety cap).
 const MAX_UPDATE_RESPONSE_BYTES: usize = 65_536;
 
 /// Official GitHub Releases redirect endpoint for rate-limit-free opt-in ZERTA update checks
@@ -325,7 +329,13 @@ pub fn parse_github_release_redirect_response(raw: &str) -> Result<ReleaseInfo, 
         })
         .ok_or_else(|| "release redirect missing Location header".to_owned())?;
 
-    let parsed = validate_https_only_url(location)
+    let resolved_location = if location.starts_with('/') {
+        format!("https://github.com{location}")
+    } else {
+        location.to_owned()
+    };
+
+    let parsed = validate_https_only_url(&resolved_location)
         .map_err(|err| format!("unsafe redirect Location URL: {err}"))?;
     if !parsed
         .host_str()
@@ -411,6 +421,7 @@ async fn https_request_bounded(
             .await
             .map_err(|err| format!("failed to flush HTTPS request: {err}"))?;
 
+        let is_head = method.eq_ignore_ascii_case("HEAD");
         let mut buf = Vec::with_capacity(4096);
         let mut chunk = [0_u8; 4096];
         loop {
@@ -426,6 +437,9 @@ async fn https_request_bounded(
                 break;
             }
             buf.extend_from_slice(&chunk[..n.min(remaining)]);
+            if is_head && buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
         }
 
         Ok::<String, String>(String::from_utf8_lossy(&buf).into_owned())
@@ -468,7 +482,15 @@ pub async fn check_latest_release(
             .ends_with("/releases/latest");
 
     let release = if use_head_redirect {
-        match https_request_bounded("HEAD", &parsed, "*/*", 8192, Duration::from_secs(6)).await {
+        match https_request_bounded(
+            "HEAD",
+            &parsed,
+            "*/*",
+            MAX_UPDATE_HEAD_BYTES,
+            Duration::from_secs(6),
+        )
+        .await
+        {
             Ok(raw) => match parse_github_release_redirect_response(&raw) {
                 Ok(info) => info,
                 Err(err) => return UpdateCheckOutcome::Failed(redact_text(&err)),
@@ -605,6 +627,21 @@ mod tests {
 
         let not_found = "HTTP/1.1 404 Not Found\r\n\r\n";
         assert!(parse_github_release_redirect_response(not_found).is_err());
+
+        let relative_redirect = "HTTP/1.1 302 Found\r\n\
+            Location: /Verdamt/Zerta/releases/tag/v0.1.2\r\n\r\n";
+        let rel_info =
+            parse_github_release_redirect_response(relative_redirect).unwrap_or_else(|_| {
+                ReleaseInfo {
+                    tag_name: String::new(),
+                    html_url: String::new(),
+                }
+            });
+        assert_eq!(rel_info.tag_name, "v0.1.2");
+        assert_eq!(
+            rel_info.html_url,
+            "https://github.com/Verdamt/Zerta/releases/tag/v0.1.2"
+        );
     }
 
     #[test]

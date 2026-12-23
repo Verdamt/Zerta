@@ -14,13 +14,14 @@ const SENSITIVE_KEY_MARKERS: [&str; 10] = [
     "COOKIE",
 ];
 
-/// Returns `true` if an environment variable or config key name likely stores sensitive secrets.
+/// Returns `true` if an environment variable, HTTP header, or config key name likely stores
+/// sensitive secrets (normalizing `-` and `_` separators).
 #[must_use]
 pub fn is_sensitive_key(key: &str) -> bool {
-    let upper = key.to_ascii_uppercase();
+    let normalized = key.to_ascii_uppercase().replace('-', "_");
     SENSITIVE_KEY_MARKERS
         .iter()
-        .any(|marker| upper.contains(marker))
+        .any(|marker| normalized.contains(marker))
 }
 
 /// Returns a safely formatted `"KEY=value"` string with sensitive values masked.
@@ -149,6 +150,11 @@ fn redact_single_line(line: &str) -> String {
         idx += tok_len;
 
         if redact_next {
+            if tok.eq_ignore_ascii_case("bearer") || tok.eq_ignore_ascii_case("basic") {
+                // Keep auth scheme prefix (`Authorization: Bearer <secret>`) and redact the token next.
+                out.push_str(tok);
+                continue;
+            }
             redact_next = false;
             out.push_str(REDACTED_PLACEHOLDER);
             continue;
@@ -173,20 +179,32 @@ fn redact_single_line(line: &str) -> String {
             continue;
         }
 
-        if let Some((k, _v)) = tok.split_once('=') {
+        if let Some((k, v)) = tok.split_once('=') {
             if is_sensitive_key(k) {
-                out.push_str(k);
-                out.push('=');
-                out.push_str(REDACTED_PLACEHOLDER);
+                if v.is_empty() {
+                    redact_next = true;
+                    out.push_str(tok);
+                } else {
+                    out.push_str(k);
+                    out.push('=');
+                    out.push_str(REDACTED_PLACEHOLDER);
+                }
                 continue;
             }
         }
 
         if let Some((k, v)) = tok.split_once(':') {
-            if !v.is_empty() && is_sensitive_key(k) && !v.starts_with("//") {
-                out.push_str(k);
-                out.push(':');
-                out.push_str(REDACTED_PLACEHOLDER);
+            if is_sensitive_key(k) && !v.starts_with("//") {
+                if v.is_empty() {
+                    // Handles spaced JSON/YAML/HTTP header secrets: `"password": "secret"`,
+                    // `api_key: supersecret`, `X-Api-Key: secret123`.
+                    redact_next = true;
+                    out.push_str(tok);
+                } else {
+                    out.push_str(k);
+                    out.push(':');
+                    out.push_str(REDACTED_PLACEHOLDER);
+                }
                 continue;
             }
         }
@@ -286,5 +304,13 @@ mod tests {
             "mysql -u root -p[REDACTED] --password [REDACTED] --token [REDACTED] [REDACTED]"
         ));
         assert!(scrubbed.ends_with("\nafter ok"));
+
+        // JSON/YAML/HTTP header key with whitespace after colon (`"password": "secret"`)
+        let spaced = "{\"password\": \"JsonSecret123\", \"ok\": true}\nX-Api-Key: HeaderSecret456";
+        let scrubbed_spaced = redact_text(spaced);
+        assert!(!scrubbed_spaced.contains("JsonSecret123"));
+        assert!(!scrubbed_spaced.contains("HeaderSecret456"));
+        assert!(scrubbed_spaced.contains("\"password\": [REDACTED]"));
+        assert!(scrubbed_spaced.contains("X-Api-Key: [REDACTED]"));
     }
 }

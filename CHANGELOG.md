@@ -2,6 +2,15 @@
 
 All notable changes to **ZERTA** will be documented in this file.
 
+## [0.1.2] - 2026-12-23
+
+### Security (Micro-Hardening Pass)
+- **Strict allowlist paste filter (`crates/terminal/src/input.rs`):** Upgraded `encode_paste` from a control-character blocklist to a strict allowlist (printable Unicode scalars plus `\t` and `\r` after fixed-point marker stripping), additionally blocking `Ctrl+Z` (`0x1a`), `Ctrl+\` (`0x1c`), `BEL`, `DEL`, and all C0/C1 control characters.
+- **Non-shell PTY guard & fail-closed shell dialect (`crates/security/src/shell.rs`, `crates/terminal/src/session.rs`, `crates/app/src/app.rs`):** Added `ShellDialect::Unsupported` (fail-closed for non-POSIX/non-fish shells such as `nu`, `tcsh`, `csh`, `pwsh`) and `TerminalManager::active_foreground_process()`. Directory clicks while a non-shell process (`vim`, `ssh`, `sudo`, etc.) owns the foreground automatically navigate detached in the explorer instead of injecting `cd` into the PTY, while subshell transitions (e.g. `bash` → `fish`) dynamically switch quoting rules.
+- **Rate-limit-free opt-in update check (`crates/network_monitor/src/probes.rs`, `crates/app/src/app.rs`):** Switched opt-in update checks from unauthenticated `api.github.com` (60 req/hr IP cap) to `HEAD https://github.com/Verdamt/Zerta/releases/latest` (16 KiB header cap, early stop at `\r\n\r\n`, strict `github.com` HTTPS redirect host validation).
+- **Image/SVG/PDF DoS & decompression-bomb guards (`crates/filesystem/src/viewers.rs`):** Replaced direct `image::load_from_memory` with `ImageReader::with_guessed_format()` + pre-decode `Limits` (`max_alloc = 64 MiB`, max `16384×16384`) and `into_dimensions()` check; added SVG 2 MiB size & `<!ENTITY`/`<!DOCTYPE` rejection; capped `PdfDocument` to `2,000` pages and `4096×4096` max rendered pixmap dimensions.
+- **Stronger best-effort secret redaction (`crates/security/src/redaction.rs`):** Added detection for JWT tokens (`eyJ...`), multi-line PEM private key blocks (`-----BEGIN ... PRIVATE KEY-----`), CLI secret flags (`-pSecret`, `--password`, `--token`, `--api-key`, `--secret`), and spaced JSON/YAML/HTTP header secrets (`"password": "..."`, `X-Api-Key: ...`).
+
 ## [0.1.1] - 2026-12-23
 
 ### Security

@@ -1,0 +1,50 @@
+name = "nord-slate"
+layout_preset = "command"
+
+[colors]
+r = 136
+g = 192
+b = 208
+black = "#0d1117"
+light_black = "#121822"
+grey = "#243044"
+red = "#bf616a"
+yellow = "#ebcb8b"
+
+[colors.ansi]
+black = "#1b2230"
+red = "#bf616a"
+green = "#a3be8c"
+yellow = "#ebcb8b"
+blue = "#81a1c1"
+magenta = "#b48ead"
+cyan = "#88c0d0"
+white = "#d8dee9"
+bright_black = "#4c566a"
+bright_red = "#d0767f"
+bright_green = "#b8d2a2"
+bright_yellow = "#f3d8a0"
+bright_blue = "#95b4d4"
+bright_magenta = "#c7a3c0"
+bright_cyan = "#9ed3e2"
+bright_white = "#eceff4"
+
+[typography]
+font_main = "Saira Medium"
+font_main_light = "Saira Light"
+
+[terminal]
+font_family = "Fira Mono"
+cursor_style = "bar"
+cursor_blink = true
+foreground = "#e5e9f0"
+background = "#121822"
+cursor = "#88c0d0"
+cursor_accent = "#121822"
+selection = "rgba(136,192,208,0.26)"
+
+[globe]
+base = "#162030"
+marker = "#88c0d0"
+pin = "#eceff4"
+satellite = "#a3be8c"

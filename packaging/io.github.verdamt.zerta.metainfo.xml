@@ -2,14 +2,16 @@
 <component type="desktop-application">
   <id>io.github.verdamt.zerta</id>
   <name>ZERTA</name>
-  <summary>Rust-native sci-fi desktop terminal emulator, system monitor, and virtual keyboard</summary>
+  <summary>Offline-first Rust-native security cockpit terminal emulator</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
   <description>
     <p>
-      ZERTA is an independent, Rust-native, security-hardened sci-fi desktop terminal
-      emulator, real-time system and network monitor with a 3D WGSL World View globe,
-      CWD-synchronized filesystem browser with built-in viewers, and 19-layout virtual keyboard.
+      ZERTA is an independent, Rust-native, offline-first security cockpit terminal
+      emulator featuring the VERDAMT Obsidian workspace, collapsible Inspector Rail
+      (real-time system/network telemetry, on-demand 3D WGSL Obsidian Globe,
+      CWD-synchronized filesystem explorer with safe built-in viewers, and security posture radar),
+      and a keyboard-first Ctrl+Shift+P Command Palette.
     </p>
     <p>
       Built natively with Rust, egui, wgpu, portable-pty, and alacritty_terminal with
@@ -24,6 +26,11 @@
   <url type="homepage">https://github.com/Verdamt/Zerta</url>
   <url type="bugtracker">https://github.com/Verdamt/Zerta/issues</url>
   <releases>
+    <release version="0.1.3" date="2026-12-23">
+      <description>
+        <p>Phase 3A UI evolution: introduces the VERDAMT Obsidian visual identity and 5 curated themes (verdamt-obsidian default), replaces the legacy multi-column layout with Zerta Command + collapsible Inspector Rail (SYS/GLOBE/FILES/RADAR) and Zen focus mode, adds the terminal-safe Ctrl+Shift+P Command Palette, upgrades the boot screen to a sub-second emblem calibration intro skippable with any key, gates 3D WGSL Globe GPU redraws strictly on demand, and permanently removes the virtual keyboard.</p>
+      </description>
+    </release>
     <release version="0.1.2" date="2026-12-23">
       <description>
         <p>Micro-hardening security patch: upgrades paste sanitization to a strict character allowlist, blocks directory-click PTY injection into non-shell processes (vim, ssh, sudo) and unsupported shells, switches opt-in update checks to rate-limit-free GitHub HEAD redirects, guards image/SVG/PDF previews against decompression bombs and XML DTD/ENTITY payloads, and strengthens best-effort secret redaction for JWTs, PEM keys, CLI flags, and spaced JSON/YAML/header values.</p>

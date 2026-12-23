@@ -1,0 +1,50 @@
+name = "stealth-mono"
+layout_preset = "command"
+
+[colors]
+r = 196
+g = 204
+b = 216
+black = "#050608"
+light_black = "#090b0e"
+grey = "#20252e"
+red = "#d95b5b"
+yellow = "#d4b46a"
+
+[colors.ansi]
+black = "#14171d"
+red = "#d95b5b"
+green = "#7ac29a"
+yellow = "#d4b46a"
+blue = "#7a9bc4"
+magenta = "#a98ec4"
+cyan = "#7db5bd"
+white = "#cdd4de"
+bright_black = "#4e5664"
+bright_red = "#ec7a7a"
+bright_green = "#95d6b2"
+bright_yellow = "#e6ca86"
+bright_blue = "#97b4d9"
+bright_magenta = "#c2aad9"
+bright_cyan = "#98cdd4"
+bright_white = "#f2f5fa"
+
+[typography]
+font_main = "Saira Medium"
+font_main_light = "Saira Light"
+
+[terminal]
+font_family = "Fira Mono"
+cursor_style = "bar"
+cursor_blink = true
+foreground = "#e6ebf2"
+background = "#090b0e"
+cursor = "#c4ccd8"
+cursor_accent = "#090b0e"
+selection = "rgba(196,204,216,0.24)"
+
+[globe]
+base = "#141820"
+marker = "#c4ccd8"
+pin = "#f2f5fa"
+satellite = "#7ac29a"

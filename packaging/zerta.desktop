@@ -2,8 +2,8 @@
 Version=1.0
 Type=Application
 Name=ZERTA
-GenericName=Sci-Fi Terminal Emulator
-Comment=Rust-native sci-fi desktop terminal emulator, system monitor, and virtual keyboard
+GenericName=Security Cockpit Terminal
+Comment=Offline-first Rust-native security cockpit terminal emulator with telemetry and 3D Obsidian Globe
 TryExec=zerta
 Exec=zerta
 Icon=zerta
@@ -11,7 +11,7 @@ Terminal=false
 StartupNotify=true
 StartupWMClass=zerta
 Categories=System;TerminalEmulator;Monitor;
-Keywords=zerta;terminal;shell;edex;monitor;sci-fi;
+Keywords=zerta;terminal;shell;security;monitor;verdamt;
 Actions=Windowed;OpenGL;NoIntro;
 
 [Desktop Action Windowed]

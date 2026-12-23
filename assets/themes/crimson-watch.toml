@@ -1,0 +1,50 @@
+name = "crimson-watch"
+layout_preset = "command"
+
+[colors]
+r = 224
+g = 82
+b = 82
+black = "#090507"
+light_black = "#110a0d"
+grey = "#331e26"
+red = "#f26464"
+yellow = "#e8b366"
+
+[colors.ansi]
+black = "#1c1116"
+red = "#e05252"
+green = "#78bf96"
+yellow = "#e8b366"
+blue = "#799cc4"
+magenta = "#c484a9"
+cyan = "#7cb5be"
+white = "#eadde2"
+bright_black = "#614450"
+bright_red = "#f57676"
+bright_green = "#95d6b0"
+bright_yellow = "#f5c984"
+bright_blue = "#96b5d8"
+bright_magenta = "#dba0c2"
+bright_cyan = "#98ccd4"
+bright_white = "#faf2f5"
+
+[typography]
+font_main = "Saira Medium"
+font_main_light = "Saira Light"
+
+[terminal]
+font_family = "Fira Mono"
+cursor_style = "block"
+cursor_blink = true
+foreground = "#f2e6ea"
+background = "#110a0d"
+cursor = "#e05252"
+cursor_accent = "#110a0d"
+selection = "rgba(224,82,82,0.30)"
+
+[globe]
+base = "#1f1218"
+marker = "#e05252"
+pin = "#faf2f5"
+satellite = "#e8b366"

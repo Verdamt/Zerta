@@ -200,7 +200,7 @@ fn remap_proprietary_font(font: &str, replacement: &str, warnings: &mut Vec<Stri
 
 fn classify_legacy_css(inject_css: Option<&str>) -> (LayoutPreset, Option<String>) {
     let Some(css) = inject_css.map(str::trim).filter(|s| !s.is_empty()) else {
-        return (LayoutPreset::Standard, None);
+        return (LayoutPreset::Command, None);
     };
 
     let compact: String = css.chars().filter(|c| !c.is_whitespace()).collect();
@@ -209,42 +209,26 @@ fn classify_legacy_css(inject_css: Option<&str>) -> (LayoutPreset, Option<String
             && compact.contains("div#fs_space_bar{display:none}"))
     {
         return (
-            LayoutPreset::Focus,
-            Some("Mapped legacy injectCSS to declarative `focus` layout preset".to_owned()),
+            LayoutPreset::Zen,
+            Some("Mapped legacy injectCSS to declarative `zen` layout preset".to_owned()),
         );
     }
-    if compact.contains("section#mod_column_right{left:28.5vh") {
-        return (
-            LayoutPreset::Disrupted,
-            Some("Mapped legacy injectCSS to declarative `disrupted` layout preset".to_owned()),
-        );
-    }
-    if compact.contains("section#keyboard{display:none") {
-        return (
-            LayoutPreset::NoType,
-            Some("Mapped legacy injectCSS to declarative `no_type` layout preset".to_owned()),
-        );
-    }
-    if compact.contains("section#filesystem{display:none")
-        && compact.contains("section#keyboard{width:100vw")
+    if compact.contains("section#mod_column_right{left:28.5vh")
+        || compact.contains("section#keyboard{display:none")
+        || (compact.contains("section#filesystem{display:none")
+            && compact.contains("section#keyboard{width:100vw"))
+        || (compact.contains("section#filesystem{left:55vw")
+            && compact.contains("section#keyboard{right:44vw"))
     {
         return (
-            LayoutPreset::FullType,
-            Some("Mapped legacy injectCSS to declarative `full_type` layout preset".to_owned()),
-        );
-    }
-    if compact.contains("section#filesystem{left:55vw")
-        && compact.contains("section#keyboard{right:44vw")
-    {
-        return (
-            LayoutPreset::TypeLeft,
-            Some("Mapped legacy injectCSS to declarative `type_left` layout preset".to_owned()),
+            LayoutPreset::Command,
+            Some("Mapped legacy injectCSS to declarative `command` layout preset".to_owned()),
         );
     }
 
     (
-        LayoutPreset::Standard,
-        Some("Ignored unrecognized arbitrary injectCSS for security; defaulted to `standard` layout preset".to_owned()),
+        LayoutPreset::Command,
+        Some("Ignored unrecognized arbitrary injectCSS for security; defaulted to `command` layout preset".to_owned()),
     )
 }
 
@@ -264,7 +248,7 @@ mod tests {
         }"##;
 
         let imported = import_legacy_theme_json("custom", json).unwrap();
-        assert_eq!(imported.theme.layout_preset, LayoutPreset::Standard);
+        assert_eq!(imported.theme.layout_preset, LayoutPreset::Command);
         assert_eq!(imported.theme.typography.font_main, "Saira Medium");
         assert_eq!(imported.theme.typography.font_main_light, "Saira Light");
         assert!(imported
@@ -283,7 +267,17 @@ mod tests {
             "injectCSS": "section#main_shell{position:relative;left:29vh;}section#mod_column_right{left:28.5vh!important;}"
         }"##;
         let res = import_legacy_theme_json("tron-disrupted", disrupted).unwrap();
-        assert_eq!(res.theme.layout_preset, LayoutPreset::Disrupted);
+        assert_eq!(res.theme.layout_preset, LayoutPreset::Command);
+
+        let focus_json = r##"{
+            "colors": {"r": 170, "g": 207, "b": 209, "black": "#000000", "light_black": "#05080d", "grey": "#262828"},
+            "cssvars": {"font_main": "Saira Medium", "font_main_light": "Saira Light"},
+            "terminal": {"fontFamily": "Fira Mono", "foreground": "#aacfd1", "background": "#05080d", "cursor": "#aacfd1"},
+            "globe": {"base": "#000000", "marker": "#aacfd1", "pin": "#aacfd1", "satellite": "#aacfd1"},
+            "injectCSS": "section#main_shell { height: 94.5%; }"
+        }"##;
+        let focus_res = import_legacy_theme_json("cyborg-focus", focus_json).unwrap();
+        assert_eq!(focus_res.theme.layout_preset, LayoutPreset::Zen);
 
         let nord_legacy = r##"{
             "colors": {

@@ -42,11 +42,11 @@ impl ResolvedVisualTheme {
         let grey = rgba_to_c32(Rgba::parse(&theme.colors.grey)?);
         let red = match &theme.colors.red {
             Some(s) => rgba_to_c32(Rgba::parse(s)?),
-            None => Color32::from_rgb(255, 45, 45),
+            None => Color32::from_rgb(224, 82, 82),
         };
         let yellow = match &theme.colors.yellow {
             Some(s) => rgba_to_c32(Rgba::parse(s)?),
-            None => Color32::from_rgb(255, 220, 40),
+            None => Color32::from_rgb(230, 184, 106),
         };
 
         let term_fg = rgba_to_c32(Rgba::parse(&theme.terminal.foreground)?);
@@ -111,7 +111,46 @@ impl ResolvedVisualTheme {
         Color32::from_rgba_unmultiplied(self.accent_rgb.r, self.accent_rgb.g, self.accent_rgb.b, a)
     }
 
-    /// Applies this theme to `egui::Context` global visuals (scrollbars, buttons, text inputs).
+    /// Crisp primary text color for UI labels and values (uses high-contrast ivory/foreground
+    /// instead of monochromatic accent wash).
+    #[must_use]
+    pub const fn text_primary(&self) -> Color32 {
+        self.term_fg
+    }
+
+    /// Secondary/muted UI text color at fractional opacity `alpha`.
+    #[must_use]
+    pub fn text_muted(&self, alpha: f32) -> Color32 {
+        let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+        Color32::from_rgba_unmultiplied(self.term_fg.r(), self.term_fg.g(), self.term_fg.b(), a)
+    }
+
+    /// Deep matte panel background slightly lifted above the canvas obsidian (`light_black`).
+    #[must_use]
+    pub fn panel_surface(&self) -> Color32 {
+        lerp_color(self.light_black, self.grey, 0.24)
+    }
+
+    /// Elevated surface tint for top bar, active tabs, pills, and floating modals.
+    #[must_use]
+    pub fn panel_elevated(&self) -> Color32 {
+        lerp_color(self.light_black, self.grey, 0.42)
+    }
+
+    /// Subtle architectural hairline border for resting panels.
+    #[must_use]
+    pub fn border_subtle(&self) -> Color32 {
+        let mixed = lerp_color(self.grey, self.accent, 0.22);
+        Color32::from_rgba_unmultiplied(mixed.r(), mixed.g(), mixed.b(), 155)
+    }
+
+    /// Healthy / offline-safe semantic green from the active theme's ANSI palette.
+    #[must_use]
+    pub const fn status_ok(&self) -> Color32 {
+        self.ansi_16[2]
+    }
+
+    /// Applies this VERDAMT Obsidian theme to `egui::Context` global visuals.
     pub fn apply_to_egui(&self, ctx: &egui::Context) {
         let mut visuals = if self.is_light_surface {
             Visuals::light()
@@ -119,44 +158,49 @@ impl ResolvedVisualTheme {
             Visuals::dark()
         };
 
-        visuals.override_text_color = Some(self.accent);
+        let surface = self.panel_surface();
+        let elevated = self.panel_elevated();
+        let text = self.text_primary();
+        let border = self.border_subtle();
+
+        visuals.override_text_color = Some(text);
         visuals.panel_fill = self.light_black;
-        visuals.window_fill = self.light_black;
+        visuals.window_fill = surface;
         visuals.extreme_bg_color = self.black;
-        visuals.faint_bg_color = self.accent_alpha(0.08);
-        visuals.window_corner_radius = CornerRadius::ZERO;
-        visuals.window_stroke = Stroke::new(1.5, self.accent);
-        visuals.selection.bg_fill = self.accent_alpha(0.45);
+        visuals.faint_bg_color = self.accent_alpha(0.07);
+        visuals.window_corner_radius = CornerRadius::same(4);
+        visuals.window_stroke = Stroke::new(1.0, self.accent_alpha(0.55));
+        visuals.selection.bg_fill = self.accent_alpha(0.32);
         visuals.selection.stroke = Stroke::new(1.0, self.accent);
 
-        visuals.widgets.noninteractive.bg_fill = self.light_black;
-        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, self.accent_alpha(0.3));
-        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, self.accent);
-        visuals.widgets.noninteractive.corner_radius = CornerRadius::ZERO;
+        visuals.widgets.noninteractive.bg_fill = surface;
+        visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, border);
+        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, text);
+        visuals.widgets.noninteractive.corner_radius = CornerRadius::same(3);
 
-        visuals.widgets.inactive.bg_fill = self.light_black;
+        visuals.widgets.inactive.bg_fill = elevated;
         visuals.widgets.inactive.weak_bg_fill = Color32::TRANSPARENT;
-        visuals.widgets.inactive.bg_stroke = Stroke::new(1.5, self.accent_alpha(0.7));
-        visuals.widgets.inactive.fg_stroke = Stroke::new(1.5, self.accent);
-        visuals.widgets.inactive.corner_radius = CornerRadius::same(2);
+        visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, border);
+        visuals.widgets.inactive.fg_stroke = Stroke::new(1.2, text);
+        visuals.widgets.inactive.corner_radius = CornerRadius::same(3);
 
-        visuals.widgets.hovered.bg_fill = self.accent_alpha(0.5);
-        visuals.widgets.hovered.weak_bg_fill = self.accent_alpha(0.45);
-        visuals.widgets.hovered.bg_stroke = Stroke::new(1.5, self.accent);
-        visuals.widgets.hovered.fg_stroke = Stroke::new(1.5, self.accent);
-        visuals.widgets.hovered.corner_radius = CornerRadius::same(2);
+        visuals.widgets.hovered.bg_fill = self.accent_alpha(0.22);
+        visuals.widgets.hovered.weak_bg_fill = self.accent_alpha(0.16);
+        visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, self.accent);
+        visuals.widgets.hovered.fg_stroke = Stroke::new(1.2, text);
+        visuals.widgets.hovered.corner_radius = CornerRadius::same(3);
 
         visuals.widgets.active.bg_fill = self.accent;
         visuals.widgets.active.weak_bg_fill = self.accent;
-        visuals.widgets.active.bg_stroke = Stroke::new(1.5, self.accent);
-        visuals.widgets.active.fg_stroke = Stroke::new(1.5, self.light_black);
-        visuals.widgets.active.corner_radius = CornerRadius::same(2);
+        visuals.widgets.active.bg_stroke = Stroke::new(1.0, self.accent);
+        visuals.widgets.active.fg_stroke = Stroke::new(1.2, self.light_black);
+        visuals.widgets.active.corner_radius = CornerRadius::same(3);
 
         ctx.set_visuals(visuals);
 
         ctx.global_style_mut(|style| {
-            style.spacing.scroll.bar_width = 8.0;
-            style.spacing.scroll.floating = false;
+            style.spacing.scroll.bar_width = 6.0;
+            style.spacing.scroll.floating = true;
             style.spacing.scroll.bar_inner_margin = 2.0;
             style.spacing.scroll.bar_outer_margin = 1.0;
             style.spacing.scroll.handle_min_length = 24.0;
@@ -174,6 +218,14 @@ fn rgba_to_c32(c: Rgba) -> Color32 {
     Color32::from_rgba_unmultiplied(c.r, c.g, c.b, c.a)
 }
 
+#[must_use]
+fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    let mix =
+        |x: u8, y: u8| -> u8 { (f32::from(x) + (f32::from(y) - f32::from(x)) * t).round() as u8 };
+    Color32::from_rgb(mix(a.r(), b.r()), mix(a.g(), b.g()), mix(a.b(), b.b()))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -181,16 +233,15 @@ mod tests {
     use zerta_configuration::{list_builtin_themes, load_builtin_theme};
 
     #[test]
-    fn resolves_all_21_builtin_themes_to_visual_tokens() {
-        for name in list_builtin_themes() {
+    fn resolves_all_5_curated_builtin_themes_to_visual_tokens() {
+        let names = list_builtin_themes();
+        assert_eq!(names.len(), 5);
+        for name in names {
             let theme = load_builtin_theme(name).unwrap();
             let resolved = ResolvedVisualTheme::from_theme(&theme).unwrap();
             assert_eq!(resolved.name, *name);
-            if *name == "interstellar" {
-                assert!(resolved.is_light_surface);
-            } else {
-                assert!(!resolved.is_light_surface);
-            }
+            assert!(!resolved.is_light_surface);
+            assert_ne!(resolved.panel_surface(), resolved.accent);
         }
     }
 }

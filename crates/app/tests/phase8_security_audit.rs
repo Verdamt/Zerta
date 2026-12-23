@@ -367,7 +367,6 @@ fn workspace_enforces_forbid_unsafe_code_and_zero_edex_user_branding() {
         "crates/system_monitor/src/lib.rs",
         "crates/network_monitor/src/lib.rs",
         "crates/filesystem/src/lib.rs",
-        "crates/keyboard/src/lib.rs",
         "crates/configuration/src/lib.rs",
         "crates/security/src/lib.rs",
     ];
@@ -415,10 +414,10 @@ fn workspace_enforces_forbid_unsafe_code_and_zero_edex_user_branding() {
 }
 
 #[test]
-fn legacy_json_theme_importer_strips_hostile_css_and_handles_all_21_reference_themes() {
-    // 1. Verify all 21 built-in ZERTA themes avoid proprietary fonts and validate cleanly
+fn legacy_json_theme_importer_strips_hostile_css_and_validates_curated_themes() {
+    // 1. Verify all 5 curated built-in ZERTA themes avoid proprietary fonts and validate cleanly
     let builtin = list_builtin_themes();
-    assert_eq!(builtin.len(), 21);
+    assert_eq!(builtin.len(), 5);
     for name in builtin {
         let theme = load_builtin_theme(name).unwrap();
         assert!(!theme.typography.font_main.contains("United Sans"));
@@ -434,7 +433,7 @@ fn legacy_json_theme_importer_strips_hostile_css_and_handles_all_21_reference_th
         "injectCSS": "@import url('https://evil.invalid/steal.css'); <script>alert(1)</script> section#keyboard { display: none; }"
     }"##;
     let imported = import_legacy_theme_json("hostile-test", hostile_json).unwrap();
-    assert_eq!(imported.theme.layout_preset, LayoutPreset::NoType);
+    assert_eq!(imported.theme.layout_preset, LayoutPreset::Command);
     assert!(!imported.warnings.is_empty());
     assert!(!imported.theme.typography.font_main.contains("United Sans"));
 

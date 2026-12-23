@@ -3,24 +3,25 @@ use crate::error::CoreError;
 use crate::{DEFAULT_TERMINAL_FONT, DEFAULT_UI_FONT_LIGHT, DEFAULT_UI_FONT_MAIN};
 use serde::{Deserialize, Serialize};
 
-/// Declarative layout presets replacing eDEX-UI's arbitrary `injectCSS` mechanism.
+/// Declarative ZERTA workstation layout presets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LayoutPreset {
-    /// Left system column (17%), center terminal (65%), right network column (17%),
-    /// bottom-left filesystem (43vw), bottom-right keyboard (55.5vw).
+    /// Default **Zerta Command** asymmetric 2-column cockpit: top tactical status bar,
+    /// wide main terminal workspace (~76%), and collapsible right Inspector Rail (~24% with
+    /// `Telemetry`, `Globe`, `Files`, and `Radar` tabs).
     #[default]
-    Standard,
-    /// Hides the virtual keyboard and expands filesystem to 100vw (`*-notype` themes).
-    NoType,
-    /// Places both system and network columns on the left, shifting terminal right (`*-disrupted` themes).
-    Disrupted,
-    /// Hides the filesystem and expands virtual keyboard to 100vw (`tron-fulltype`).
-    FullType,
-    /// Swaps bottom row: keyboard on the left, filesystem on the right (`tron-typeleft`).
-    TypeLeft,
-    /// Full-height terminal (94.5%), narrow 17% bottom-left filesystem, compact active-key indicator (`cyborg-focus`).
-    Focus,
+    #[serde(
+        alias = "standard",
+        alias = "no_type",
+        alias = "disrupted",
+        alias = "full_type",
+        alias = "type_left"
+    )]
+    Command,
+    /// Distraction-free full-bleed **Zen** terminal workspace with slim status chrome and no rail.
+    #[serde(alias = "focus")]
+    Zen,
 }
 
 /// Terminal cursor rendering style.
@@ -232,42 +233,49 @@ pub struct Theme {
 }
 
 impl Theme {
-    /// Canonical default `tron` theme using SIL OFL-1.1 Saira + Fira Mono fonts.
+    /// Canonical default **`verdamt-obsidian`** signature theme (matte obsidian, midnight navy,
+    /// antique gold accent, ivory terminal typography, and obsidian-gold 3D globe).
     #[must_use]
-    pub fn default_tron() -> Self {
+    pub fn default_verdamt_obsidian() -> Self {
         Self {
-            name: "tron".to_owned(),
-            layout_preset: LayoutPreset::Standard,
+            name: "verdamt-obsidian".to_owned(),
+            layout_preset: LayoutPreset::Command,
             colors: ThemeColors {
-                r: 170,
-                g: 207,
-                b: 209,
-                black: "#000000".to_owned(),
-                light_black: "#05080d".to_owned(),
-                grey: "#262828".to_owned(),
-                red: None,
-                yellow: None,
+                r: 200,
+                g: 175,
+                b: 126,
+                black: "#05070c".to_owned(),
+                light_black: "#080b12".to_owned(),
+                grey: "#1b2436".to_owned(),
+                red: Some("#e05252".to_owned()),
+                yellow: Some("#e0a458".to_owned()),
                 ansi: None,
             },
             typography: ThemeTypography::default(),
             terminal: TerminalTheme {
                 font_family: DEFAULT_TERMINAL_FONT.to_owned(),
-                cursor_style: CursorStyle::Block,
+                cursor_style: CursorStyle::Bar,
                 cursor_blink: true,
-                foreground: "#aacfd1".to_owned(),
-                background: "#05080d".to_owned(),
-                cursor: "#aacfd1".to_owned(),
-                cursor_accent: Some("#aacfd1".to_owned()),
-                selection: Some("rgba(170,207,209,0.3)".to_owned()),
+                foreground: "#eaeff7".to_owned(),
+                background: "#080b12".to_owned(),
+                cursor: "#c8af7e".to_owned(),
+                cursor_accent: Some("#080b12".to_owned()),
+                selection: Some("rgba(200,175,126,0.28)".to_owned()),
                 color_filter: None,
             },
             globe: GlobeTheme {
-                base: "#000000".to_owned(),
-                marker: "#aacfd1".to_owned(),
-                pin: "#aacfd1".to_owned(),
-                satellite: "#aacfd1".to_owned(),
+                base: "#101726".to_owned(),
+                marker: "#c8af7e".to_owned(),
+                pin: "#eaeff7".to_owned(),
+                satellite: "#6fc39a".to_owned(),
             },
         }
+    }
+
+    /// Backwards-compatible alias returning the default ZERTA signature theme.
+    #[must_use]
+    pub fn default_tron() -> Self {
+        Self::default_verdamt_obsidian()
     }
 
     /// Validates all colors, typography fields, and terminal filter pipelines.
@@ -316,15 +324,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_tron_theme_validates_and_resolves_palette() {
-        let theme = Theme::default_tron();
+    fn default_verdamt_obsidian_theme_validates_and_resolves_palette() {
+        let theme = Theme::default_verdamt_obsidian();
         theme.validate().unwrap();
+        assert_eq!(theme.name, "verdamt-obsidian");
+        assert_eq!(theme.layout_preset, LayoutPreset::Command);
         assert_eq!(theme.typography.font_main, "Saira Medium");
         assert_eq!(theme.typography.font_main_light, "Saira Light");
         assert_eq!(theme.terminal.font_family, "Fira Mono");
         let palette = theme.resolve_ansi_palette().unwrap();
-        assert_eq!(palette.colors[0], Rgb::new(0, 0, 0));
-        // Non-overridden green slot should be tinted toward tron accent
+        assert_eq!(palette.colors[0], Rgb::new(0x05, 0x07, 0x0c));
         assert_ne!(palette.colors[2], crate::color::TANGO_BASE_ANSI[2]);
     }
 }

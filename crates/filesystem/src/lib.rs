@@ -58,9 +58,7 @@ pub enum FsEntryKind {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ZertaSpecialEntry {
     ThemesDir,
-    KeyboardsDir,
     ThemeFile(String),
-    KeyboardLayoutFile(String),
     SettingsFile,
     ShortcutsFile,
 }

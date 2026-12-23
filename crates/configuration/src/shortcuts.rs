@@ -39,8 +39,7 @@ pub struct ShortcutsConfig {
 }
 
 impl Default for ShortcutsConfig {
-    /// Canonical 14 default shortcuts matching eDEX-UI's `_boot.js`,
-    /// scoped strictly to the focused ZERTA window.
+    /// Default ZERTA keyboard shortcuts scoped strictly to the focused window.
     fn default() -> Self {
         let app = |trigger: &str, action: AppShortcutAction, enabled: bool| ShortcutEntry {
             trigger: trigger.to_owned(),
@@ -50,6 +49,9 @@ impl Default for ShortcutsConfig {
 
         Self {
             shortcuts: vec![
+                app("Ctrl+Shift+P", AppShortcutAction::CommandPalette, true),
+                app("Ctrl+Shift+B", AppShortcutAction::ToggleRail, true),
+                app("Ctrl+Shift+Z", AppShortcutAction::ToggleZen, true),
                 app("Ctrl+Shift+C", AppShortcutAction::Copy, true),
                 app("Ctrl+Shift+V", AppShortcutAction::Paste, true),
                 app("Ctrl+Tab", AppShortcutAction::NextTab, true),
@@ -60,7 +62,7 @@ impl Default for ShortcutsConfig {
                 app("Ctrl+Shift+F", AppShortcutAction::FuzzySearch, true),
                 app("Ctrl+Shift+L", AppShortcutAction::FsListView, true),
                 app("Ctrl+Shift+H", AppShortcutAction::FsDotfiles, true),
-                app("Ctrl+Shift+P", AppShortcutAction::KbPassmode, true),
+                app("Ctrl+Shift+M", AppShortcutAction::KbPassmode, true),
                 app("Ctrl+Shift+I", AppShortcutAction::DevDebug, false),
                 app("Ctrl+Shift+F5", AppShortcutAction::DevReload, true),
                 ShortcutEntry {
@@ -135,11 +137,11 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn default_shortcuts_match_14_entries_and_roundtrip() {
+    fn default_shortcuts_match_17_entries_and_roundtrip() {
         let dir = tempdir().unwrap();
         let paths = AppPaths::from_root(dir.path());
         let sc = ShortcutsConfig::load_or_create(&paths).unwrap();
-        assert_eq!(sc.shortcuts.len(), 14);
+        assert_eq!(sc.shortcuts.len(), 17);
 
         // Verify shell macro is disabled by default
         let shell_entries: Vec<&ShortcutEntry> = sc

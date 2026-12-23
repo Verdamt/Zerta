@@ -2,6 +2,16 @@
 
 All notable changes to **ZERTA** will be documented in this file.
 
+## [0.1.3] - 2026-12-23
+
+### Added & Changed (Phase 3A — VERDAMT Obsidian Identity & `Zerta Command` Layout)
+- **VERDAMT Obsidian visual identity & 5 curated themes (`assets/themes/`, `crates/ui/src/{theme_visuals.rs, chrome.rs}`):** Replaced the 21 legacy themes with 5 signature curated themes — `verdamt-obsidian` (default: matte obsidian `#080B12`, deep slate `#1B2436`, antique gold `#C8AF7E`, ivory `#EAEFF7` foreground, bar cursor), `nord-slate`, `midnight-amber`, `stealth-mono`, and `crimson-watch`. Added `load_theme_with_fallback` so existing user configs referencing removed legacy themes gracefully fall back to `verdamt-obsidian`.
+- **New `Zerta Command` & `Zen` workspace layouts (`crates/ui/src/{layout.rs, hud.rs}`):** Replaced the 6 legacy layout presets with 2 declarative modes — `Command` (Top Tactical Status Bar with emblem, 5 pill tabs, CWD breadcrumb, live vitals, clock, and `CMD`/`RAIL`/`ZEN` toggles; wide `~75–78%` full-height Precision Terminal Workspace framed with antique-gold active corner brackets; collapsible right Inspector Rail via `Ctrl+Shift+B` with `SYS | GLOBE | FILES | RADAR` tabs; slim bottom status strip showing `OFFLINE SAFE · 0 SOCKETS · 0 UNSAFE` and active shell guard state) and `Zen` (`Ctrl+Shift+Z`, distraction-free 100% width terminal). Serde aliases preserve backward compatibility with legacy preset names.
+- **`Ctrl+Shift+P` Command Palette (`crates/ui/src/{modals.rs, modal_views.rs}`):** Added a centered, keyboard-navigable (`Up`/`Down`/`Enter`/`Esc`) Command Palette overlay for instant theme switching, layout & rail toggles, Inspector tab jumps, Fuzzy Finder, Active Processes, Settings, Shortcuts, Privacy Inspector, and Update Checker — using terminal-safe `Ctrl+Shift+*` bindings so plain `Ctrl+K` (readline) and `Ctrl+B` (`tmux`) pass untouched to the PTY.
+- **Sub-second VERDAMT Obsidian Boot Screen (`crates/ui/src/boot_screen.rs`):** Replaced the multi-second scrolling log and glitch animation with a sleek `< 0.9s` emblem calibration intro featuring ZERTA's antique-gold winged crest, skippable immediately via any key press, mouse click, `--nointro`, or `config.nointro = true`.
+- **On-demand 3D WGSL Obsidian Globe redraw gating (`crates/ui/src/hud.rs`, `crates/app/src/app.rs`):** Retained the native 3D WGSL Globe inside the Inspector Rail's `GLOBE` tab alongside endpoint/peer metadata, and gated its 30 FPS GPU redraw loop strictly to frames when the `GLOBE` tab is visibly open in `Command` mode (pausing GPU animation automatically on all other tabs, collapsed rail, or `Zen` mode).
+- **Removed Virtual Keyboard permanently:** Dropped `crates/keyboard`, `assets/kb_layouts/`, `crates/ui/src/keyboard_view.rs`, and all on-screen keyboard chrome to reclaim terminal viewport space and reduce workspace complexity (existing `config.toml` files containing a legacy `keyboard = ...` key continue loading cleanly).
+
 ## [0.1.2] - 2026-12-23
 
 ### Security (Micro-Hardening Pass)

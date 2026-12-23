@@ -1,0 +1,50 @@
+name = "midnight-amber"
+layout_preset = "command"
+
+[colors]
+r = 224
+g = 164
+b = 88
+black = "#070605"
+light_black = "#0d0b09"
+grey = "#2b241c"
+red = "#dc5c4b"
+yellow = "#f0be6b"
+
+[colors.ansi]
+black = "#181410"
+red = "#dc5c4b"
+green = "#8bbf7b"
+yellow = "#e0a458"
+blue = "#7a9ec2"
+magenta = "#be8cb8"
+cyan = "#7db5ad"
+white = "#e5dccb"
+bright_black = "#5c5042"
+bright_red = "#ee7a6a"
+bright_green = "#a4d496"
+bright_yellow = "#f2be7a"
+bright_blue = "#9ab8d8"
+bright_magenta = "#d4a8cf"
+bright_cyan = "#98ccc4"
+bright_white = "#f7f1e3"
+
+[typography]
+font_main = "Saira Medium"
+font_main_light = "Saira Light"
+
+[terminal]
+font_family = "Fira Mono"
+cursor_style = "block"
+cursor_blink = true
+foreground = "#f2ead9"
+background = "#0d0b09"
+cursor = "#e0a458"
+cursor_accent = "#0d0b09"
+selection = "rgba(224,164,88,0.28)"
+
+[globe]
+base = "#1a1510"
+marker = "#e0a458"
+pin = "#f7f1e3"
+satellite = "#8bbf7b"

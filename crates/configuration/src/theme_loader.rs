@@ -3,69 +3,36 @@ use crate::error::ConfigError;
 use std::path::{Path, PathBuf};
 use zerta_core::Theme;
 
-/// Canonical names of all 21 built-in ZERTA themes.
-pub const BUILTIN_THEME_NAMES: [&str; 21] = [
-    "apollo",
-    "apollo-notype",
-    "blade",
-    "chalkboard",
-    "chalkboard-ligatures",
-    "chalkboard-notype",
-    "cyborg",
-    "cyborg-focus",
-    "interstellar",
-    "matrix",
-    "navy",
-    "navy-disrupted",
-    "navy-notype",
-    "nord",
-    "red",
-    "tron",
-    "tron-colorfilter",
-    "tron-disrupted",
-    "tron-fulltype",
-    "tron-notype",
-    "tron-typeleft",
+/// Default signature theme name for ZERTA (`VERDAMT Obsidian`).
+pub const DEFAULT_THEME_NAME: &str = "verdamt-obsidian";
+
+/// Canonical names of the 5 curated built-in ZERTA themes.
+pub const BUILTIN_THEME_NAMES: [&str; 5] = [
+    "verdamt-obsidian",
+    "nord-slate",
+    "midnight-amber",
+    "stealth-mono",
+    "crimson-watch",
 ];
 
 fn builtin_theme_toml(name: &str) -> Option<&'static str> {
     match name {
-        "apollo" => Some(include_str!("../../../assets/themes/apollo.toml")),
-        "apollo-notype" => Some(include_str!("../../../assets/themes/apollo-notype.toml")),
-        "blade" => Some(include_str!("../../../assets/themes/blade.toml")),
-        "chalkboard" => Some(include_str!("../../../assets/themes/chalkboard.toml")),
-        "chalkboard-ligatures" => Some(include_str!(
-            "../../../assets/themes/chalkboard-ligatures.toml"
-        )),
-        "chalkboard-notype" => Some(include_str!(
-            "../../../assets/themes/chalkboard-notype.toml"
-        )),
-        "cyborg" => Some(include_str!("../../../assets/themes/cyborg.toml")),
-        "cyborg-focus" => Some(include_str!("../../../assets/themes/cyborg-focus.toml")),
-        "interstellar" => Some(include_str!("../../../assets/themes/interstellar.toml")),
-        "matrix" => Some(include_str!("../../../assets/themes/matrix.toml")),
-        "navy" => Some(include_str!("../../../assets/themes/navy.toml")),
-        "navy-disrupted" => Some(include_str!("../../../assets/themes/navy-disrupted.toml")),
-        "navy-notype" => Some(include_str!("../../../assets/themes/navy-notype.toml")),
-        "nord" => Some(include_str!("../../../assets/themes/nord.toml")),
-        "red" => Some(include_str!("../../../assets/themes/red.toml")),
-        "tron" => Some(include_str!("../../../assets/themes/tron.toml")),
-        "tron-colorfilter" => Some(include_str!("../../../assets/themes/tron-colorfilter.toml")),
-        "tron-disrupted" => Some(include_str!("../../../assets/themes/tron-disrupted.toml")),
-        "tron-fulltype" => Some(include_str!("../../../assets/themes/tron-fulltype.toml")),
-        "tron-notype" => Some(include_str!("../../../assets/themes/tron-notype.toml")),
-        "tron-typeleft" => Some(include_str!("../../../assets/themes/tron-typeleft.toml")),
+        "verdamt-obsidian" => Some(include_str!("../../../assets/themes/verdamt-obsidian.toml")),
+        "nord-slate" => Some(include_str!("../../../assets/themes/nord-slate.toml")),
+        "midnight-amber" => Some(include_str!("../../../assets/themes/midnight-amber.toml")),
+        "stealth-mono" => Some(include_str!("../../../assets/themes/stealth-mono.toml")),
+        "crimson-watch" => Some(include_str!("../../../assets/themes/crimson-watch.toml")),
         _ => None,
     }
 }
 
-/// Lists all 21 built-in ZERTA theme names.
+/// Lists all 5 curated built-in ZERTA theme names.
 #[must_use]
 pub const fn list_builtin_themes() -> &'static [&'static str] {
     &BUILTIN_THEME_NAMES
 }
 
-/// Loads and validates one of the 21 embedded built-in ZERTA themes.
+/// Loads and validates one of the 5 curated embedded built-in ZERTA themes.
 pub fn load_builtin_theme(name: &str) -> Result<Theme, ConfigError> {
     validate_safe_identifier(name)?;
     let raw =
@@ -94,6 +61,24 @@ pub fn load_theme(name: &str, user_themes_dir: Option<&Path>) -> Result<Theme, C
     }
 
     load_builtin_theme(name)
+}
+
+/// Loads a theme by name, falling back gracefully to [`DEFAULT_THEME_NAME`] (`verdamt-obsidian`)
+/// when a legacy/removed theme name (such as `"tron"`) is configured in an existing `config.toml`.
+///
+/// Returns `(theme, used_fallback)`. Invalid path-traversal identifiers still fail closed.
+pub fn load_theme_with_fallback(
+    name: &str,
+    user_themes_dir: Option<&Path>,
+) -> Result<(Theme, bool), ConfigError> {
+    match load_theme(name, user_themes_dir) {
+        Ok(theme) => Ok((theme, false)),
+        Err(ConfigError::ThemeNotFound(_)) => {
+            let fallback = load_builtin_theme(DEFAULT_THEME_NAME)?;
+            Ok((fallback, true))
+        }
+        Err(err) => Err(err),
+    }
 }
 
 /// Discovers user-installed `.ttf` and `.otf` font files inside `~/.config/zerta/fonts/`.
@@ -128,12 +113,14 @@ mod tests {
     use zerta_core::{LayoutPreset, Rgb};
 
     #[test]
-    fn all_21_builtin_themes_parse_validate_and_avoid_proprietary_fonts() {
-        assert_eq!(list_builtin_themes().len(), 21);
+    fn all_5_curated_builtin_themes_parse_validate_and_avoid_proprietary_fonts() {
+        assert_eq!(list_builtin_themes().len(), 5);
+        assert_eq!(DEFAULT_THEME_NAME, "verdamt-obsidian");
 
         for name in list_builtin_themes() {
             let theme = load_builtin_theme(name).expect("built-in theme must parse and validate");
             assert_eq!(theme.name, *name);
+            assert_eq!(theme.layout_preset, LayoutPreset::Command);
             assert!(
                 !theme
                     .typography
@@ -156,31 +143,15 @@ mod tests {
             assert_eq!(palette.colors.len(), 16);
         }
 
-        // Verify layout presets and fixed nord bright colors
-        assert_eq!(
-            load_builtin_theme("tron-disrupted").unwrap().layout_preset,
-            LayoutPreset::Disrupted
-        );
-        assert_eq!(
-            load_builtin_theme("tron-notype").unwrap().layout_preset,
-            LayoutPreset::NoType
-        );
-        assert_eq!(
-            load_builtin_theme("tron-fulltype").unwrap().layout_preset,
-            LayoutPreset::FullType
-        );
-        assert_eq!(
-            load_builtin_theme("tron-typeleft").unwrap().layout_preset,
-            LayoutPreset::TypeLeft
-        );
-        assert_eq!(
-            load_builtin_theme("cyborg-focus").unwrap().layout_preset,
-            LayoutPreset::Focus
-        );
-        let nord = load_builtin_theme("nord").unwrap();
+        let nord = load_builtin_theme("nord-slate").unwrap();
         let nord_palette = nord.resolve_ansi_palette().unwrap();
         assert_eq!(nord_palette.colors[8], Rgb::new(0x4c, 0x56, 0x6a));
         assert_eq!(nord_palette.colors[15], Rgb::new(0xec, 0xef, 0xf4));
+
+        // Legacy theme names (e.g. removed "tron") gracefully fall back to verdamt-obsidian
+        let (fallback, used_fallback) = load_theme_with_fallback("tron", None).unwrap();
+        assert!(used_fallback);
+        assert_eq!(fallback.name, DEFAULT_THEME_NAME);
     }
 
     #[test]

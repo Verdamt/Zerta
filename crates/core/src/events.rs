@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-/// Built-in application shortcut actions matching eDEX-UI's default shortcut table.
+/// Built-in focused-window ZERTA shortcut actions.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum AppShortcutAction {
@@ -15,6 +15,9 @@ pub enum AppShortcutAction {
     Tab3,
     Tab4,
     Tab5,
+    CommandPalette,
+    ToggleRail,
+    ToggleZen,
     Settings,
     Shortcuts,
     FuzzySearch,
@@ -57,8 +60,6 @@ pub enum AppCommand {
     TriggerShortcut(AppShortcutAction),
     /// Hot-switch active theme by name without restarting sessions.
     SwitchTheme(String),
-    /// Hot-switch virtual keyboard layout by code.
-    SwitchKeyboardLayout(String),
     /// Open a validated file in the appropriate native viewer/editor modal.
     OpenFileModal { path: PathBuf, kind: MediaKind },
     /// Toggle fullscreen/windowed display mode (`F11` when `allow_windowed = true`).

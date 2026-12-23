@@ -1,64 +1,57 @@
-//! ZERTA Boot Choreography (`VIS-03`):
-//! 1. 85-line ZERTA-branded scrolling boot log (`assets/misc/boot_log.txt`) + Arch Easter egg
-//! 2. Centered `ZERTA` logo flash + horizontal split derezzer glitch animation
-//! 3. `Welcome back, <user>` greeter + staggered HUD entrance
+//! **VERDAMT Obsidian** Sub-Second Boot Calibration Intro (`< 0.9s`):
+//! 1. `Calibrating` (`0.0s .. 0.55s`): Obsidian architectural backdrop, centered ZERTA
+//!    antique-gold winged emblem with precision corner brackets, wordmark, and hairline sweep.
+//! 2. `Reveal` (`0.55s .. 0.85s`): Smooth 300ms fade-out into the live `Zerta Command` HUD
+//!    with a subtle `Welcome back, <user>` greeting.
 //!
-//! Skippable cleanly via `--nointro`, `config.nointro = true`, or pressing Escape/Space.
+//! Immediately skippable via **any key press**, **mouse click**, `--nointro`, or `config.nointro = true`.
 
-use crate::chrome::draw_dot_grid_background;
+use crate::chrome::{draw_corner_brackets, draw_obsidian_background};
 use crate::fonts::{font_light, font_main, font_mono};
 use crate::layout::ViewportUnits;
 use crate::theme_visuals::ResolvedVisualTheme;
-use egui::{Align2, Key, Pos2, Rect, Stroke, StrokeKind, Vec2};
+use egui::{Align2, Color32, Event, Pos2, Rect, Stroke, TextureHandle, Vec2};
 use zerta_core::{AudioCue, PRODUCT_NAME, VERSION};
 
-const ZERTA_BOOT_LOG: &str = include_str!("../../../assets/misc/boot_log.txt");
+/// Duration of the emblem calibration sweep before HUD reveal (`0.55s`).
+pub const CALIBRATION_SECS: f64 = 0.55;
+/// Duration of the smooth fade-out handoff into the live terminal (`0.30s`).
+pub const REVEAL_SECS: f64 = 0.30;
 
-/// Current stage of the ZERTA boot intro sequence.
+/// Current stage of the ZERTA boot calibration sequence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BootStage {
-    BootLog,
-    TitleGlitch,
-    Greeter,
+    Calibrating,
+    Reveal,
     Done,
 }
 
-/// Stateful choreographer for ZERTA's startup boot sequence.
+/// Stateful choreographer for ZERTA's `< 1s` VERDAMT Obsidian startup sequence.
 #[derive(Debug)]
 pub struct BootChoreography {
     stage: BootStage,
-    log_lines: Vec<String>,
-    cursor: usize,
-    visible_lines: Vec<String>,
-    next_step_at: f64,
+    started_at: Option<f64>,
     stage_started_at: f64,
-    is_arch_linux: bool,
     username: String,
+    theme_cue_played: bool,
     panels_cue_played: bool,
-    keyboard_cue_played: bool,
 }
 
 impl BootChoreography {
     /// Initializes boot choreography (immediately [`BootStage::Done`] when `skip_intro == true`).
     #[must_use]
     pub fn new(skip_intro: bool, username: String) -> Self {
-        let log_lines: Vec<String> = ZERTA_BOOT_LOG.lines().map(str::to_owned).collect();
-        let is_arch_linux = detect_arch_linux();
         Self {
             stage: if skip_intro {
                 BootStage::Done
             } else {
-                BootStage::BootLog
+                BootStage::Calibrating
             },
-            log_lines,
-            cursor: 0,
-            visible_lines: Vec::with_capacity(96),
-            next_step_at: 0.0,
+            started_at: None,
             stage_started_at: 0.0,
-            is_arch_linux,
             username,
+            theme_cue_played: false,
             panels_cue_played: false,
-            keyboard_cue_played: false,
         }
     }
 
@@ -74,16 +67,16 @@ impl BootChoreography {
         self.stage
     }
 
-    /// Returns staggered HUD entrance opacity (`0.0..=1.0`) during the greeter handoff.
+    /// Returns HUD reveal opacity (`0.0..=1.0`) during the reveal handoff.
     #[must_use]
     pub fn hud_reveal_alpha(&self, now_secs: f64) -> f32 {
         match self.stage {
             BootStage::Done => 1.0,
-            BootStage::Greeter => {
+            BootStage::Reveal => {
                 let elapsed = (now_secs - self.stage_started_at).max(0.0);
-                ((elapsed - 0.15) / 0.55).clamp(0.0, 1.0) as f32
+                (elapsed / REVEAL_SECS).clamp(0.0, 1.0) as f32
             }
-            BootStage::BootLog | BootStage::TitleGlitch => 0.0,
+            BootStage::Calibrating => 0.0,
         }
     }
 
@@ -92,63 +85,28 @@ impl BootChoreography {
         self.stage = BootStage::Done;
     }
 
-    /// Advances the boot sequence at `now_secs`, returning any [`AudioCue`] triggered on this tick.
+    /// Advances the sub-second boot sequence at `now_secs`, returning any [`AudioCue`] triggered.
     pub fn tick(&mut self, now_secs: f64) -> Vec<AudioCue> {
         let mut cues = Vec::new();
         match self.stage {
             BootStage::Done => {}
-            BootStage::BootLog => {
-                if self.next_step_at == 0.0 {
-                    self.next_step_at = now_secs;
-                }
-                if now_secs < self.next_step_at {
-                    return cues;
-                }
-                if let Some(line) = self.log_lines.get(self.cursor).cloned() {
-                    if line == "Boot Complete" {
-                        cues.push(AudioCue::Granted);
-                    } else {
-                        cues.push(AudioCue::Stdout);
-                    }
-                    self.visible_lines.push(line);
-                    self.cursor += 1;
-
-                    if self.cursor == 2 {
-                        let ts = jiff::ZonedDateTime::now();
-                        self.visible_lines.push(format!(
-                            "{PRODUCT_NAME} Kernel version {VERSION} boot at {ts}; root:zerta-native-rust/RELEASE_X86_64"
-                        ));
-                    }
-                    if self.cursor == 83 && self.is_arch_linux {
-                        self.visible_lines.push("btw i use arch".to_owned());
-                    }
-
-                    let delay_ms = boot_line_delay_ms(self.cursor, self.log_lines.len());
-                    self.next_step_at = now_secs + f64::from(delay_ms) / 1000.0;
-                } else {
-                    self.stage = BootStage::TitleGlitch;
-                    self.stage_started_at = now_secs;
+            BootStage::Calibrating => {
+                let start = *self.started_at.get_or_insert(now_secs);
+                if !self.theme_cue_played {
+                    self.theme_cue_played = true;
                     cues.push(AudioCue::Theme);
                 }
-            }
-            BootStage::TitleGlitch => {
-                let elapsed = now_secs - self.stage_started_at;
-                if elapsed >= 2.2 {
-                    self.stage = BootStage::Greeter;
+                if now_secs - start >= CALIBRATION_SECS {
+                    self.stage = BootStage::Reveal;
                     self.stage_started_at = now_secs;
                 }
             }
-            BootStage::Greeter => {
-                let elapsed = now_secs - self.stage_started_at;
-                if !self.panels_cue_played && elapsed >= 0.10 {
+            BootStage::Reveal => {
+                if !self.panels_cue_played {
                     self.panels_cue_played = true;
                     cues.push(AudioCue::Panels);
                 }
-                if !self.keyboard_cue_played && elapsed >= 0.35 {
-                    self.keyboard_cue_played = true;
-                    cues.push(AudioCue::Keyboard);
-                }
-                if elapsed >= 1.15 {
+                if now_secs - self.stage_started_at >= REVEAL_SECS {
                     self.stage = BootStage::Done;
                 }
             }
@@ -156,19 +114,27 @@ impl BootChoreography {
         cues
     }
 
-    /// Renders the active boot overlay across `viewport`, returning any triggered audio cues.
+    /// Renders the active boot overlay across `viewport`, optionally displaying the decoded
+    /// ZERTA gold winged crest texture (`emblem`). Skips immediately on any key press or click.
     pub fn render(
         &mut self,
         ui: &egui::Ui,
         viewport: Rect,
         theme: &ResolvedVisualTheme,
         units: ViewportUnits,
+        emblem: Option<&TextureHandle>,
     ) -> Vec<AudioCue> {
         let now_secs = ui.input(|i| i.time);
 
-        // Allow immediate skip via Escape or Space
-        if !self.is_done() && ui.input(|i| i.key_pressed(Key::Escape) || i.key_pressed(Key::Space))
-        {
+        // Skip-friendly: any key press or pointer click dismisses immediately
+        let user_skipped = !self.is_done()
+            && ui.input(|i| {
+                i.pointer.any_pressed()
+                    || i.events
+                        .iter()
+                        .any(|ev| matches!(ev, Event::Key { pressed: true, .. }))
+            });
+        if user_skipped {
             self.skip();
             return Vec::new();
         }
@@ -183,122 +149,127 @@ impl BootChoreography {
 
         let painter = ui.painter_at(viewport);
         match self.stage {
-            BootStage::BootLog => {
-                painter.rect_filled(viewport, 0.0, theme.black);
-                let font = font_mono((1.55 * units.vh).clamp(11.0, 17.0));
-                let line_h = (2.15 * units.vh).clamp(15.0, 23.0);
-                let pad = (2.2 * units.vh).clamp(14.0, 28.0);
-                let max_visible =
-                    ((viewport.height() - pad * 2.0) / line_h).floor().max(1.0) as usize;
-                let start = self.visible_lines.len().saturating_sub(max_visible);
-                for (row, line) in self.visible_lines[start..].iter().enumerate() {
-                    let y = viewport.top() + pad + (row as f32) * line_h;
-                    painter.text(
-                        Pos2::new(viewport.left() + pad, y),
-                        Align2::LEFT_TOP,
-                        line,
-                        font.clone(),
-                        theme.accent,
+            BootStage::Calibrating => {
+                let start = self.started_at.unwrap_or(now_secs);
+                let progress = ((now_secs - start) / CALIBRATION_SECS).clamp(0.0, 1.0) as f32;
+                let eased = 1.0 - (1.0 - progress).powi(3);
+
+                draw_obsidian_background(&painter, viewport, theme, units, false);
+
+                // Subtle center calibration crosshairs
+                let center = viewport.center();
+                let axis_stroke = Stroke::new(1.0, theme.accent_alpha(0.10));
+                painter.line_segment(
+                    [
+                        Pos2::new(viewport.left() + 40.0, center.y),
+                        Pos2::new(viewport.right() - 40.0, center.y),
+                    ],
+                    axis_stroke,
+                );
+                painter.line_segment(
+                    [
+                        Pos2::new(center.x, viewport.top() + 40.0),
+                        Pos2::new(center.x, viewport.bottom() - 40.0),
+                    ],
+                    axis_stroke,
+                );
+
+                // Framed precision crest container
+                let card_w = (40.0 * units.vh).clamp(280.0, (viewport.width() * 0.78).max(280.0));
+                let card_h = (28.0 * units.vh).clamp(200.0, (viewport.height() * 0.65).max(200.0));
+                let card_rect = Rect::from_center_size(center, Vec2::new(card_w, card_h));
+                painter.rect_filled(card_rect, 4.0, theme.panel_surface().gamma_multiply(0.92));
+                painter.rect_stroke(
+                    card_rect,
+                    4.0,
+                    Stroke::new(1.0, theme.border_subtle()),
+                    egui::StrokeKind::Inside,
+                );
+                draw_corner_brackets(
+                    &painter,
+                    card_rect,
+                    12.0,
+                    Stroke::new(1.5, theme.accent_alpha(0.5 + 0.5 * eased)),
+                );
+
+                // ZERTA gold winged emblem (or vector diamond crest fallback)
+                let emblem_side = (10.5 * units.vh).clamp(64.0, 112.0) * (0.94 + 0.06 * eased);
+                let emblem_center = Pos2::new(center.x, card_rect.top() + card_h * 0.34);
+                let emblem_rect = Rect::from_center_size(emblem_center, Vec2::splat(emblem_side));
+
+                if let Some(tex) = emblem {
+                    let tint = Color32::from_rgba_unmultiplied(
+                        255,
+                        255,
+                        255,
+                        ((0.35 + 0.65 * eased) * 255.0) as u8,
                     );
+                    painter.image(
+                        tex.id(),
+                        emblem_rect,
+                        Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                        tint,
+                    );
+                } else {
+                    let r = emblem_side * 0.42;
+                    let diamond = vec![
+                        Pos2::new(emblem_center.x, emblem_center.y - r),
+                        Pos2::new(emblem_center.x + r, emblem_center.y),
+                        Pos2::new(emblem_center.x, emblem_center.y + r),
+                        Pos2::new(emblem_center.x - r, emblem_center.y),
+                    ];
+                    painter.add(egui::Shape::closed_line(
+                        diamond,
+                        Stroke::new(2.0, theme.accent),
+                    ));
                 }
+
+                // Wordmark & version metadata
                 painter.text(
-                    Pos2::new(viewport.right() - pad, viewport.bottom() - pad * 0.6),
-                    Align2::RIGHT_BOTTOM,
-                    "[ESC / SPACE TO SKIP]",
-                    font_light((1.2 * units.vh).clamp(9.5, 13.5)),
-                    theme.accent_alpha(0.45),
+                    Pos2::new(center.x, emblem_rect.bottom() + 20.0),
+                    Align2::CENTER_CENTER,
+                    PRODUCT_NAME,
+                    font_main((3.4 * units.vh).clamp(22.0, 38.0)),
+                    theme.text_primary(),
+                );
+                painter.text(
+                    Pos2::new(center.x, emblem_rect.bottom() + 44.0),
+                    Align2::CENTER_CENTER,
+                    format!("VERDAMT // SECURITY COCKPIT v{VERSION}"),
+                    font_mono((1.25 * units.vh).clamp(10.0, 13.5)),
+                    theme.accent,
+                );
+
+                // Precision hairline calibration bar
+                let bar_w = card_w * 0.72;
+                let bar_y = card_rect.bottom() - 24.0;
+                let bar_rect =
+                    Rect::from_center_size(Pos2::new(center.x, bar_y), Vec2::new(bar_w, 2.5));
+                painter.rect_filled(bar_rect, 1.0, theme.border_subtle());
+                painter.rect_filled(
+                    Rect::from_min_size(bar_rect.min, Vec2::new(bar_w * eased, 2.5)),
+                    1.0,
+                    theme.accent,
+                );
+
+                painter.text(
+                    Pos2::new(center.x, viewport.bottom() - 22.0),
+                    Align2::CENTER_CENTER,
+                    "OFFLINE-FIRST · 0 SOCKETS · PRESS ANY KEY TO SKIP",
+                    font_light((1.15 * units.vh).clamp(9.5, 12.5)),
+                    theme.text_muted(0.45),
                 );
             }
-            BootStage::TitleGlitch => {
+            BootStage::Reveal => {
                 let elapsed = (now_secs - self.stage_started_at).max(0.0) as f32;
-                let solid = (0.6..1.5).contains(&elapsed);
-                draw_dot_grid_background(&painter, viewport, theme, units, solid);
-
-                if elapsed >= 0.35 {
-                    let title_font = font_main((9.5 * units.vh).clamp(38.0, 108.0));
-                    let box_w = (44.0 * units.vh).clamp(240.0, viewport.width() * 0.80);
-                    let box_h = (14.5 * units.vh).clamp(72.0, 160.0);
-                    let title_rect =
-                        Rect::from_center_size(viewport.center(), Vec2::new(box_w, box_h));
-
-                    if (0.7..1.0).contains(&elapsed) {
-                        // Solid inverted flash phase
-                        painter.rect_filled(title_rect, 0.0, theme.accent);
-                        painter.text(
-                            title_rect.center(),
-                            Align2::CENTER_CENTER,
-                            PRODUCT_NAME,
-                            title_font,
-                            theme.light_black,
-                        );
-                    } else if (1.1..1.6).contains(&elapsed) {
-                        // Horizontal split derezzer glitch animation
-                        let phase = (elapsed - 1.1) / 0.5;
-                        let jitter = ((phase * 64.0).sin() * 14.0 * (1.0 - phase)).round();
-                        let top_clip = Rect::from_min_max(
-                            viewport.min,
-                            Pos2::new(viewport.right(), title_rect.center().y),
-                        );
-                        let bot_clip = Rect::from_min_max(
-                            Pos2::new(viewport.left(), title_rect.center().y),
-                            viewport.max,
-                        );
-                        painter.with_clip_rect(top_clip).text(
-                            title_rect.center() + Vec2::new(jitter, -1.5),
-                            Align2::CENTER_CENTER,
-                            PRODUCT_NAME,
-                            title_font.clone(),
-                            theme.accent,
-                        );
-                        painter.with_clip_rect(bot_clip).text(
-                            title_rect.center() + Vec2::new(-jitter * 1.15, 1.5),
-                            Align2::CENTER_CENTER,
-                            PRODUCT_NAME,
-                            title_font,
-                            theme.accent_alpha(0.85),
-                        );
-                        // Glitch scanlines
-                        for i in 0..4 {
-                            let sy = title_rect.top()
-                                + ((phase * 3.7 + i as f32 * 0.27) % 1.0) * title_rect.height();
-                            painter.line_segment(
-                                [
-                                    Pos2::new(title_rect.left() - 24.0, sy),
-                                    Pos2::new(title_rect.right() + 24.0, sy),
-                                ],
-                                Stroke::new(2.0, theme.accent_alpha(0.65)),
-                            );
-                        }
-                    } else {
-                        // Crisp framed ZERTA title
-                        if elapsed >= 1.0 {
-                            painter.rect_stroke(
-                                title_rect,
-                                0.0,
-                                Stroke::new((0.46 * units.vh).max(3.0), theme.accent),
-                                StrokeKind::Inside,
-                            );
-                        }
-                        painter.text(
-                            title_rect.center(),
-                            Align2::CENTER_CENTER,
-                            PRODUCT_NAME,
-                            title_font,
-                            theme.accent,
-                        );
-                    }
-                }
-            }
-            BootStage::Greeter => {
-                let elapsed = (now_secs - self.stage_started_at).max(0.0) as f32;
-                let fade = (1.0 - (elapsed / 1.15)).clamp(0.0, 1.0);
-                painter.rect_filled(viewport, 0.0, theme.light_black.gamma_multiply(fade * 0.85));
+                let fade = (1.0 - (elapsed / REVEAL_SECS as f32)).clamp(0.0, 1.0);
+                painter.rect_filled(viewport, 0.0, theme.light_black.gamma_multiply(fade * 0.88));
                 let greet = format!("Welcome back, {}", self.username);
                 painter.text(
                     viewport.center(),
                     Align2::CENTER_CENTER,
                     greet,
-                    font_light((4.2 * units.vh).clamp(20.0, 48.0)),
+                    font_light((3.2 * units.vh).clamp(18.0, 36.0)),
                     theme.accent_alpha(fade),
                 );
             }
@@ -309,64 +280,35 @@ impl BootChoreography {
     }
 }
 
-fn boot_line_delay_ms(cursor: usize, total: usize) -> u32 {
-    match cursor {
-        2 | 4 => 320,
-        5..=24 => 22,
-        25 => 280,
-        42 => 220,
-        43..=83 => 18,
-        c if c + 2 >= total => 240,
-        _ => 18,
-    }
-}
-
-fn detect_arch_linux() -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        std::fs::read_to_string("/etc/os-release")
-            .is_ok_and(|raw| raw.to_ascii_lowercase().contains("arch"))
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        false
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn boot_log_is_rebranded_to_zerta_and_advances_through_all_stages() {
-        assert!(!ZERTA_BOOT_LOG.to_ascii_lowercase().contains("edex"));
-        let mut boot = BootChoreography::new(false, "zerta_user".to_owned());
-        assert_eq!(boot.stage(), BootStage::BootLog);
+    fn sub_second_boot_advances_through_calibrating_and_reveal_under_one_second() {
+        let mut boot = BootChoreography::new(false, "operator".to_owned());
+        assert_eq!(boot.stage(), BootStage::Calibrating);
+        assert_eq!(boot.hud_reveal_alpha(0.0), 0.0);
 
-        let mut t = 0.0_f64;
-        let mut saw_title = false;
-        let mut saw_greeter = false;
-        for _ in 0..400 {
-            let _ = boot.tick(t);
-            t += 0.35;
-            if boot.stage() == BootStage::TitleGlitch {
-                saw_title = true;
-            }
-            if boot.stage() == BootStage::Greeter {
-                saw_greeter = true;
-            }
-            if boot.is_done() {
-                break;
-            }
-        }
-        assert!(saw_title);
-        assert!(saw_greeter);
+        let cues_start = boot.tick(1.0);
+        assert!(cues_start.contains(&AudioCue::Theme));
+        assert_eq!(boot.stage(), BootStage::Calibrating);
+
+        let _ = boot.tick(1.0 + CALIBRATION_SECS + 0.01);
+        assert_eq!(boot.stage(), BootStage::Reveal);
+        assert!(boot.hud_reveal_alpha(1.0 + CALIBRATION_SECS + 0.15) > 0.3);
+
+        let cues_reveal = boot.tick(1.0 + CALIBRATION_SECS + REVEAL_SECS + 0.02);
+        assert!(cues_reveal.contains(&AudioCue::Panels));
         assert!(boot.is_done());
+        const {
+            assert!(CALIBRATION_SECS + REVEAL_SECS < 1.0);
+        }
     }
 
     #[test]
     fn nointro_flag_starts_done_immediately() {
-        let boot = BootChoreography::new(true, "zerta_user".to_owned());
+        let boot = BootChoreography::new(true, "operator".to_owned());
         assert!(boot.is_done());
         assert_eq!(boot.hud_reveal_alpha(0.0), 1.0);
     }

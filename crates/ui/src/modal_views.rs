@@ -9,11 +9,11 @@
 
 use crate::fonts::{font_light, font_main, font_mono};
 use crate::layout::ViewportUnits;
-use crate::modals::{modal_button, ModalAction, ModalId};
+use crate::modals::{filter_command_palette_items, modal_button, ModalAction, ModalId};
 use crate::theme_visuals::ResolvedVisualTheme;
 use egui::{
-    Align2, Color32, ColorImage, Key, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, TextureHandle,
-    TextureOptions, Vec2,
+    Align2, Color32, ColorImage, CornerRadius, Key, Pos2, Rect, Sense, Shape, Stroke, StrokeKind,
+    TextureHandle, TextureOptions, Vec2,
 };
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -27,7 +27,133 @@ use zerta_filesystem::{
     format_human_bytes, fuzzy_search_entries, DecodedRgbaImage, FsEntry, PdfDocument,
     VideoPreviewInfo,
 };
-use zerta_keyboard::list_builtin_layouts;
+
+/// Renders the `Ctrl+K` Command Palette overlay with live filtering and keyboard execution.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_command_palette_body(
+    ui: &mut egui::Ui,
+    modal_id: ModalId,
+    theme: &ResolvedVisualTheme,
+    units: ViewportUnits,
+    query: &mut String,
+    selected: &mut usize,
+    actions: &mut Vec<ModalAction>,
+    close_req: &mut Vec<ModalId>,
+) {
+    let mono = font_mono((1.4 * units.vh).clamp(11.0, 15.0));
+    let title_font = font_main((1.35 * units.vh).clamp(11.0, 14.5));
+    let sub_font = font_mono((1.12 * units.vh).clamp(9.5, 12.5));
+
+    let resp = ui.add(
+        egui::TextEdit::singleline(query)
+            .font(mono)
+            .hint_text("Type a command, theme, or rail tab (e.g. globe, zen, obsidian)...")
+            .desired_width(ui.available_width()),
+    );
+    if !resp.has_focus() {
+        resp.request_focus();
+    }
+
+    let items = filter_command_palette_items(query);
+    if items.is_empty() {
+        *selected = 0;
+    } else if *selected >= items.len() {
+        *selected = items.len() - 1;
+    }
+
+    if ui.input(|i| i.key_pressed(Key::ArrowDown)) && !items.is_empty() {
+        *selected = (*selected + 1) % items.len();
+    }
+    if ui.input(|i| i.key_pressed(Key::ArrowUp)) && !items.is_empty() {
+        *selected = if *selected == 0 {
+            items.len() - 1
+        } else {
+            *selected - 1
+        };
+    }
+    if ui.input(|i| i.key_pressed(Key::Enter)) {
+        if let Some(hit) = items.get(*selected) {
+            actions.push(hit.action.clone());
+            close_req.push(modal_id);
+        }
+    }
+    if ui.input(|i| i.key_pressed(Key::Escape)) {
+        close_req.push(modal_id);
+    }
+
+    ui.add_space(0.6 * units.vh);
+
+    if items.is_empty() {
+        ui.label(
+            egui::RichText::new("No matching commands.")
+                .font(font_light((1.25 * units.vh).clamp(10.0, 13.5)))
+                .color(theme.text_muted(0.6)),
+        );
+        return;
+    }
+
+    for (idx, item) in items.iter().take(12).enumerate() {
+        let is_sel = idx == *selected;
+        let row_h = (3.0 * units.vh).clamp(26.0, 34.0);
+        let (row_rect, row_resp) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), row_h), Sense::click());
+        if row_resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let bg = if is_sel {
+            theme.accent
+        } else if row_resp.hovered() {
+            theme.accent_alpha(0.16)
+        } else {
+            Color32::TRANSPARENT
+        };
+        let fg_title = if is_sel {
+            theme.light_black
+        } else {
+            theme.text_primary()
+        };
+        let fg_meta = if is_sel {
+            theme.light_black.gamma_multiply(0.85)
+        } else {
+            theme.accent
+        };
+
+        ui.painter()
+            .rect_filled(row_rect, CornerRadius::same(3), bg);
+        ui.painter().text(
+            Pos2::new(row_rect.left() + 8.0, row_rect.center().y),
+            Align2::LEFT_CENTER,
+            item.category,
+            sub_font.clone(),
+            fg_meta,
+        );
+        ui.painter().text(
+            Pos2::new(row_rect.left() + 74.0, row_rect.center().y),
+            Align2::LEFT_CENTER,
+            &item.title,
+            title_font.clone(),
+            fg_title,
+        );
+        if !item.shortcut.is_empty() {
+            ui.painter().text(
+                Pos2::new(row_rect.right() - 8.0, row_rect.center().y),
+                Align2::RIGHT_CENTER,
+                item.shortcut,
+                sub_font.clone(),
+                if is_sel {
+                    theme.light_black
+                } else {
+                    theme.text_muted(0.6)
+                },
+            );
+        }
+        if row_resp.clicked() {
+            *selected = idx;
+            actions.push(item.action.clone());
+            close_req.push(modal_id);
+        }
+    }
+}
 
 /// Renders the Fuzzy CWD Search modal (`FS-10`, `Ctrl+Shift+F`).
 #[allow(clippy::too_many_arguments)]
@@ -646,22 +772,12 @@ pub(crate) fn render_settings_editor_body(
         .num_columns(2)
         .spacing(Vec2::new(12.0, 6.0))
         .show(ui, |ui| {
-            ui.label(egui::RichText::new("Theme (21 built-in)").font(lbl.clone()));
+            ui.label(egui::RichText::new("Theme (5 curated)").font(lbl.clone()));
             egui::ComboBox::from_id_salt("zerta_cfg_theme")
                 .selected_text(&draft.theme)
                 .show_ui(ui, |ui| {
                     for t in list_builtin_themes() {
                         ui.selectable_value(&mut draft.theme, (*t).to_owned(), *t);
-                    }
-                });
-            ui.end_row();
-
-            ui.label(egui::RichText::new("Keyboard Layout (19 built-in)").font(lbl.clone()));
-            egui::ComboBox::from_id_salt("zerta_cfg_kb")
-                .selected_text(&draft.keyboard)
-                .show_ui(ui, |ui| {
-                    for kb in list_builtin_layouts() {
-                        ui.selectable_value(&mut draft.keyboard, (*kb).to_owned(), *kb);
                     }
                 });
             ui.end_row();
@@ -733,7 +849,7 @@ pub(crate) fn render_settings_editor_body(
     );
     ui.checkbox(
         &mut draft.nointro,
-        "Skip startup boot log & glitch intro (--nointro)",
+        "Skip startup VERDAMT Obsidian boot screen (--nointro)",
     );
     ui.checkbox(
         &mut draft.nocursor,
@@ -929,7 +1045,7 @@ pub(crate) fn render_shortcuts_editor_body(
         if modal_button(ui, "RESET DEFAULTS", theme, units).clicked() {
             *draft = ShortcutsConfig::default();
             *status =
-                Some("Reset draft to 14 default shortcuts (click SAVE to persist).".to_owned());
+                Some("Reset draft to 17 default shortcuts (click SAVE to persist).".to_owned());
         }
     });
 

@@ -275,15 +275,10 @@ fn detect_zerta_special(
         std::fs::canonicalize(&paths.config_dir).unwrap_or_else(|_| paths.config_dir.clone());
     let themes_dir =
         std::fs::canonicalize(&paths.themes_dir).unwrap_or_else(|_| paths.themes_dir.clone());
-    let kb_dir =
-        std::fs::canonicalize(&paths.keyboards_dir).unwrap_or_else(|_| paths.keyboards_dir.clone());
 
     if kind == FsEntryKind::Directory {
         if entry_path == themes_dir || (parent_dir == cfg_dir && name == "themes") {
             return Some(ZertaSpecialEntry::ThemesDir);
-        }
-        if entry_path == kb_dir || (parent_dir == cfg_dir && name == "keyboards") {
-            return Some(ZertaSpecialEntry::KeyboardsDir);
         }
         return None;
     }
@@ -305,13 +300,6 @@ fn detect_zerta_special(
                 }
             }
         }
-        if parent_dir == kb_dir {
-            if let Some(stem) = name.strip_suffix(".json") {
-                if !stem.is_empty() {
-                    return Some(ZertaSpecialEntry::KeyboardLayoutFile(stem.to_owned()));
-                }
-            }
-        }
     }
 
     None
@@ -328,15 +316,7 @@ fn resolve_entry_icon_and_type(
                 "zerta-themes-dir".to_owned(),
                 "ZERTA themes folder".to_owned(),
             ),
-            ZertaSpecialEntry::KeyboardsDir => (
-                "zerta-kblayouts-dir".to_owned(),
-                "ZERTA keyboards folder".to_owned(),
-            ),
             ZertaSpecialEntry::ThemeFile(_) => ("zerta-theme".to_owned(), "ZERTA theme".to_owned()),
-            ZertaSpecialEntry::KeyboardLayoutFile(_) => (
-                "zerta-kblayout".to_owned(),
-                "ZERTA keyboard layout".to_owned(),
-            ),
             ZertaSpecialEntry::SettingsFile => {
                 ("zerta-settings".to_owned(), "ZERTA config".to_owned())
             }

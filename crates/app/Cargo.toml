@@ -32,7 +32,6 @@ zerta-terminal.workspace = true
 zerta-system-monitor.workspace = true
 zerta-network-monitor.workspace = true
 zerta-filesystem.workspace = true
-zerta-keyboard.workspace = true
 zerta-ui.workspace = true
 eframe.workspace = true
 egui.workspace = true

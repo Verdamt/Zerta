@@ -2,12 +2,12 @@ use egui::{Pos2, Rect, Vec2};
 use serde::{Deserialize, Serialize};
 use zerta_core::LayoutPreset;
 
-/// Responsive aspect-ratio buckets matching eDEX-UI's `extra_ratios.css`.
+/// Responsive aspect-ratio buckets for ZERTA's `Zerta Command` & `Zen` workspace layouts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AspectClass {
-    /// 4:3 and 5:4 (`ratio <= 1.35`): auto-hides filesystem pane to preserve keyboard usability.
+    /// 4:3 and 5:4 (`ratio <= 1.35`).
     Narrow4x3,
-    /// 16:10 (`1.35 < ratio <= 1.68`): widens side columns to 17.5%.
+    /// 16:10 (`1.35 < ratio <= 1.68`).
     Widescreen16x10,
     /// Canonical 16:9 (`1.68 < ratio <= 2.10`).
     Widescreen16x9,
@@ -15,7 +15,7 @@ pub enum AspectClass {
     Ultrawide21x9,
 }
 
-/// Viewport unit converter mapping CSS `vw`/`vh` specifications into logical pixels.
+/// Viewport unit converter mapping CSS-like `vw`/`vh` specifications into logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ViewportUnits {
     pub width: f32,
@@ -56,10 +56,10 @@ impl ViewportUnits {
         (0.092 * self.vh).max(1.0)
     }
 
-    /// Primary panel/tab border width (`0.18vh` ≈ 2px at 1080p, clamped to at least 1.25px).
+    /// Primary panel/tab border width (`0.14vh`, clamped to at least 1.0px).
     #[must_use]
     pub fn accent_border(&self) -> f32 {
-        (0.18 * self.vh).max(1.25)
+        (0.14 * self.vh).clamp(1.0, 2.0)
     }
 }
 
@@ -83,382 +83,103 @@ impl PanelRect {
     }
 }
 
-/// Computed top-level panel geometry for the 5 primary ZERTA HUD regions and their header bars.
+/// Computed top-level panel geometry for **Zerta Command** and **Zen** layouts.
+///
+/// - **Command:** Top Tactical Bar (`~34px`) + Wide Main Terminal (`~75–78%`) +
+///   Collapsible Right Inspector Rail (`~22–25%`, `Ctrl+B`) + Slim Bottom Status Strip (`~24px`).
+/// - **Zen:** Top Bar + 100% Full-Width Terminal (no rail, no bottom strip).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LayoutGeometry {
-    pub left_header: PanelRect,
-    pub left_column: PanelRect,
-    pub right_header: PanelRect,
-    pub right_column: PanelRect,
-    pub shell_header: PanelRect,
+    pub top_bar: PanelRect,
     pub main_shell: PanelRect,
-    pub filesystem: Option<PanelRect>,
-    pub keyboard: Option<PanelRect>,
-    pub show_section_borders: bool,
-    pub compact_keyboard_indicator: bool,
+    pub inspector_rail: Option<PanelRect>,
+    pub bottom_bar: Option<PanelRect>,
 }
 
 impl LayoutGeometry {
-    /// Computes responsive panel bounds for `units` and `preset`, honoring `UI_SPECIFICATION.md`.
+    /// Computes responsive panel bounds for `units`, `preset`, and `rail_collapsed`.
     #[must_use]
-    pub fn compute(units: ViewportUnits, preset: LayoutPreset) -> Self {
-        let col_w_pct = match units.aspect {
-            AspectClass::Widescreen16x10 => 17.5,
-            _ => 17.0,
+    pub fn compute(units: ViewportUnits, preset: LayoutPreset, rail_collapsed: bool) -> Self {
+        let pad = (0.75 * units.vh).clamp(6.0, 10.0);
+        let gap = (0.75 * units.vh).clamp(6.0, 10.0);
+
+        let top_h = (3.4 * units.vh).clamp(32.0, 40.0);
+        let top_bar = PanelRect {
+            x: pad,
+            y: pad,
+            width: (units.width - 2.0 * pad).max(0.0),
+            height: top_h,
         };
-        let col_w = col_w_pct * units.vw;
-        let pad_x = 0.555 * units.vh;
-        let header_y = 0.74 * units.vh;
-        let header_h = 1.65 * units.vh;
-        let top_y = 2.65 * units.vh;
-        let upper_h = 60.3 * units.vh;
-        let lower_y = top_y + upper_h + 1.45 * units.vh;
-        let lower_h = (units.height - lower_y - 0.8 * units.vh).max(0.0);
-        let side_col_h = if matches!(preset, LayoutPreset::Focus) {
-            upper_h
+
+        let show_bottom_bar = preset == LayoutPreset::Command;
+        let bottom_h = if show_bottom_bar {
+            (2.3 * units.vh).clamp(22.0, 26.0)
         } else {
-            (lower_y - top_y - 0.6 * units.vh).max(upper_h)
+            0.0
         };
+        let bottom_bar = show_bottom_bar.then_some(PanelRect {
+            x: pad,
+            y: (units.height - pad - bottom_h).max(top_bar.y + top_bar.height + gap),
+            width: (units.width - 2.0 * pad).max(0.0),
+            height: bottom_h,
+        });
 
-        let show_fs_narrow = units.aspect != AspectClass::Narrow4x3;
-        let center_w = (100.0 - 2.0 * col_w_pct - 1.2) * units.vw;
-        let center_x = col_w + 0.6 * units.vw;
+        let body_y = top_bar.y + top_bar.height + gap;
+        let body_bottom = if let Some(bb) = bottom_bar {
+            bb.y - gap
+        } else {
+            units.height - pad
+        };
+        let body_h = (body_bottom - body_y).max(0.0);
+        let inner_w = (units.width - 2.0 * pad).max(0.0);
 
-        match preset {
-            LayoutPreset::Standard => Self {
-                left_header: PanelRect {
-                    x: pad_x,
-                    y: header_y,
-                    width: (col_w - 2.0 * pad_x).max(0.0),
-                    height: header_h,
-                },
-                left_column: PanelRect {
-                    x: 0.0,
-                    y: top_y,
-                    width: col_w,
-                    height: side_col_h,
-                },
-                shell_header: PanelRect {
-                    x: center_x,
-                    y: header_y,
-                    width: center_w,
-                    height: header_h,
-                },
+        let show_rail = preset == LayoutPreset::Command && !rail_collapsed && units.width >= 760.0;
+
+        if show_rail {
+            let target_frac = match units.aspect {
+                AspectClass::Ultrawide21x9 => 0.21,
+                AspectClass::Widescreen16x9 => 0.24,
+                AspectClass::Widescreen16x10 => 0.25,
+                AspectClass::Narrow4x3 => 0.29,
+            };
+            let max_rail = (inner_w * 0.34).min(430.0);
+            let min_rail = (inner_w * 0.20).clamp(240.0, 290.0).min(max_rail);
+            let rail_w = (inner_w * target_frac).clamp(min_rail, max_rail);
+            let shell_w = (inner_w - rail_w - gap).max(0.0);
+
+            Self {
+                top_bar,
                 main_shell: PanelRect {
-                    x: center_x,
-                    y: top_y,
-                    width: center_w,
-                    height: upper_h,
+                    x: pad,
+                    y: body_y,
+                    width: shell_w,
+                    height: body_h,
                 },
-                right_header: PanelRect {
-                    x: units.width - col_w + pad_x,
-                    y: header_y,
-                    width: (col_w - 2.0 * pad_x).max(0.0),
-                    height: header_h,
-                },
-                right_column: PanelRect {
-                    x: units.width - col_w,
-                    y: top_y,
-                    width: col_w,
-                    height: side_col_h,
-                },
-                filesystem: show_fs_narrow.then_some(PanelRect {
-                    x: pad_x,
-                    y: lower_y,
-                    width: 43.0 * units.vw,
-                    height: lower_h,
+                inspector_rail: Some(PanelRect {
+                    x: pad + shell_w + gap,
+                    y: body_y,
+                    width: rail_w,
+                    height: body_h,
                 }),
-                keyboard: Some(PanelRect {
-                    x: if show_fs_narrow {
-                        44.0 * units.vw
-                    } else {
-                        pad_x
-                    },
-                    y: lower_y,
-                    width: if show_fs_narrow {
-                        (units.width - 44.0 * units.vw - pad_x).max(0.0)
-                    } else {
-                        (units.width - 2.0 * pad_x).max(0.0)
-                    },
-                    height: lower_h,
-                }),
-                show_section_borders: true,
-                compact_keyboard_indicator: false,
-            },
-            LayoutPreset::NoType => Self {
-                left_header: PanelRect {
-                    x: pad_x,
-                    y: header_y,
-                    width: (col_w - 2.0 * pad_x).max(0.0),
-                    height: header_h,
-                },
-                left_column: PanelRect {
-                    x: 0.0,
-                    y: top_y,
-                    width: col_w,
-                    height: side_col_h,
-                },
-                shell_header: PanelRect {
-                    x: center_x,
-                    y: header_y,
-                    width: center_w,
-                    height: header_h,
-                },
-                main_shell: PanelRect {
-                    x: center_x,
-                    y: top_y,
-                    width: center_w,
-                    height: upper_h,
-                },
-                right_header: PanelRect {
-                    x: units.width - col_w + pad_x,
-                    y: header_y,
-                    width: (col_w - 2.0 * pad_x).max(0.0),
-                    height: header_h,
-                },
-                right_column: PanelRect {
-                    x: units.width - col_w,
-                    y: top_y,
-                    width: col_w,
-                    height: side_col_h,
-                },
-                filesystem: Some(PanelRect {
-                    x: pad_x,
-                    y: lower_y,
-                    width: (units.width - 2.0 * pad_x).max(0.0),
-                    height: lower_h,
-                }),
-                keyboard: None,
-                show_section_borders: true,
-                compact_keyboard_indicator: false,
-            },
-            LayoutPreset::Disrupted => {
-                let shell_x = 2.0 * col_w + 0.6 * units.vw;
-                let shell_w = (units.width - shell_x - pad_x).max(0.0);
-                Self {
-                    left_header: PanelRect {
-                        x: pad_x,
-                        y: header_y,
-                        width: (col_w - 2.0 * pad_x).max(0.0),
-                        height: header_h,
-                    },
-                    left_column: PanelRect {
-                        x: 0.0,
-                        y: top_y,
-                        width: col_w,
-                        height: side_col_h,
-                    },
-                    right_header: PanelRect {
-                        x: col_w + pad_x,
-                        y: header_y,
-                        width: (col_w - 2.0 * pad_x).max(0.0),
-                        height: header_h,
-                    },
-                    right_column: PanelRect {
-                        x: col_w,
-                        y: top_y,
-                        width: col_w,
-                        height: side_col_h,
-                    },
-                    shell_header: PanelRect {
-                        x: shell_x,
-                        y: header_y,
-                        width: shell_w,
-                        height: header_h,
-                    },
-                    main_shell: PanelRect {
-                        x: shell_x,
-                        y: top_y,
-                        width: shell_w,
-                        height: upper_h,
-                    },
-                    filesystem: show_fs_narrow.then_some(PanelRect {
-                        x: pad_x,
-                        y: lower_y,
-                        width: 43.0 * units.vw,
-                        height: lower_h,
-                    }),
-                    keyboard: Some(PanelRect {
-                        x: if show_fs_narrow {
-                            44.0 * units.vw
-                        } else {
-                            pad_x
-                        },
-                        y: lower_y,
-                        width: if show_fs_narrow {
-                            (units.width - 44.0 * units.vw - pad_x).max(0.0)
-                        } else {
-                            (units.width - 2.0 * pad_x).max(0.0)
-                        },
-                        height: lower_h,
-                    }),
-                    show_section_borders: true,
-                    compact_keyboard_indicator: false,
-                }
+                bottom_bar,
             }
-            LayoutPreset::FullType => Self {
-                left_header: PanelRect {
-                    x: pad_x,
-                    y: header_y,
-                    width: (col_w - 2.0 * pad_x).max(0.0),
-                    height: header_h,
-                },
-                left_column: PanelRect {
-                    x: 0.0,
-                    y: top_y,
-                    width: col_w,
-                    height: side_col_h,
-                },
-                shell_header: PanelRect {
-                    x: center_x,
-                    y: header_y,
-                    width: center_w,
-                    height: header_h,
-                },
+        } else {
+            Self {
+                top_bar,
                 main_shell: PanelRect {
-                    x: center_x,
-                    y: top_y,
-                    width: center_w,
-                    height: upper_h,
+                    x: pad,
+                    y: body_y,
+                    width: inner_w,
+                    height: body_h,
                 },
-                right_header: PanelRect {
-                    x: units.width - col_w + pad_x,
-                    y: header_y,
-                    width: (col_w - 2.0 * pad_x).max(0.0),
-                    height: header_h,
-                },
-                right_column: PanelRect {
-                    x: units.width - col_w,
-                    y: top_y,
-                    width: col_w,
-                    height: side_col_h,
-                },
-                filesystem: None,
-                keyboard: Some(PanelRect {
-                    x: pad_x,
-                    y: lower_y,
-                    width: (units.width - 2.0 * pad_x).max(0.0),
-                    height: lower_h,
-                }),
-                show_section_borders: true,
-                compact_keyboard_indicator: false,
-            },
-            LayoutPreset::TypeLeft => Self {
-                left_header: PanelRect {
-                    x: pad_x,
-                    y: header_y,
-                    width: (col_w - 2.0 * pad_x).max(0.0),
-                    height: header_h,
-                },
-                left_column: PanelRect {
-                    x: 0.0,
-                    y: top_y,
-                    width: col_w,
-                    height: side_col_h,
-                },
-                shell_header: PanelRect {
-                    x: center_x,
-                    y: header_y,
-                    width: center_w,
-                    height: header_h,
-                },
-                main_shell: PanelRect {
-                    x: center_x,
-                    y: top_y,
-                    width: center_w,
-                    height: upper_h,
-                },
-                right_header: PanelRect {
-                    x: units.width - col_w + pad_x,
-                    y: header_y,
-                    width: (col_w - 2.0 * pad_x).max(0.0),
-                    height: header_h,
-                },
-                right_column: PanelRect {
-                    x: units.width - col_w,
-                    y: top_y,
-                    width: col_w,
-                    height: side_col_h,
-                },
-                keyboard: Some(PanelRect {
-                    x: pad_x,
-                    y: lower_y,
-                    width: if show_fs_narrow {
-                        55.5 * units.vw
-                    } else {
-                        (units.width - 2.0 * pad_x).max(0.0)
-                    },
-                    height: lower_h,
-                }),
-                filesystem: show_fs_narrow.then_some(PanelRect {
-                    x: 56.5 * units.vw,
-                    y: lower_y,
-                    width: (units.width - 56.5 * units.vw - pad_x).max(0.0),
-                    height: lower_h,
-                }),
-                show_section_borders: true,
-                compact_keyboard_indicator: false,
-            },
-            LayoutPreset::Focus => Self {
-                left_header: PanelRect {
-                    x: pad_x,
-                    y: header_y,
-                    width: (col_w - 2.0 * pad_x).max(0.0),
-                    height: header_h,
-                },
-                left_column: PanelRect {
-                    x: 0.0,
-                    y: top_y,
-                    width: col_w,
-                    height: upper_h,
-                },
-                shell_header: PanelRect {
-                    x: center_x,
-                    y: header_y,
-                    width: center_w,
-                    height: header_h,
-                },
-                main_shell: PanelRect {
-                    x: center_x,
-                    y: top_y,
-                    width: center_w,
-                    height: 94.5 * units.vh,
-                },
-                right_header: PanelRect {
-                    x: units.width - col_w + pad_x,
-                    y: header_y,
-                    width: (col_w - 2.0 * pad_x).max(0.0),
-                    height: header_h,
-                },
-                right_column: PanelRect {
-                    x: units.width - col_w,
-                    y: top_y,
-                    width: col_w,
-                    height: upper_h,
-                },
-                filesystem: Some(PanelRect {
-                    x: pad_x,
-                    y: lower_y,
-                    width: (col_w - pad_x).max(0.0),
-                    height: lower_h,
-                }),
-                keyboard: Some(PanelRect {
-                    x: units.width - col_w,
-                    y: lower_y,
-                    width: (col_w - pad_x).max(0.0),
-                    height: lower_h,
-                }),
-                show_section_borders: false,
-                compact_keyboard_indicator: true,
-            },
+                inspector_rail: None,
+                bottom_bar,
+            }
         }
     }
 }
 
 /// Computes a clamped 16:9 window size for `keep_geometry = true` in windowed mode.
-///
-/// Fixes eDEX-UI's `_renderer.js:1138` portrait-jump quirk by always preserving
-/// the larger dimension while clamping to a sensible minimum (`640×360`).
 #[must_use]
 pub fn clamp_16x9_window_size(width: f32, height: f32) -> (f32, f32) {
     const MIN_W: f32 = 640.0;
@@ -473,11 +194,12 @@ pub fn clamp_16x9_window_size(width: f32, height: f32) -> (f32, f32) {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
     #[test]
-    fn computes_all_six_presets_and_aspect_breakpoints_without_overlap() {
+    fn computes_command_and_zen_layouts_without_overlap_across_aspect_ratios() {
         let sizes = [
             (1920.0, 1080.0, AspectClass::Widescreen16x9),
             (1920.0, 1200.0, AspectClass::Widescreen16x10),
@@ -486,30 +208,29 @@ mod tests {
             (960.0, 540.0, AspectClass::Widescreen16x9),
         ];
 
-        let presets = [
-            LayoutPreset::Standard,
-            LayoutPreset::NoType,
-            LayoutPreset::Disrupted,
-            LayoutPreset::FullType,
-            LayoutPreset::TypeLeft,
-            LayoutPreset::Focus,
-        ];
-
         for (w, h, expected_aspect) in sizes {
             let units = ViewportUnits::from_size(w, h);
             assert_eq!(units.aspect, expected_aspect);
-            for preset in presets {
-                let geom = LayoutGeometry::compute(units, preset);
-                assert!(geom.main_shell.width > 0.0);
-                assert!(geom.main_shell.height > 0.0);
-                if preset == LayoutPreset::Disrupted {
-                    assert!(geom.left_column.x + geom.left_column.width <= geom.right_column.x);
-                    assert!(geom.right_column.x + geom.right_column.width <= geom.main_shell.x);
-                } else {
-                    assert!(geom.left_column.x + geom.left_column.width <= geom.main_shell.x);
-                    assert!(geom.main_shell.x + geom.main_shell.width <= geom.right_column.x);
-                }
-            }
+
+            // Command with open Inspector Rail: terminal gets >= 65% width, no overlap
+            let cmd_open = LayoutGeometry::compute(units, LayoutPreset::Command, false);
+            assert!(cmd_open.main_shell.width >= w * 0.65);
+            assert!(cmd_open.main_shell.height > 0.0);
+            assert!(cmd_open.bottom_bar.is_some());
+            let rail = cmd_open.inspector_rail.expect("rail visible on >= 760px");
+            assert!(cmd_open.main_shell.x + cmd_open.main_shell.width < rail.x);
+            assert!(rail.x + rail.width <= w);
+
+            // Command with collapsed rail: terminal takes full width
+            let cmd_collapsed = LayoutGeometry::compute(units, LayoutPreset::Command, true);
+            assert!(cmd_collapsed.inspector_rail.is_none());
+            assert!(cmd_collapsed.main_shell.width > cmd_open.main_shell.width);
+
+            // Zen mode: full width, no rail, no bottom status bar
+            let zen = LayoutGeometry::compute(units, LayoutPreset::Zen, false);
+            assert!(zen.inspector_rail.is_none());
+            assert!(zen.bottom_bar.is_none());
+            assert!(zen.main_shell.height > cmd_open.main_shell.height);
         }
     }
 
@@ -520,28 +241,10 @@ mod tests {
     }
 
     #[test]
-    fn narrow_4x3_expands_keyboard_full_width_across_standard_disrupted_and_typeleft() {
-        let units = ViewportUnits::from_size(1024.0, 768.0);
-        assert_eq!(units.aspect, AspectClass::Narrow4x3);
-
-        for preset in [
-            LayoutPreset::Standard,
-            LayoutPreset::Disrupted,
-            LayoutPreset::TypeLeft,
-        ] {
-            let geom = LayoutGeometry::compute(units, preset);
-            assert!(
-                geom.filesystem.is_none(),
-                "filesystem should auto-hide on 4:3 for {preset:?}"
-            );
-            let Some(kb) = geom.keyboard else {
-                unreachable!("keyboard must be present on 4:3 for {preset:?}");
-            };
-            assert!(
-                kb.width > units.width * 0.95,
-                "keyboard should span full width on 4:3 for {preset:?}, got {}",
-                kb.width
-            );
-        }
+    fn narrow_viewport_auto_collapses_inspector_rail() {
+        let units = ViewportUnits::from_size(640.0, 480.0);
+        let geom = LayoutGeometry::compute(units, LayoutPreset::Command, false);
+        assert!(geom.inspector_rail.is_none());
+        assert!(geom.main_shell.width > 600.0);
     }
 }

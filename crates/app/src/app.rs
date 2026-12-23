@@ -1,19 +1,20 @@
 use crate::instance_lock::SingleInstanceLock;
-use egui::{CentralPanel, CursorIcon, Frame, Key, ViewportCommand};
+use egui::{
+    CentralPanel, ColorImage, CursorIcon, Frame, IconData, Key, TextureOptions, ViewportCommand,
+};
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 use zerta_configuration::{load_theme, AppConfig, AppPaths, ShortcutKind, ShortcutsConfig};
 use zerta_core::{
-    AppShortcutAction, AudioCue, AudioMediaPlayer, AudioService, ModalKind, StateDb, Theme,
-    WindowState, PRODUCT_NAME, VERSION,
+    AppShortcutAction, AudioCue, AudioMediaPlayer, AudioService, LayoutPreset, ModalKind, StateDb,
+    Theme, WindowState, PRODUCT_NAME, VERSION,
 };
 use zerta_filesystem::{
     classify_file, decode_image_rgba, inspect_video_preview, list_block_devices,
     load_text_for_editor, open_in_external_app, read_directory, save_text_atomic, DirSnapshot,
     DirectoryWatcher, FileViewerKind, PdfDocument,
 };
-use zerta_keyboard::VirtualKeyboardEngine;
 use zerta_network_monitor::{
     check_latest_release, NetworkMonitorConfig, NetworkMonitorHandle, NetworkSnapshot,
     UpdateCheckOutcome, DEFAULT_RELEASES_LATEST_URL,
@@ -28,8 +29,8 @@ use zerta_terminal::{
 };
 use zerta_ui::{
     build_font_definitions, clamp_16x9_window_size, init_globe_gpu_resources, render_hud,
-    BootChoreography, FilesystemAction, HudActions, HudState, KeyboardAction, ModalAction,
-    ModalContent, ResolvedVisualTheme, TerminalAction,
+    BootChoreography, FilesystemAction, HudActions, HudState, ModalAction, ModalContent,
+    ResolvedVisualTheme, TerminalAction,
 };
 
 /// Startup dependencies handed into [`ZertaApp::new`] inside `eframe`'s `CreationContext`.
@@ -43,6 +44,7 @@ pub(crate) struct ZertaAppInit {
     pub(crate) window_state: WindowState,
     pub(crate) start_fullscreen: bool,
     pub(crate) cli_windowed: bool,
+    pub(crate) app_icon: Option<Arc<IconData>>,
     pub(crate) instance_lock: SingleInstanceLock,
 }
 
@@ -157,6 +159,7 @@ impl ZertaApp {
             window_state,
             start_fullscreen,
             cli_windowed,
+            app_icon,
             instance_lock,
         } = init;
         let renderer_label = cc.wgpu_render_state.as_ref().map_or_else(
@@ -185,16 +188,23 @@ impl ZertaApp {
         let audio_backend_label = audio.backend_name().to_owned();
         tracing::info!(backend = %audio_backend_label, "Initialized ZERTA audio subsystem");
 
-        let keyboard = VirtualKeyboardEngine::new(&config.keyboard, Some(&paths.keyboards_dir));
         let username = resolve_username(config.username.as_deref());
         let boot = BootChoreography::new(config.nointro, username);
+        let emblem_texture = app_icon.map(|icon| {
+            let color_img = ColorImage::from_rgba_unmultiplied(
+                [icon.width as usize, icon.height as usize],
+                &icon.rgba,
+            );
+            cc.egui_ctx
+                .load_texture("zerta_emblem_256", color_img, TextureOptions::LINEAR)
+        });
 
         let mut hud = HudState::new(
             renderer_label,
             fonts_summary,
             audio_backend_label,
-            keyboard,
             boot,
+            emblem_texture,
         );
 
         // Initialize native 3D WGSL ENCOM Globe GPU pipeline once in CallbackResources
@@ -407,30 +417,6 @@ impl ZertaApp {
         }
     }
 
-    fn apply_keyboard_layout(&mut self, code: &str, now_ms: u64) {
-        match self
-            .hud
-            .keyboard
-            .set_layout(code, Some(&self.paths.keyboards_dir))
-        {
-            Ok(()) => {
-                self.config.keyboard = code.to_owned();
-                let _ = self.audio.trigger(AudioCue::Keyboard, false, now_ms);
-                tracing::info!(layout = code, "Switched active virtual keyboard layout");
-            }
-            Err(err) => {
-                tracing::warn!(layout = code, error = %err, "Failed to load keyboard layout");
-                let _ = self.audio.trigger(AudioCue::Denied, false, now_ms);
-                self.hud.modals.open(
-                    ModalKind::Warning,
-                    "Keyboard Layout Error",
-                    None,
-                    ModalContent::Message(err.to_string()),
-                );
-            }
-        }
-    }
-
     fn open_file_in_viewer(&mut self, path: &Path, now_ms: u64) {
         match classify_file(path) {
             FileViewerKind::Text => {
@@ -574,10 +560,43 @@ impl ZertaApp {
                 self.config.hide_dotfiles = !self.config.hide_dotfiles;
                 let _ = self.audio.trigger(AudioCue::Panels, false, now_ms);
             }
+            AppShortcutAction::CommandPalette => {
+                self.hud.modals.open_command_palette();
+                self.hud.terminal_view.focused = false;
+                let _ = self.audio.trigger(AudioCue::Expand, false, now_ms);
+            }
+            AppShortcutAction::ToggleRail => {
+                let active_preset = self
+                    .hud
+                    .layout_override
+                    .unwrap_or(self.visual_theme.layout_preset);
+                if active_preset == LayoutPreset::Zen {
+                    self.hud.layout_override = Some(LayoutPreset::Command);
+                    self.hud.rail_collapsed = false;
+                } else {
+                    self.hud.rail_collapsed = !self.hud.rail_collapsed;
+                }
+                let _ = self.audio.trigger(AudioCue::Panels, false, now_ms);
+            }
+            AppShortcutAction::ToggleZen => {
+                let active_preset = self
+                    .hud
+                    .layout_override
+                    .unwrap_or(self.visual_theme.layout_preset);
+                self.hud.layout_override = Some(if active_preset == LayoutPreset::Zen {
+                    LayoutPreset::Command
+                } else {
+                    LayoutPreset::Zen
+                });
+                let _ = self.audio.trigger(AudioCue::Panels, false, now_ms);
+            }
             AppShortcutAction::KbPassmode => {
-                let on = self.hud.keyboard.state.toggle_password_mode();
+                self.hud.password_mode = !self.hud.password_mode;
                 let _ = self.audio.trigger(AudioCue::Info, false, now_ms);
-                tracing::info!(password_mode = on, "Toggled Virtual Keyboard Password Mode");
+                tracing::info!(
+                    password_mode = self.hud.password_mode,
+                    "Toggled Password Audio Mask Mode"
+                );
             }
             AppShortcutAction::DevDebug => {
                 self.hud.modals.open_privacy_inspector();
@@ -732,11 +751,9 @@ impl ZertaApp {
                 match quote_path_for_shell(&path, dialect) {
                     Ok(quoted) => {
                         let _ = self.terminals.send_text(active, &quoted);
-                        let _ = self.audio.trigger(
-                            AudioCue::Stdin,
-                            self.hud.keyboard.state.password_mode,
-                            now_ms,
-                        );
+                        let _ = self
+                            .audio
+                            .trigger(AudioCue::Stdin, self.hud.password_mode, now_ms);
                     }
                     Err(err) => self.report_file_error(&path, &err.to_string(), now_ms),
                 }
@@ -767,9 +784,6 @@ impl ZertaApp {
                 self.load_fs_directory(&cur, detached, now_secs);
             }
             FilesystemAction::ApplyTheme(name) => self.apply_theme_by_name(ctx, &name),
-            FilesystemAction::ApplyKeyboardLayout(code) => {
-                self.apply_keyboard_layout(&code, now_ms)
-            }
             FilesystemAction::OpenSettings => {
                 self.dispatch_app_shortcut_action(ctx, AppShortcutAction::Settings, None);
             }
@@ -785,44 +799,6 @@ impl ZertaApp {
         }
     }
 
-    fn apply_keyboard_action(&mut self, ctx: &egui::Context, action: KeyboardAction) {
-        let now_ms = (ctx.input(|i| i.time) * 1000.0) as u64;
-        let pass_mode = self.hud.keyboard.state.password_mode;
-        match action {
-            KeyboardAction::PlayCue(cue) => {
-                let _ = self.audio.trigger(cue, pass_mode, now_ms);
-            }
-            KeyboardAction::SendBytes(bytes) => {
-                if self.hud.keyboard.state.linked_to_terminal {
-                    let active = self.terminals.active_tab();
-                    let _ = self.terminals.write_input(active, &bytes);
-                } else if let Some(modal_act) = self.hud.modals.inject_virtual_bytes(&bytes) {
-                    self.apply_modal_action(ctx, modal_act);
-                }
-            }
-            KeyboardAction::AppShortcut(name) => {
-                if let Some(tab_str) = name.strip_prefix("TAB_") {
-                    if let Ok(n) = tab_str.parse::<usize>() {
-                        if (1..=MAX_TERMINAL_TABS).contains(&n) {
-                            self.select_or_spawn_tab(n - 1);
-                        }
-                    }
-                } else if let Some(act) = parse_action_variant_name(&name) {
-                    self.dispatch_app_shortcut_action(ctx, act, None);
-                }
-            }
-            KeyboardAction::ShellMacro { command, linebreak } => {
-                let active = self.terminals.active_tab();
-                let payload = if linebreak {
-                    format!("{command}\r")
-                } else {
-                    command
-                };
-                let _ = self.terminals.send_text(active, &payload);
-            }
-        }
-    }
-
     fn apply_modal_action(&mut self, ctx: &egui::Context, action: ModalAction) {
         let now_ms = (ctx.input(|i| i.time) * 1000.0) as u64;
         match action {
@@ -830,6 +806,50 @@ impl ZertaApp {
             ModalAction::OverrideLayout(preset) => self.hud.layout_override = preset,
             ModalAction::ToggleSolidBackground => {
                 self.hud.solid_background = !self.hud.solid_background;
+            }
+            ModalAction::ToggleRail => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::ToggleRail, None);
+            }
+            ModalAction::ToggleZen => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::ToggleZen, None);
+            }
+            ModalAction::SelectRailTab(tab) => {
+                self.hud.layout_override = Some(LayoutPreset::Command);
+                self.hud.rail_collapsed = false;
+                self.hud.active_rail_tab = tab;
+                let _ = self.audio.trigger(AudioCue::Panels, false, now_ms);
+            }
+            ModalAction::OpenThemeSwitcher => {
+                self.hud.modals.open_theme_switcher();
+                self.hud.terminal_view.focused = false;
+            }
+            ModalAction::OpenActiveProcesses => {
+                self.hud.modals.open_active_processes();
+                self.hud.terminal_view.focused = false;
+            }
+            ModalAction::OpenFuzzyFinder => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::FuzzySearch, None);
+            }
+            ModalAction::OpenSettings => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::Settings, None);
+            }
+            ModalAction::OpenShortcuts => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::Shortcuts, None);
+            }
+            ModalAction::NextTab => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::NextTab, None);
+            }
+            ModalAction::PrevTab => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::PreviousTab, None);
+            }
+            ModalAction::ToggleDotfiles => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::FsDotfiles, None);
+            }
+            ModalAction::ToggleFsListView => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::FsListView, None);
+            }
+            ModalAction::TogglePasswordMode => {
+                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::KbPassmode, None);
             }
             ModalAction::ToggleExcludeThreads => {
                 self.config.exclude_threads_from_toplist =
@@ -884,7 +904,6 @@ impl ZertaApp {
                     return;
                 }
                 let theme_changed = new_cfg.theme != self.config.theme;
-                let kb_changed = new_cfg.keyboard != self.config.keyboard;
                 let net_changed = new_cfg.privacy != self.config.privacy
                     || new_cfg.iface != self.config.iface
                     || new_cfg.experimental_globe_features
@@ -916,10 +935,6 @@ impl ZertaApp {
                 if theme_changed {
                     let t = self.config.theme.clone();
                     self.apply_theme_by_name(ctx, &t);
-                }
-                if kb_changed {
-                    let kb = self.config.keyboard.clone();
-                    self.apply_keyboard_layout(&kb, now_ms);
                 }
                 let _ = self.audio.trigger(AudioCue::Granted, false, now_ms);
             }
@@ -1009,7 +1024,7 @@ impl ZertaApp {
     fn apply_terminal_action(&mut self, ctx: &egui::Context, action: TerminalAction) {
         let active = self.terminals.active_tab();
         let now_ms = (ctx.input(|i| i.time) * 1000.0) as u64;
-        let pass_mode = self.hud.keyboard.state.password_mode;
+        let pass_mode = self.hud.password_mode;
         match action {
             TerminalAction::SelectOrSpawnTab(slot) => self.select_or_spawn_tab(slot),
             TerminalAction::CloseTab(slot) => {
@@ -1224,8 +1239,6 @@ impl eframe::App for ZertaApp {
         self.handle_shortcuts(&ctx);
         self.sync_window_geometry(&ctx);
 
-        // Detach virtual keyboard automatically when text-input modals open, reattach on close
-        self.hud.keyboard.state.linked_to_terminal = !self.hud.modals.wants_detached_keyboard();
         if self.hud.modals.is_empty() {
             self.hud.terminal_view.focused = true;
         }
@@ -1237,6 +1250,21 @@ impl eframe::App for ZertaApp {
 
         self.hud.active_tab = active_tab;
         self.hud.tab_labels = self.terminals.tab_labels();
+        self.hud.active_fg_process = self.terminals.active_foreground_process();
+        let dialect = self.active_shell_dialect();
+        self.hud.active_shell_supported = dialect.is_supported();
+        self.hud.active_shell_label = match dialect {
+            ShellDialect::Posix => self
+                .hud
+                .active_fg_process
+                .as_deref()
+                .map_or_else(|| "POSIX".to_owned(), |s| s.to_ascii_uppercase()),
+            ShellDialect::Fish => "FISH".to_owned(),
+            ShellDialect::Unsupported => {
+                let proc_name = self.hud.active_fg_process.as_deref().unwrap_or("NON-SHELL");
+                format!("GUARDED ({})", proc_name.to_ascii_uppercase())
+            }
+        };
         if let Some(cwd) = self.terminals.active_cwd() {
             if self.hud.active_cwd.as_deref() != Some(cwd.as_path()) {
                 if !self.hud.filesystem.snapshot.is_disk_view
@@ -1264,11 +1292,9 @@ impl eframe::App for ZertaApp {
         if let Some(ref snap) = term_snapshot {
             if snap.generation != self.last_terminal_gen_audio && self.hud.boot.is_done() {
                 if self.last_terminal_gen_audio != 0 {
-                    let _ = self.audio.trigger(
-                        AudioCue::Stdout,
-                        self.hud.keyboard.state.password_mode,
-                        now_ms,
-                    );
+                    let _ = self
+                        .audio
+                        .trigger(AudioCue::Stdout, self.hud.password_mode, now_ms);
                 }
                 self.last_terminal_gen_audio = snap.generation;
             }
@@ -1316,9 +1342,7 @@ impl eframe::App for ZertaApp {
             });
 
         for cue in hud_actions.audio_cues {
-            let _ = self
-                .audio
-                .trigger(cue, self.hud.keyboard.state.password_mode, now_ms);
+            let _ = self.audio.trigger(cue, self.hud.password_mode, now_ms);
         }
         for action in hud_actions.terminal_actions {
             self.apply_terminal_action(&ctx, action);
@@ -1326,22 +1350,24 @@ impl eframe::App for ZertaApp {
         for action in hud_actions.filesystem_actions {
             self.apply_filesystem_action(&ctx, action);
         }
-        for action in hud_actions.keyboard_actions {
-            self.apply_keyboard_action(&ctx, action);
-        }
         for action in hud_actions.modal_actions {
             self.apply_modal_action(&ctx, action);
         }
 
-        // Smooth 60 FPS during boot / 2s globe intro sweep, 30 FPS steady orbit, or 4 Hz offline
-        let repaint_interval =
-            if !self.hud.boot.is_done() || (self.hud.globe_gpu_ready && now_secs < 2.2) {
-                Duration::from_millis(16)
-            } else if self.hud.globe_gpu_ready && net_ref.online {
-                Duration::from_millis(33)
-            } else {
-                Duration::from_millis(250)
-            };
+        // On-demand GPU repaint gating: 60 FPS during <1s boot, 30 FPS ONLY when 3D Globe
+        // tab is visibly displayed and online, otherwise 4 Hz idle (PTY wakes instantly).
+        let active_preset = self
+            .hud
+            .layout_override
+            .unwrap_or(self.visual_theme.layout_preset);
+        let globe_active = self.hud.globe_gpu_ready && self.hud.is_globe_visible(active_preset);
+        let repaint_interval = if !self.hud.boot.is_done() {
+            Duration::from_millis(16)
+        } else if globe_active && net_ref.online {
+            Duration::from_millis(33)
+        } else {
+            Duration::from_millis(250)
+        };
         ctx.request_repaint_after(repaint_interval);
     }
 
@@ -1466,30 +1492,6 @@ fn parse_shortcut_key(tok: &str) -> Option<Key> {
         "f10" => Key::F10,
         "f11" => Key::F11,
         "f12" => Key::F12,
-        _ => return None,
-    })
-}
-
-fn parse_action_variant_name(name: &str) -> Option<AppShortcutAction> {
-    Some(match name {
-        "Copy" => AppShortcutAction::Copy,
-        "Paste" => AppShortcutAction::Paste,
-        "NextTab" => AppShortcutAction::NextTab,
-        "PreviousTab" => AppShortcutAction::PreviousTab,
-        "TabX" => AppShortcutAction::TabX,
-        "Tab1" => AppShortcutAction::Tab1,
-        "Tab2" => AppShortcutAction::Tab2,
-        "Tab3" => AppShortcutAction::Tab3,
-        "Tab4" => AppShortcutAction::Tab4,
-        "Tab5" => AppShortcutAction::Tab5,
-        "Settings" => AppShortcutAction::Settings,
-        "Shortcuts" => AppShortcutAction::Shortcuts,
-        "FuzzySearch" => AppShortcutAction::FuzzySearch,
-        "FsListView" => AppShortcutAction::FsListView,
-        "FsDotfiles" => AppShortcutAction::FsDotfiles,
-        "KbPassmode" => AppShortcutAction::KbPassmode,
-        "DevDebug" => AppShortcutAction::DevDebug,
-        "DevReload" => AppShortcutAction::DevReload,
         _ => return None,
     })
 }

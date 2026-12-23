@@ -2,7 +2,7 @@ use crate::error::ConfigError;
 use directories::BaseDirs;
 use std::path::{Path, PathBuf};
 
-/// Resolved filesystem paths for ZERTA configuration, user fonts, themes, keyboards, and state.
+/// Resolved filesystem paths for ZERTA configuration, user fonts, themes, and state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppPaths {
     /// `~/.config/zerta`
@@ -15,8 +15,6 @@ pub struct AppPaths {
     pub shortcuts_file: PathBuf,
     /// `~/.config/zerta/themes`
     pub themes_dir: PathBuf,
-    /// `~/.config/zerta/keyboards`
-    pub keyboards_dir: PathBuf,
     /// `~/.config/zerta/fonts` (user-installed custom `.ttf`/`.otf` fonts)
     pub fonts_dir: PathBuf,
     /// `~/.local/share/zerta/state.db`
@@ -47,7 +45,6 @@ impl AppPaths {
             config_file: config_dir.join("config.toml"),
             shortcuts_file: config_dir.join("shortcuts.toml"),
             themes_dir: config_dir.join("themes"),
-            keyboards_dir: config_dir.join("keyboards"),
             fonts_dir: config_dir.join("fonts"),
             state_db_file: data_dir.join("state.db"),
             logs_dir: data_dir.join("logs"),
@@ -62,7 +59,6 @@ impl AppPaths {
             &self.config_dir,
             &self.data_dir,
             &self.themes_dir,
-            &self.keyboards_dir,
             &self.fonts_dir,
             &self.logs_dir,
         ] {
@@ -142,8 +138,8 @@ mod tests {
         assert!(paths.themes_dir.is_dir());
         assert!(paths.logs_dir.is_dir());
 
-        write_atomic(&paths.config_file, "theme = \"tron\"\n").unwrap();
+        write_atomic(&paths.config_file, "theme = \"verdamt-obsidian\"\n").unwrap();
         let loaded = std::fs::read_to_string(&paths.config_file).unwrap();
-        assert_eq!(loaded, "theme = \"tron\"\n");
+        assert_eq!(loaded, "theme = \"verdamt-obsidian\"\n");
     }
 }

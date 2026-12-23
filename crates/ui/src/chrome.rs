@@ -1,12 +1,15 @@
 use crate::fonts::font_main;
 use crate::layout::ViewportUnits;
 use crate::theme_visuals::ResolvedVisualTheme;
-use egui::{Align2, Color32, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke};
+use egui::{
+    Align2, Color32, CornerRadius, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind,
+};
+use zerta_core::ModalKind;
 
-/// Augmented-UI chamfered polygon geometry styles matching eDEX-UI's CSS `augmented-ui` attributes.
+/// Augmented-UI chamfered polygon geometry styles retained for legacy compatibility tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AugmentedStyle {
-    /// `bl-clip tr-clip` (`#main_shell` & info/custom modals).
+    /// `bl-clip tr-clip`.
     ClipTrBl,
     /// `tr-clip bl-rect r-clip` (error modals, with red top bar).
     ErrorModal,
@@ -14,9 +17,10 @@ pub enum AugmentedStyle {
     WarningModal,
 }
 
-/// Renders eDEX-UI's repeating `2.04vh × 2.04vh` dot-grid background (`main.css:16-17`)
-/// or solid `light_black` surface when `solid_background = true`.
-pub fn draw_dot_grid_background(
+/// Renders the **VERDAMT Obsidian** matte workspace backdrop:
+/// deep obsidian canvas (`light_black`) with an ultra-subtle architectural coordinate grid
+/// when `solid_background == false`.
+pub fn draw_obsidian_background(
     painter: &Painter,
     viewport: Rect,
     theme: &ResolvedVisualTheme,
@@ -28,30 +32,262 @@ pub fn draw_dot_grid_background(
         return;
     }
 
-    let step = (2.04 * units.vh).max(8.0);
-    let dot_size = (0.19 * units.vh).clamp(1.5, 3.0);
-    let half = dot_size * 0.5;
+    let step = (4.8 * units.vh).clamp(36.0, 64.0);
+    let line_stroke = Stroke::new(1.0, theme.accent_alpha(0.045));
+    let cross_stroke = Stroke::new(1.0, theme.accent_alpha(0.11));
+    let cross_arm = 2.5;
 
     let mut shapes = Vec::new();
-    let mut y = viewport.top() + step * 0.5;
+    let mut x = viewport.left() + step;
+    while x < viewport.right() {
+        shapes.push(Shape::line_segment(
+            [
+                Pos2::new(x, viewport.top()),
+                Pos2::new(x, viewport.bottom()),
+            ],
+            line_stroke,
+        ));
+        x += step;
+    }
+    let mut y = viewport.top() + step;
     while y < viewport.bottom() {
-        let mut x = viewport.left() + step * 0.5;
-        while x < viewport.right() {
-            let r =
-                Rect::from_min_max(Pos2::new(x - half, y - half), Pos2::new(x + half, y + half));
-            shapes.push(Shape::rect_filled(r, 0.0, theme.grey));
-            x += step;
-        }
+        shapes.push(Shape::line_segment(
+            [
+                Pos2::new(viewport.left(), y),
+                Pos2::new(viewport.right(), y),
+            ],
+            line_stroke,
+        ));
         y += step;
     }
+
+    // Subtle precision crosshairs at every 2nd grid intersection
+    let cross_step = step * 2.0;
+    let mut cy = viewport.top() + cross_step;
+    while cy < viewport.bottom() {
+        let mut cx = viewport.left() + cross_step;
+        while cx < viewport.right() {
+            shapes.push(Shape::line_segment(
+                [Pos2::new(cx - cross_arm, cy), Pos2::new(cx + cross_arm, cy)],
+                cross_stroke,
+            ));
+            shapes.push(Shape::line_segment(
+                [Pos2::new(cx, cy - cross_arm), Pos2::new(cx, cy + cross_arm)],
+                cross_stroke,
+            ));
+            cx += cross_step;
+        }
+        cy += cross_step;
+    }
+
     painter.extend(shapes);
 }
 
-/// Renders a top section title bar (`section > h3.title:first-child`) with left & right labels,
-/// `0.092vh` bottom hairline (`0.3` alpha), and `0.46vh` downward corner ticks.
-///
-/// Labels are strictly clipped within `rect` and the right label yields horizontal space
-/// to the left label so narrow headers (e.g. `Focus` layout) never collide or overflow.
+/// Draws four crisp L-shaped **VERDAMT Obsidian** corner brackets around `rect`.
+pub fn draw_corner_brackets(painter: &Painter, rect: Rect, arm_len: f32, stroke: Stroke) {
+    let arm = arm_len
+        .min(rect.width() * 0.25)
+        .min(rect.height() * 0.25)
+        .max(3.0);
+    let l = rect.left();
+    let r = rect.right();
+    let t = rect.top();
+    let b = rect.bottom();
+
+    // Top-left
+    painter.line_segment([Pos2::new(l, t + arm), Pos2::new(l, t)], stroke);
+    painter.line_segment([Pos2::new(l, t), Pos2::new(l + arm, t)], stroke);
+    // Top-right
+    painter.line_segment([Pos2::new(r - arm, t), Pos2::new(r, t)], stroke);
+    painter.line_segment([Pos2::new(r, t), Pos2::new(r, t + arm)], stroke);
+    // Bottom-left
+    painter.line_segment([Pos2::new(l, b - arm), Pos2::new(l, b)], stroke);
+    painter.line_segment([Pos2::new(l, b), Pos2::new(l + arm, b)], stroke);
+    // Bottom-right
+    painter.line_segment([Pos2::new(r - arm, b), Pos2::new(r, b)], stroke);
+    painter.line_segment([Pos2::new(r, b), Pos2::new(r, b - arm)], stroke);
+}
+
+/// Draws a **VERDAMT Precision Panel**: matte surface fill, 1px hairline border,
+/// and 4 antique-gold corner brackets when `focused == true`.
+pub fn draw_precision_panel(
+    painter: &Painter,
+    rect: Rect,
+    theme: &ResolvedVisualTheme,
+    fill_color: Color32,
+    focused: bool,
+) {
+    let radius = CornerRadius::same(4);
+    if fill_color != Color32::TRANSPARENT {
+        painter.rect_filled(rect, radius, fill_color);
+    }
+    let border_color = if focused {
+        theme.accent_alpha(0.45)
+    } else {
+        theme.border_subtle()
+    };
+    painter.rect_stroke(
+        rect,
+        radius,
+        Stroke::new(1.0, border_color),
+        StrokeKind::Inside,
+    );
+    if focused {
+        draw_corner_brackets(painter, rect, 9.0, Stroke::new(1.5, theme.accent));
+    }
+}
+
+/// Draws a **VERDAMT Obsidian** floating modal frame with semantic top accent bar and gold brackets.
+pub fn draw_precision_modal_frame(
+    painter: &Painter,
+    rect: Rect,
+    kind: ModalKind,
+    theme: &ResolvedVisualTheme,
+    fill_color: Color32,
+) {
+    let radius = CornerRadius::same(4);
+    if fill_color != Color32::TRANSPARENT {
+        painter.rect_filled(rect, radius, fill_color);
+    }
+    let top_accent = match kind {
+        ModalKind::Error => theme.red,
+        ModalKind::Warning => theme.yellow,
+        ModalKind::Info | ModalKind::Custom => theme.accent,
+    };
+    painter.rect_stroke(
+        rect,
+        radius,
+        Stroke::new(1.0, top_accent.gamma_multiply(0.55)),
+        StrokeKind::Inside,
+    );
+    // Crisp top hairline highlight
+    painter.line_segment(
+        [
+            Pos2::new(rect.left() + 10.0, rect.top() + 1.0),
+            Pos2::new(rect.right() - 10.0, rect.top() + 1.0),
+        ],
+        Stroke::new(2.0, top_accent),
+    );
+    draw_corner_brackets(painter, rect, 10.0, Stroke::new(1.5, top_accent));
+}
+
+/// Renders clean horizontal terminal tab pills inside the Top Tactical Status Bar.
+pub fn draw_top_pill_tabs<S: AsRef<str>>(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    labels: &[S; 5],
+    active_idx: usize,
+    theme: &ResolvedVisualTheme,
+    units: ViewportUnits,
+) -> TabBarClick {
+    let mut result = TabBarClick::default();
+    let painter = ui.painter_at(rect);
+    let gap = 4.0;
+    let tab_w = ((rect.width() - gap * 4.0) / 5.0).max(28.0);
+    let font = font_main((1.22 * units.vh).clamp(10.0, 13.0));
+
+    for (i, label) in labels.iter().enumerate() {
+        let x0 = rect.left() + (i as f32) * (tab_w + gap);
+        let tab_rect = Rect::from_min_max(
+            Pos2::new(x0, rect.top() + 3.0),
+            Pos2::new((x0 + tab_w).min(rect.right()), rect.bottom() - 3.0),
+        );
+        let resp = ui.interact(
+            tab_rect,
+            ui.scope_id().with(("zerta_top_tab", i)),
+            Sense::click(),
+        );
+        if resp.clicked() {
+            result.clicked = Some(i);
+        }
+        if resp.middle_clicked() {
+            result.middle_clicked = Some(i);
+        }
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+
+        let is_active = i == active_idx;
+        let raw_lbl = label.as_ref();
+        let is_empty = raw_lbl.eq_ignore_ascii_case("EMPTY");
+        let display_lbl = if is_empty {
+            format!("0{} +", i + 1)
+        } else if i == 0 && raw_lbl.eq_ignore_ascii_case("MAIN SHELL") {
+            "01 MAIN".to_owned()
+        } else {
+            let trimmed: String = raw_lbl.chars().take(10).collect();
+            format!("0{} {}", i + 1, trimmed)
+        };
+
+        let fill = if is_active {
+            theme.panel_elevated()
+        } else if resp.hovered() {
+            theme.accent_alpha(0.14)
+        } else {
+            Color32::TRANSPARENT
+        };
+        let border = if is_active {
+            theme.accent_alpha(0.75)
+        } else if resp.hovered() {
+            theme.accent_alpha(0.35)
+        } else if is_empty {
+            theme.border_subtle().gamma_multiply(0.45)
+        } else {
+            theme.border_subtle()
+        };
+        painter.rect_filled(tab_rect, CornerRadius::same(3), fill);
+        painter.rect_stroke(
+            tab_rect,
+            CornerRadius::same(3),
+            Stroke::new(1.0, border),
+            StrokeKind::Inside,
+        );
+
+        // Signature antique-gold bottom indicator bar on active tab
+        if is_active {
+            painter.line_segment(
+                [
+                    Pos2::new(tab_rect.left() + 4.0, tab_rect.bottom() - 1.0),
+                    Pos2::new(tab_rect.right() - 4.0, tab_rect.bottom() - 1.0),
+                ],
+                Stroke::new(2.0, theme.accent),
+            );
+        }
+
+        let text_color = if is_active {
+            theme.text_primary()
+        } else if is_empty {
+            theme.text_muted(0.42)
+        } else {
+            theme.text_muted(0.76)
+        };
+
+        painter
+            .with_clip_rect(tab_rect.shrink2(egui::vec2(4.0, 0.0)))
+            .text(
+                tab_rect.center(),
+                Align2::CENTER_CENTER,
+                display_lbl,
+                font.clone(),
+                text_color,
+            );
+    }
+
+    result
+}
+
+/// Legacy dot-grid background helper retained for backward compatibility.
+pub fn draw_dot_grid_background(
+    painter: &Painter,
+    viewport: Rect,
+    theme: &ResolvedVisualTheme,
+    units: ViewportUnits,
+    solid_background: bool,
+) {
+    draw_obsidian_background(painter, viewport, theme, units, solid_background);
+}
+
+/// Renders a crisp section header bar with left & right labels and hairline divider.
 pub fn draw_section_header(
     painter: &Painter,
     rect: Rect,
@@ -61,8 +297,8 @@ pub fn draw_section_header(
     units: ViewportUnits,
     draw_border: bool,
 ) {
-    let font = font_main((1.02 * units.vh).clamp(8.5, 16.0));
-    let pad_x = 0.65 * units.vh;
+    let font = font_main((1.08 * units.vh).clamp(9.0, 13.5));
+    let pad_x = (0.65 * units.vh).clamp(4.0, 8.0);
     let text_y = rect.center().y;
 
     let left_galley = painter.layout_no_wrap(left_label.to_owned(), font.clone(), theme.accent);
@@ -88,69 +324,44 @@ pub fn draw_section_header(
             Align2::RIGHT_CENTER,
             right_label,
             font,
-            theme.accent,
+            theme.text_muted(0.65),
         );
     }
 
     if draw_border {
-        let hairline = units.hairline();
-        let stroke = Stroke::new(hairline, theme.accent_alpha(0.3));
+        let stroke = Stroke::new(1.0, theme.border_subtle());
         let y = rect.bottom();
-        let tick_h = (0.46 * units.vh).max(3.0);
-
         painter.line_segment(
             [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
-            stroke,
-        );
-        painter.line_segment(
-            [
-                Pos2::new(rect.left(), y),
-                Pos2::new(rect.left(), y + tick_h),
-            ],
-            stroke,
-        );
-        painter.line_segment(
-            [
-                Pos2::new(rect.right(), y),
-                Pos2::new(rect.right(), y + tick_h),
-            ],
             stroke,
         );
     }
 }
 
-/// Renders a side-column module top divider (`0.092vh` horizontal hairline + `0.833vh` upward corner ticks).
+/// Renders a refined horizontal module divider inside the Inspector Rail.
 pub fn draw_module_divider(
     painter: &Painter,
     rect: Rect,
     theme: &ResolvedVisualTheme,
     units: ViewportUnits,
 ) {
-    let stroke = Stroke::new(units.hairline(), theme.accent_alpha(0.3));
+    let stroke = Stroke::new(units.hairline(), theme.border_subtle());
     let y = rect.top();
-    let tick_h = (0.833 * units.vh).max(4.0);
-
     painter.line_segment(
         [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
         stroke,
     );
+    // Subtle gold left-edge tick marking the module start
     painter.line_segment(
         [
             Pos2::new(rect.left(), y),
-            Pos2::new(rect.left(), y - tick_h),
+            Pos2::new((rect.left() + 18.0).min(rect.right()), y),
         ],
-        stroke,
-    );
-    painter.line_segment(
-        [
-            Pos2::new(rect.right(), y),
-            Pos2::new(rect.right(), y - tick_h),
-        ],
-        stroke,
+        Stroke::new(1.5, theme.accent_alpha(0.75)),
     );
 }
 
-/// Renders a dashed horizontal hairline (`border-top/bottom: 0.092vh dashed rgba(r,g,b,0.3)`).
+/// Renders a dashed horizontal hairline.
 pub fn draw_dashed_hline(
     painter: &Painter,
     y: f32,
@@ -169,8 +380,7 @@ pub fn draw_dashed_hline(
     }
 }
 
-/// Computes the clamped `45°` corner chamfer size shared by `augmented-ui` polygons,
-/// modal accent top bars, and chamfered terminal tab bars.
+/// Computes the clamped `45°` corner chamfer size.
 #[must_use]
 pub fn augmented_clip_size(rect: Rect, vh: f32) -> f32 {
     let max_clip = (rect.width().min(rect.height()) * 0.25).max(0.0);
@@ -284,7 +494,6 @@ pub(crate) fn triangulate_cw_polygon(points: &[Pos2]) -> Vec<[usize; 3]> {
             let b = points[curr];
             let c = points[next];
 
-            // Must be strictly convex in CW y-down orientation
             if cross2_screen(a, b, c) <= 1e-4 {
                 continue;
             }
@@ -312,7 +521,6 @@ pub(crate) fn triangulate_cw_polygon(points: &[Pos2]) -> Vec<[usize; 3]> {
         }
 
         if !clipped {
-            // Drop any collinear vertex if present; otherwise abort safely to guarantee termination.
             let collinear = (0..n).find(|&i| {
                 let prev = rem[(i + n - 1) % n];
                 let curr = rem[i];
@@ -334,9 +542,7 @@ pub(crate) fn triangulate_cw_polygon(points: &[Pos2]) -> Vec<[usize; 3]> {
     tris
 }
 
-/// Builds the exact background fill [`Shape`] for an `augmented-ui` chamfered box,
-/// including concave triangulated meshes for [`AugmentedStyle::ErrorModal`] and
-/// [`AugmentedStyle::WarningModal`] so fills never bleed across chamfers or notches.
+/// Builds the background fill [`Shape`] for a chamfered box.
 pub fn augmented_box_fill_shape(
     rect: Rect,
     style: AugmentedStyle,
@@ -366,7 +572,7 @@ pub fn augmented_box_fill_shape(
     Shape::mesh(mesh)
 }
 
-/// Draws the stroked border (and optional red/yellow modal top bar) for an `augmented-ui` box.
+/// Draws the stroked border for a chamfered box.
 pub fn draw_augmented_box_border(
     painter: &Painter,
     rect: Rect,
@@ -407,7 +613,7 @@ pub fn draw_augmented_box_border(
     }
 }
 
-/// Draws a filled + stroked `augmented-ui` chamfered polygon container.
+/// Draws a filled + stroked chamfered box.
 pub fn draw_augmented_box(
     painter: &Painter,
     rect: Rect,
@@ -423,8 +629,7 @@ pub fn draw_augmented_box(
     draw_augmented_box_border(painter, rect, style, theme, units, border_color);
 }
 
-/// Computes the clockwise convex polygon for tab `tab_index` (`0..5`) in `#main_shell_tabs`,
-/// clipping tab #5 cleanly along the `45°` top-right chamfer (`tr_clip`).
+/// Computes the clockwise convex polygon for slanted tab `tab_index` (`0..5`).
 #[must_use]
 pub fn slanted_tab_polygon(rect: Rect, tab_index: usize, slant: f32, tr_clip: f32) -> Vec<Pos2> {
     let tab_w = rect.width() / 5.0;
@@ -474,15 +679,14 @@ pub fn slanted_tab_polygon(rect: Rect, tab_index: usize, slant: f32, tr_clip: f3
     }
 }
 
-/// Interaction outcome returned by [`draw_slanted_tabs`].
+/// Interaction outcome returned by [`draw_top_pill_tabs`] and [`draw_slanted_tabs`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TabBarClick {
     pub clicked: Option<usize>,
     pub middle_clicked: Option<usize>,
 }
 
-/// Renders the 5 signature `35°`-slanted `#main_shell_tabs` across the top of `#main_shell`,
-/// aligning tab #5 cleanly with the `45°` top-right chamfer (`tr_clip`).
+/// Legacy slanted tab bar retained for compatibility.
 pub fn draw_slanted_tabs<S: AsRef<str>>(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -490,93 +694,9 @@ pub fn draw_slanted_tabs<S: AsRef<str>>(
     active_idx: usize,
     theme: &ResolvedVisualTheme,
     units: ViewportUnits,
-    tr_clip: f32,
+    _tr_clip: f32,
 ) -> TabBarClick {
-    let mut result = TabBarClick::default();
-    let painter = ui.painter_at(rect);
-
-    let tab_w = rect.width() / 5.0;
-    // CSS `transform: skewX(35deg)` shifts bottom edge right relative to top edge by h * tan(35°)
-    let slant = (rect.height() * 35.0_f32.to_radians().tan()).min(tab_w * 0.35);
-    let border = units.accent_border();
-    let divider_stroke = Stroke::new(border, theme.accent_alpha(0.5));
-    let font = font_main((1.45 * units.vh).clamp(10.0, 18.0));
-
-    for (i, label) in labels.iter().enumerate() {
-        let x0 = rect.left() + (i as f32) * tab_w;
-        let x1 = x0 + tab_w;
-        let hit_rect = Rect::from_min_max(Pos2::new(x0, rect.top()), Pos2::new(x1, rect.bottom()));
-        let resp = ui.interact(
-            hit_rect,
-            ui.scope_id().with(("zerta_shell_tab", i)),
-            Sense::click(),
-        );
-        if resp.clicked() {
-            result.clicked = Some(i);
-        }
-        if resp.middle_clicked() {
-            result.middle_clicked = Some(i);
-        }
-
-        let is_active = i == active_idx;
-        let poly = slanted_tab_polygon(rect, i, slant, tr_clip);
-        let left_top = poly[0].x;
-        let left_bot = poly[poly.len() - 1].x;
-
-        let fill = if is_active {
-            theme.accent
-        } else if resp.hovered() {
-            theme.accent_alpha(0.18)
-        } else {
-            theme.light_black
-        };
-
-        painter.add(Shape::convex_polygon(poly, fill, Stroke::NONE));
-
-        if i > 0 {
-            painter.line_segment(
-                [
-                    Pos2::new(left_top, rect.top()),
-                    Pos2::new(left_bot, rect.bottom()),
-                ],
-                divider_stroke,
-            );
-        }
-
-        let text_color = if is_active {
-            theme.light_black
-        } else {
-            theme.accent
-        };
-        let label_cx = if i == 4 {
-            (x0 + x1 - tr_clip.min(tab_w * 0.4) * 0.35) * 0.5
-        } else {
-            (x0 + x1) * 0.5
-        };
-        painter.text(
-            Pos2::new(label_cx, rect.center().y),
-            Align2::CENTER_CENTER,
-            label.as_ref(),
-            font.clone(),
-            text_color,
-        );
-    }
-
-    // Bottom horizontal border spanning flush to the right chamfer/wall
-    let bot_right_x = if tr_clip >= rect.height() {
-        (rect.right() - (tr_clip - rect.height())).max(rect.left())
-    } else {
-        rect.right()
-    };
-    painter.line_segment(
-        [
-            Pos2::new(rect.left(), rect.bottom()),
-            Pos2::new(bot_right_x, rect.bottom()),
-        ],
-        divider_stroke,
-    );
-
-    result
+    draw_top_pill_tabs(ui, rect, labels, active_idx, theme, units)
 }
 
 #[cfg(test)]
@@ -629,16 +749,10 @@ mod tests {
             for style in [AugmentedStyle::ErrorModal, AugmentedStyle::WarningModal] {
                 let pts = augmented_polygon_points(rect, style, units.vh);
                 let expected_area = shoelace_area_cw(&pts);
-                assert!(
-                    expected_area < rect_area - 1.0,
-                    "concave modal polygon should have chamfers/notches smaller than bounding rect"
-                );
+                assert!(expected_area < rect_area - 1.0);
 
                 let shape = augmented_box_fill_shape(rect, style, units, Color32::WHITE);
-                assert!(
-                    matches!(shape, Shape::Mesh(_)),
-                    "expected triangulated Shape::Mesh for {style:?}"
-                );
+                assert!(matches!(shape, Shape::Mesh(_)));
                 if let Shape::Mesh(mesh) = shape {
                     assert_eq!(mesh.indices.len() % 3, 0);
                     assert_eq!(mesh.indices.len() / 3, pts.len() - 2);
@@ -649,39 +763,12 @@ mod tests {
                         let b = mesh.vertices[i1 as usize].pos;
                         let c = mesh.vertices[i2 as usize].pos;
                         let signed = cross2_screen(a, b, c);
-                        assert!(signed > 0.0, "every triangle must be strictly CW positive");
+                        assert!(signed > 0.0);
                         tri_area_sum += 0.5 * signed;
                     }
-                    assert!(
-                        (tri_area_sum - expected_area).abs() < 0.1,
-                        "mesh area {tri_area_sum} differed from exact polygon area {expected_area} for {style:?}"
-                    );
+                    assert!((tri_area_sum - expected_area).abs() < 0.1);
                 }
             }
-        }
-    }
-
-    #[test]
-    fn slanted_tab_five_follows_top_right_chamfer_without_gap() {
-        let rect = Rect::from_min_size(Pos2::new(100.0, 20.0), Vec2::new(1000.0, 28.0));
-        let slant = 16.0;
-
-        // Typical case: chamfer (16px) < tab bar height (28px) -> 5-vertex chamfered polygon flush to right wall
-        let poly = slanted_tab_polygon(rect, 4, slant, 16.0);
-        assert_eq!(poly.len(), 5);
-        assert!((poly[1].x - (rect.right() - 16.0)).abs() < 1e-4);
-        assert!((poly[1].y - rect.top()).abs() < 1e-4);
-        assert!((poly[2].x - rect.right()).abs() < 1e-4);
-        assert!((poly[2].y - (rect.top() + 16.0)).abs() < 1e-4);
-        assert!((poly[3].x - rect.right()).abs() < 1e-4);
-        assert!((poly[3].y - rect.bottom()).abs() < 1e-4);
-
-        // Tall chamfer case: chamfer (32px) >= tab bar height (28px) -> 4-vertex clipped polygon inside rect
-        let clipped = slanted_tab_polygon(rect, 4, slant, 32.0);
-        assert_eq!(clipped.len(), 4);
-        for p in &clipped {
-            assert!(p.x >= rect.left() - 0.01 && p.x <= rect.right() + 0.01);
-            assert!(p.y >= rect.top() - 0.01 && p.y <= rect.bottom() + 0.01);
         }
     }
 }

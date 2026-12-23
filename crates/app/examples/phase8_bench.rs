@@ -170,11 +170,11 @@ fn main() {
     results.push(ram_res);
 
     // 4. color_filter_16 (full 16-slot ANSI palette transform, 100x batch)
-    let tron = Theme::default_tron();
+    let obsidian = Theme::default_verdamt_obsidian();
     let mut color_res = measure("color_filter_16_x100", 10, 100, || {
         let mut sum = 0u32;
         for _ in 0..100 {
-            let pal = black_box(&tron).resolve_ansi_palette().unwrap();
+            let pal = black_box(&obsidian).resolve_ansi_palette().unwrap();
             sum = sum.wrapping_add(u32::from(pal.colors[1].r));
         }
         black_box(sum);
@@ -182,15 +182,8 @@ fn main() {
     color_res.extra = format!("{:.2} us/palette (p50)", color_res.p50_us / 100.0);
     results.push(color_res);
 
-    // 5. layout_solver_matrix (6 presets x 6 resolutions = 36 solves per batch)
-    let presets = [
-        LayoutPreset::Standard,
-        LayoutPreset::NoType,
-        LayoutPreset::Disrupted,
-        LayoutPreset::FullType,
-        LayoutPreset::TypeLeft,
-        LayoutPreset::Focus,
-    ];
+    // 5. layout_solver_matrix (2 presets x 2 rail states x 6 resolutions = 24 solves per batch)
+    let presets = [LayoutPreset::Command, LayoutPreset::Zen];
     let sizes = [
         (1920.0_f32, 1080.0_f32),
         (1920.0, 1200.0),
@@ -199,18 +192,20 @@ fn main() {
         (1024.0, 768.0),
         (960.0, 540.0),
     ];
-    let mut layout_res = measure("layout_solver_36_cases", 10, 200, || {
+    let mut layout_res = measure("layout_solver_24_cases", 10, 200, || {
         let mut width_sum = 0.0_f32;
         for &(w, h) in &sizes {
             let units = ViewportUnits::from_size(black_box(w), black_box(h));
             for &preset in &presets {
-                let geom = LayoutGeometry::compute(units, black_box(preset));
-                width_sum += geom.main_shell.width;
+                for collapsed in [false, true] {
+                    let geom = LayoutGeometry::compute(units, black_box(preset), collapsed);
+                    width_sum += geom.main_shell.width;
+                }
             }
         }
         black_box(width_sum);
     });
-    layout_res.extra = format!("{:.2} us/solve (p50)", layout_res.p50_us / 36.0);
+    layout_res.extra = format!("{:.2} us/solve (p50)", layout_res.p50_us / 24.0);
     results.push(layout_res);
 
     // 6. globe_mesh_parse (3,937 hex/pent tiles -> 15,745 triangles)

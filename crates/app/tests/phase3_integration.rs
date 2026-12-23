@@ -11,7 +11,6 @@ use zerta_configuration::{
 };
 use zerta_core::{AudioCue, AudioService, LayoutPreset, StateDb, WindowState, PRODUCT_NAME};
 use zerta_filesystem::MountUsage;
-use zerta_keyboard::{DeadKeyMode, KeyboardState};
 use zerta_network_monitor::bytes_per_sec_to_mbps;
 use zerta_security::{
     build_cd_command, read_validated_utf8_text, redact_text, validate_external_url, PrivacyPolicy,
@@ -28,7 +27,7 @@ fn end_to_end_core_bootstrap_and_state_persistence() {
     let config = AppConfig::load_or_create(&paths).unwrap();
     let shortcuts = ShortcutsConfig::load_or_create(&paths).unwrap();
     assert_eq!(PRODUCT_NAME, "ZERTA");
-    assert_eq!(shortcuts.shortcuts.len(), 14);
+    assert_eq!(shortcuts.shortcuts.len(), 17);
 
     // Offline-first privacy defaults
     assert!(config.privacy.is_strictly_offline());
@@ -37,13 +36,13 @@ fn end_to_end_core_bootstrap_and_state_persistence() {
     assert!(!config.privacy.allow_update_check);
     assert!(config.privacy.geoip_db_path.is_none());
 
-    // All 21 built-in themes load, resolve ANSI palettes, and compute valid layout geometry
+    // All 5 curated built-in themes load, resolve ANSI palettes, and compute valid layout geometry
     let units = ViewportUnits::from_size(1920.0, 1080.0);
     for theme_name in list_builtin_themes() {
         let theme = load_theme(theme_name, Some(&paths.themes_dir)).unwrap();
         let palette = theme.resolve_ansi_palette().unwrap();
         assert_eq!(palette.colors.len(), 16);
-        let geom = LayoutGeometry::compute(units, theme.layout_preset);
+        let geom = LayoutGeometry::compute(units, theme.layout_preset, false);
         assert!(geom.main_shell.width > 0.0 && geom.main_shell.height > 0.0);
     }
 
@@ -106,10 +105,10 @@ fn security_controls_and_domain_contracts_hold_together() {
         "injectCSS": "section#filesystem{left:0;width:100vw} section#keyboard{display:none;}"
     }"##;
     let imported = import_legacy_theme_json("tron-notype", legacy_notype).unwrap();
-    assert_eq!(imported.theme.layout_preset, LayoutPreset::NoType);
+    assert_eq!(imported.theme.layout_preset, LayoutPreset::Command);
     assert_eq!(imported.theme.typography.font_main, "Saira Medium");
 
-    // Domain math sanity checks across monitoring, FS, and keyboard contracts
+    // Domain math sanity checks across monitoring, FS, and terminal contracts
     let dots = RamDotDistribution::from_bytes(4096, 2048, 1024, 512);
     assert_eq!(dots.active + dots.available + dots.free, RAM_MATRIX_DOTS);
     assert!((bytes_per_sec_to_mbps(250_000.0) - 2.0).abs() < 1e-6);
@@ -122,12 +121,6 @@ fn security_controls_and_domain_contracts_hold_together() {
         .used_percent(),
         25
     );
-    let mut kb = KeyboardState {
-        active_dead_key: Some(DeadKeyMode::Cedilla),
-        ..Default::default()
-    };
-    assert_eq!(kb.take_dead_key(), Some(DeadKeyMode::Cedilla));
-    assert!(kb.active_dead_key.is_none());
     assert_eq!(MAX_TERMINAL_TABS, 5);
     assert_eq!(DEFAULT_SCROLLBACK_LINES, 1_500);
     assert_eq!(TabStatus::default(), TabStatus::Empty);

@@ -1,26 +1,50 @@
 use crate::boot_screen::BootChoreography;
 use crate::chrome::{
-    augmented_box_fill_shape, augmented_clip_size, draw_augmented_box_border, draw_dashed_hline,
-    draw_dot_grid_background, draw_module_divider, draw_section_header, draw_slanted_tabs,
-    AugmentedStyle,
+    draw_dashed_hline, draw_module_divider, draw_obsidian_background, draw_precision_panel,
+    draw_top_pill_tabs,
 };
 use crate::filesystem_view::{render_filesystem_panel, FilesystemAction, FilesystemViewState};
 use crate::fonts::{font_light, font_main, font_mono};
 use crate::globe::paint_globe_wgpu;
-use crate::keyboard_view::{render_keyboard_panel, KeyboardAction};
-use crate::layout::{AspectClass, LayoutGeometry, ViewportUnits};
+use crate::layout::{LayoutGeometry, ViewportUnits};
 use crate::modals::{ModalAction, ModalManager, ModalRenderContext};
 use crate::terminal_view::{render_terminal_viewport, TerminalAction, TerminalViewState};
 use crate::theme_visuals::ResolvedVisualTheme;
-use egui::{Align2, Pos2, Rect, Sense, Shape, Stroke, Vec2};
+use egui::{
+    Align2, Color32, CornerRadius, CursorIcon, Pos2, Rect, Sense, Shape, Stroke, StrokeKind,
+    TextureHandle, Vec2,
+};
 use jiff::ZonedDateTime;
 use std::path::PathBuf;
 use zerta_configuration::{AppConfig, ClockFormat, ShortcutsConfig};
-use zerta_core::{AudioCue, LayoutPreset};
-use zerta_keyboard::VirtualKeyboardEngine;
+use zerta_core::{AudioCue, LayoutPreset, PRODUCT_NAME, VERSION};
 use zerta_network_monitor::{format_bytes_compact, NetworkSnapshot};
 use zerta_system_monitor::{format_uptime_parts, PowerState, SystemSnapshot};
 use zerta_terminal::TerminalRenderSnapshot;
+
+/// Active panel tab inside ZERTA's collapsible right Inspector Rail (`Ctrl+B`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InspectorTab {
+    #[default]
+    Telemetry,
+    Globe,
+    Files,
+    Radar,
+}
+
+impl InspectorTab {
+    pub const ALL: [Self; 4] = [Self::Telemetry, Self::Globe, Self::Files, Self::Radar];
+
+    #[must_use]
+    pub const fn short_label(self) -> &'static str {
+        match self {
+            Self::Telemetry => "SYS",
+            Self::Globe => "GLOBE",
+            Self::Files => "FILES",
+            Self::Radar => "RADAR",
+        }
+    }
+}
 
 /// Interactive actions returned by [`render_hud`] back to `zerta-app`.
 #[derive(Debug, Default)]
@@ -28,16 +52,20 @@ pub struct HudActions {
     pub modal_actions: Vec<ModalAction>,
     pub terminal_actions: Vec<TerminalAction>,
     pub filesystem_actions: Vec<FilesystemAction>,
-    pub keyboard_actions: Vec<KeyboardAction>,
     pub audio_cues: Vec<AudioCue>,
 }
 
-/// Runtime visual state owned by ZERTA's HUD.
-#[derive(Debug)]
+/// Runtime visual state owned by ZERTA's **VERDAMT Obsidian** HUD.
 pub struct HudState {
     pub active_tab: usize,
     pub tab_labels: [String; 5],
     pub active_cwd: Option<PathBuf>,
+    pub active_fg_process: Option<String>,
+    pub active_shell_label: String,
+    pub active_shell_supported: bool,
+    pub password_mode: bool,
+    pub rail_collapsed: bool,
+    pub active_rail_tab: InspectorTab,
     pub layout_override: Option<LayoutPreset>,
     pub solid_background: bool,
     pub renderer_label: String,
@@ -46,30 +74,42 @@ pub struct HudState {
     pub modals: ModalManager,
     pub terminal_view: TerminalViewState,
     pub filesystem: FilesystemViewState,
-    pub keyboard: VirtualKeyboardEngine,
     pub boot: BootChoreography,
-    /// Set `true` when the native 3D WGSL ENCOM Globe GPU pipeline initialized successfully.
+    /// Decoded ZERTA gold winged emblem uploaded once for the Top Bar and Boot Screen.
+    pub emblem_texture: Option<TextureHandle>,
+    /// Set `true` when the native 3D WGSL Obsidian Globe GPU pipeline initialized successfully.
     pub globe_gpu_ready: bool,
     /// Deterministic pseudo-shuffled permutation for the 40×11 (440-dot) RAM matrix.
     ram_permutation: [u16; 440],
 }
 
+impl std::fmt::Debug for HudState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HudState")
+            .field("active_tab", &self.active_tab)
+            .field("rail_collapsed", &self.rail_collapsed)
+            .field("active_rail_tab", &self.active_rail_tab)
+            .field("layout_override", &self.layout_override)
+            .field("globe_gpu_ready", &self.globe_gpu_ready)
+            .finish()
+    }
+}
+
 impl HudState {
-    /// Initializes HUD state with a shuffled 440-dot index permutation, keyboard engine, and boot choreography.
+    /// Initializes HUD state with a deterministic 440-dot RAM permutation and boot choreography.
     #[must_use]
     pub fn new(
         renderer_label: String,
         active_fonts_summary: String,
         audio_backend_label: String,
-        keyboard: VirtualKeyboardEngine,
         boot: BootChoreography,
+        emblem_texture: Option<TextureHandle>,
     ) -> Self {
         let mut perm = [0_u16; 440];
         for (i, slot) in perm.iter_mut().enumerate() {
             *slot = i as u16;
         }
-        // Deterministic Fisher-Yates shuffle (LCG) for repeatable, authentic RAMWatcher look
-        let mut seed: u64 = 0x5A45_5254_415F_3034; // "ZERTA_04"
+        let mut seed: u64 = 0x5A45_5254_415F_3034;
         for i in (1..perm.len()).rev() {
             seed = seed
                 .wrapping_mul(6_364_136_223_846_793_005)
@@ -88,6 +128,12 @@ impl HudState {
                 "EMPTY".to_owned(),
             ],
             active_cwd: None,
+            active_fg_process: None,
+            active_shell_label: "POSIX".to_owned(),
+            active_shell_supported: true,
+            password_mode: false,
+            rail_collapsed: false,
+            active_rail_tab: InspectorTab::Telemetry,
             layout_override: None,
             solid_background: false,
             renderer_label,
@@ -96,17 +142,31 @@ impl HudState {
             modals: ModalManager::default(),
             terminal_view: TerminalViewState::default(),
             filesystem: FilesystemViewState::default(),
-            keyboard,
             boot,
+            emblem_texture,
             globe_gpu_ready: false,
             ram_permutation: perm,
         }
     }
+
+    /// Returns `true` ONLY when the 3D WGSL Obsidian Globe is visibly displayed on screen.
+    ///
+    /// Used by `zerta-app` to gate 30 FPS GPU redraws on demand so idle sessions save battery/CPU.
+    #[must_use]
+    pub const fn is_globe_visible(&self, active_preset: LayoutPreset) -> bool {
+        matches!(active_preset, LayoutPreset::Command)
+            && !self.rail_collapsed
+            && matches!(self.active_rail_tab, InspectorTab::Globe)
+    }
 }
 
-/// Renders ZERTA's complete HUD matching `docs/UI_SPECIFICATION.md`, including boot choreography,
-/// live 5-tab terminal canvas, all 9 system/network telemetry widgets, 3D WGSL ENCOM Globe,
-/// interactive Filesystem panel, 19-layout Virtual Keyboard, and all built-in modals.
+/// Renders ZERTA's **VERDAMT Obsidian** HUD (`Zerta Command` & `Zen` modes):
+/// - Sub-second emblem calibration boot screen
+/// - Top Tactical Status Bar (emblem, 5 pill tabs, CWD breadcrumb, vitals, `Ctrl+K` / `Rail` / `Zen`, clock)
+/// - Wide full-height Precision Terminal Workspace (`~76%` width in Command, `100%` in Zen)
+/// - Collapsible Right Inspector Rail (`SYS | GLOBE | FILES | RADAR`)
+/// - Slim Bottom Tactical Status Strip (`OFFLINE SAFE · 0 SOCKETS · 0 UNSAFE`)
+/// - Floating VERDAMT Obsidian modals & `Ctrl+K` Command Palette
 #[allow(clippy::too_many_arguments)]
 pub fn render_hud(
     ui: &mut egui::Ui,
@@ -121,9 +181,11 @@ pub fn render_hud(
     let viewport = ui.max_rect();
     let units = ViewportUnits::from_size(viewport.width(), viewport.height());
 
-    // Boot choreography stage (`BootLog` & `TitleGlitch`) takes over the full screen before HUD reveal
+    // Boot calibration screen takes over full viewport before HUD reveal
     if !state.boot.is_done() && state.boot.hud_reveal_alpha(ui.input(|i| i.time)) <= 0.0 {
-        let cues = state.boot.render(ui, viewport, theme, units);
+        let cues = state
+            .boot
+            .render(ui, viewport, theme, units, state.emblem_texture.as_ref());
         return HudActions {
             audio_cues: cues,
             ..Default::default()
@@ -131,55 +193,32 @@ pub fn render_hud(
     }
 
     let active_preset = state.layout_override.unwrap_or(theme.layout_preset);
-    let geom = LayoutGeometry::compute(units, active_preset);
+    let geom = LayoutGeometry::compute(units, active_preset, state.rail_collapsed);
     let origin = viewport.min;
 
     let mut terminal_actions = Vec::new();
     let mut filesystem_actions = Vec::new();
-    let mut keyboard_actions = Vec::new();
+    let mut modal_actions = Vec::new();
     let mut audio_cues = Vec::new();
 
-    // 1. Background (2.04vh dot-grid or solid light_black)
-    draw_dot_grid_background(ui.painter(), viewport, theme, units, state.solid_background);
+    // 1. Matte VERDAMT Obsidian workspace backdrop
+    draw_obsidian_background(ui.painter(), viewport, theme, units, state.solid_background);
 
-    // 2. Section headers (`PANEL | SYSTEM`, `TERMINAL | MAIN SHELL`, `PANEL | NETWORK`)
-    draw_section_header(
-        ui.painter(),
-        geom.left_header.to_egui_rect(origin),
-        "PANEL",
-        "SYSTEM",
+    // 2. Top Tactical Status Bar
+    render_top_tactical_bar(
+        ui,
+        geom.top_bar.to_egui_rect(origin),
+        state,
         theme,
+        config,
         units,
-        geom.show_section_borders,
-    );
-    let shell_right = state
-        .tab_labels
-        .get(state.active_tab)
-        .map_or("MAIN SHELL", String::as_str);
-    draw_section_header(
-        ui.painter(),
-        geom.shell_header.to_egui_rect(origin),
-        "TERMINAL",
-        shell_right,
-        theme,
-        units,
-        geom.show_section_borders,
-    );
-    draw_section_header(
-        ui.painter(),
-        geom.right_header.to_egui_rect(origin),
-        "PANEL",
-        "NETWORK",
-        theme,
-        units,
-        geom.show_section_borders,
+        active_preset,
+        system_snapshot,
+        &mut terminal_actions,
+        &mut modal_actions,
     );
 
-    // 3. Left column (`PANEL | SYSTEM`), strictly clipped to column bounds
-    let left_rect = geom.left_column.to_egui_rect(origin);
-    render_left_column(ui, left_rect, state, theme, config, units, system_snapshot);
-
-    // 4. Center terminal container (`#main_shell` with chamfered tr-clip/bl-clip & 5 slanted tabs)
+    // 3. Wide Main Terminal Workspace
     render_main_shell(
         ui,
         geom.main_shell.to_egui_rect(origin),
@@ -192,52 +231,38 @@ pub fn render_hud(
         &mut terminal_actions,
     );
 
-    // 5. Right column (`PANEL | NETWORK`), strictly clipped to column bounds
-    let right_rect = geom.right_column.to_egui_rect(origin);
-    render_right_column(
-        ui,
-        right_rect,
-        state.globe_gpu_ready,
-        theme,
-        config,
-        units,
-        network_snapshot,
-    );
-
-    // 6. Bottom-left interactive Filesystem panel (Grid/List, Disks, Mount Bar, SVG icons)
-    if let Some(fs_panel) = geom.filesystem {
-        let fs_rect = fs_panel.to_egui_rect(origin);
-        let (fs_acts, folder_tick) = render_filesystem_panel(
+    // 4. Collapsible Right Inspector Rail (`SYS | GLOBE | FILES | RADAR`)
+    if let Some(rail_panel) = geom.inspector_rail {
+        render_inspector_rail(
             ui,
-            fs_rect,
-            &mut state.filesystem,
+            rail_panel.to_egui_rect(origin),
+            state,
             theme,
             config,
             units,
-            geom.show_section_borders,
-            active_preset == LayoutPreset::Focus,
+            system_snapshot,
+            network_snapshot,
+            &mut filesystem_actions,
+            &mut modal_actions,
+            &mut audio_cues,
         );
-        filesystem_actions = fs_acts;
-        if folder_tick {
-            audio_cues.push(AudioCue::Folder);
-        }
     }
 
-    // 7. Bottom-right interactive 19-layout Virtual Keyboard panel
-    if let Some(kb_panel) = geom.keyboard {
-        keyboard_actions = render_keyboard_panel(
+    // 5. Slim Bottom Tactical Status Strip (Command mode)
+    if let Some(bot_panel) = geom.bottom_bar {
+        render_bottom_status_bar(
             ui,
-            kb_panel.to_egui_rect(origin),
-            &mut state.keyboard,
-            shortcuts,
+            bot_panel.to_egui_rect(origin),
+            state,
             theme,
+            config,
             units,
-            geom.compact_keyboard_indicator,
+            &mut modal_actions,
         );
     }
 
-    // 8. Floating draggable modals layer
-    let modal_actions = state.modals.render(
+    // 6. Floating VERDAMT Obsidian modals & Command Palette
+    modal_actions.extend(state.modals.render(
         ui.ctx(),
         &ModalRenderContext {
             viewport,
@@ -251,595 +276,289 @@ pub fn render_hud(
             fs_entries: &state.filesystem.snapshot.entries,
             audio_backend_label: &state.audio_backend_label,
         },
-    );
+    ));
 
-    // 9. Greeter fade-out overlay during final phase of boot choreography
+    // 7. Smooth reveal handoff overlay during final 300ms of boot screen
     if !state.boot.is_done() {
-        audio_cues.extend(state.boot.render(ui, viewport, theme, units));
+        audio_cues.extend(state.boot.render(
+            ui,
+            viewport,
+            theme,
+            units,
+            state.emblem_texture.as_ref(),
+        ));
     }
 
     HudActions {
         modal_actions,
         terminal_actions,
         filesystem_actions,
-        keyboard_actions,
         audio_cues,
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_left_column(
+fn render_top_tactical_bar(
     ui: &mut egui::Ui,
     rect: Rect,
     state: &mut HudState,
     theme: &ResolvedVisualTheme,
     config: &AppConfig,
     units: ViewportUnits,
+    active_preset: LayoutPreset,
     sys: &SystemSnapshot,
+    terminal_actions: &mut Vec<TerminalAction>,
+    modal_actions: &mut Vec<ModalAction>,
 ) {
     let painter = ui.painter_at(rect);
-    let pad = (1.1 * units.vh).max(6.0);
-    let inner = rect.shrink2(Vec2::new(pad, 0.0));
-    if inner.width() < 20.0 || inner.height() < 60.0 {
-        return;
+    draw_precision_panel(&painter, rect, theme, theme.panel_surface(), false);
+
+    let cy = rect.center().y;
+    let mut cursor_x = rect.left() + 8.0;
+
+    // ZERTA emblem + brand badge
+    if let Some(ref tex) = state.emblem_texture {
+        let icon_side = (rect.height() - 10.0).clamp(16.0, 24.0);
+        let icon_rect = Rect::from_center_size(
+            Pos2::new(cursor_x + icon_side * 0.5, cy),
+            Vec2::splat(icon_side),
+        );
+        painter.image(
+            tex.id(),
+            icon_rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+        cursor_x += icon_side + 7.0;
     }
 
-    let now = ZonedDateTime::now();
-    // Reserve headroom for the first module's upward divider ticks (`0.833vh`) inside `rect`
-    let mut y = inner.top() + (0.9 * units.vh).max(4.5);
-
-    // ── Module 1: Digital Clock (7.41vh) ──
-    let clock_h = 7.41 * units.vh;
-    let clock_rect = Rect::from_min_size(
-        Pos2::new(inner.left(), y),
-        Vec2::new(inner.width(), clock_h),
-    );
-    draw_module_divider(&painter, clock_rect, theme, units);
-
-    let (hour_val, ampm) = match config.clock_hours {
-        ClockFormat::H24 => (now.hour(), None),
-        ClockFormat::H12 => {
-            let h = now.hour();
-            let suffix = if h >= 12 { "PM" } else { "AM" };
-            let h12 = match h % 12 {
-                0 => 12,
-                other => other,
-            };
-            (h12, Some(suffix))
-        }
-    };
-    let time_str = match ampm {
-        Some(suffix) => format!(
-            "{:02} : {:02} : {:02} {}",
-            hour_val,
-            now.minute(),
-            now.second(),
-            suffix
-        ),
-        None => format!(
-            "{:02} : {:02} : {:02}",
-            hour_val,
-            now.minute(),
-            now.second()
-        ),
-    };
-    painter.text(
-        clock_rect.center(),
-        Align2::CENTER_CENTER,
-        time_str,
-        font_light((3.8 * units.vh).clamp(16.0, 44.0)),
+    let brand_galley = painter.layout_no_wrap(
+        PRODUCT_NAME.to_owned(),
+        font_main((1.45 * units.vh).clamp(11.5, 15.0)),
         theme.accent,
     );
-    y += clock_h + 0.6 * units.vh;
-
-    // ── Module 2: Sysinfo (5.556vh) ──
-    let sys_h = 5.556 * units.vh;
-    let sys_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), sys_h));
-    draw_module_divider(&painter, sys_rect, theme, units);
-    let month_short = match now.month() {
-        1 => "JAN",
-        2 => "FEB",
-        3 => "MAR",
-        4 => "APR",
-        5 => "MAY",
-        6 => "JUN",
-        7 => "JUL",
-        8 => "AUG",
-        9 => "SEP",
-        10 => "OCT",
-        11 => "NOV",
-        _ => "DEC",
-    };
-    let year_str = format!("{}", now.year());
-    let day_str = format!("{month_short} {}", now.day());
-    let (up_d, up_h, up_m) = format_uptime_parts(sys.uptime_secs);
-    let uptime_str = format!("{up_d}d{up_h:02}:{up_m:02}");
-    let os_type = if sys.hardware.os_label.is_empty() {
-        std::env::consts::OS
-    } else {
-        sys.hardware.os_label.as_str()
-    };
-    let power_str = match sys.power {
-        PowerState::Charging => "CHARGE".to_owned(),
-        PowerState::Wired => "WIRED".to_owned(),
-        PowerState::Discharging(pct) => format!("{pct}%"),
-        PowerState::DesktopOn => "ON".to_owned(),
-    };
-    let sys_cols = [
-        (year_str.as_str(), day_str.as_str()),
-        ("UPTIME", uptime_str.as_str()),
-        ("TYPE", os_type),
-        ("POWER", power_str.as_str()),
-    ];
-    let col_w = sys_rect.width() / 4.0;
-    let f_sys = font_light((1.15 * units.vh).clamp(8.5, 14.0));
-    for (i, (top_lbl, bot_val)) in sys_cols.iter().enumerate() {
-        let cx = sys_rect.left() + (i as f32) * col_w + 3.0;
-        painter.text(
-            Pos2::new(cx, sys_rect.top() + sys_h * 0.32),
-            Align2::LEFT_CENTER,
-            *top_lbl,
-            f_sys.clone(),
-            theme.accent_alpha(0.5),
-        );
-        painter.text(
-            Pos2::new(cx, sys_rect.top() + sys_h * 0.72),
-            Align2::LEFT_CENTER,
-            *bot_val,
-            f_sys.clone(),
-            theme.accent,
-        );
-    }
-    y += sys_h + 0.6 * units.vh;
-
-    // ── Module 3: Hardware Inspector (~4.8vh) ──
-    let hw_h = 4.8 * units.vh;
-    let hw_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), hw_h));
-    draw_module_divider(&painter, hw_rect, theme, units);
-    let mfr = if sys.hardware.manufacturer.is_empty() {
-        "PROBING"
-    } else {
-        sys.hardware.manufacturer.as_str()
-    };
-    let model = if sys.hardware.model.is_empty() {
-        "..."
-    } else {
-        sys.hardware.model.as_str()
-    };
-    let chassis = if sys.hardware.chassis.is_empty() {
-        "LINUX"
-    } else {
-        sys.hardware.chassis.as_str()
-    };
-    let hw_cols = [
-        ("MANUFACTURER", mfr),
-        ("MODEL", model),
-        ("CHASSIS", chassis),
-    ];
-    let hw_col_w = hw_rect.width() / 3.0;
-    let f_hw = font_light((1.25 * units.vh).clamp(8.5, 14.0));
-    for (i, (lbl, val)) in hw_cols.iter().enumerate() {
-        let cx = hw_rect.left() + (i as f32) * hw_col_w + 3.0;
-        painter.text(
-            Pos2::new(cx, hw_rect.top() + hw_h * 0.34),
-            Align2::LEFT_CENTER,
-            *lbl,
-            f_hw.clone(),
-            theme.accent,
-        );
-        painter.text(
-            Pos2::new(cx, hw_rect.top() + hw_h * 0.72),
-            Align2::LEFT_CENTER,
-            *val,
-            f_hw.clone(),
-            theme.accent_alpha(0.5),
-        );
-    }
-    if let Some(ref gpu) = sys.gpu {
-        let hw_resp = ui.interact(
-            hw_rect,
-            ui.scope_id().with("zerta_hw_inspector_hover"),
-            Sense::hover(),
-        );
-        hw_resp.on_hover_text(format!(
-            "GPU: {}{}{}",
-            gpu.name,
-            gpu.utilization_pct
-                .map_or_else(String::new, |u| format!(" | {u:.0}%")),
-            gpu.temp_celsius
-                .map_or_else(String::new, |t| format!(" | {t:.0}°C"))
-        ));
-    }
-    y += hw_h + 0.7 * units.vh;
-
-    // ── Module 4: CPU Usage Dual-Bank Streaming Charts (~16.5vh) ──
-    let cpu_h = 16.5 * units.vh;
-    let cpu_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), cpu_h));
-    draw_module_divider(&painter, cpu_rect, theme, units);
-    let f_mod_hdr = font_light((1.42 * units.vh).clamp(10.0, 16.0));
-    let f_mod_sub = font_light((1.15 * units.vh).clamp(8.5, 13.5));
-
-    painter.text(
-        Pos2::new(cpu_rect.left() + 3.0, cpu_rect.top() + 1.2 * units.vh),
-        Align2::LEFT_CENTER,
-        "CPU USAGE",
-        f_mod_hdr.clone(),
+    let brand_w = brand_galley.size().x;
+    painter.galley(
+        Pos2::new(cursor_x, cy - brand_galley.size().y * 0.5),
+        brand_galley,
         theme.accent,
     );
-    if units.aspect != AspectClass::Narrow4x3 {
-        let brand = if sys.hardware.cpu_brand.is_empty() {
-            "CPU"
-        } else {
-            sys.hardware.cpu_brand.as_str()
-        };
-        painter.text(
-            Pos2::new(cpu_rect.right() - 3.0, cpu_rect.top() + 1.2 * units.vh),
-            Align2::RIGHT_CENTER,
-            brand,
-            f_mod_sub.clone(),
-            theme.accent_alpha(0.5),
-        );
-    }
+    cursor_x += brand_w + 10.0;
 
-    let dashed = Stroke::new(units.hairline(), theme.accent_alpha(0.3));
-    let chart_h = 4.167 * units.vh;
-    let total_cores = sys
-        .cpu
-        .per_core_load_pct
-        .len()
-        .max(sys.hardware.logical_cores)
-        .max(1);
-    let half = (total_cores / 2).max(1);
-    let bank_ranges = [
-        (0..half.min(total_cores), sys.cpu.bank_0_avg_pct),
-        (
-            if half < total_cores {
-                half..total_cores
-            } else {
-                0..total_cores
-            },
-            sys.cpu.bank_1_avg_pct,
-        ),
-    ];
-
-    let trace_stroke = Stroke::new(1.7, theme.accent);
-    for (bank, (core_range, avg_pct)) in bank_ranges.iter().enumerate() {
-        let cy = cpu_rect.top() + 2.6 * units.vh + (bank as f32) * (chart_h + 0.9 * units.vh);
-        let bank_label = if core_range.start + 1 >= core_range.end {
-            format!("# {}", core_range.start + 1)
-        } else {
-            format!("# {} - {}", core_range.start + 1, core_range.end)
-        };
-        painter.text(
-            Pos2::new(cpu_rect.left() + 3.0, cy + chart_h * 0.32),
-            Align2::LEFT_CENTER,
-            bank_label,
-            f_hw.clone(),
-            theme.accent,
-        );
-        painter.text(
-            Pos2::new(cpu_rect.left() + 3.0, cy + chart_h * 0.72),
-            Align2::LEFT_CENTER,
-            format!("Avg. {avg_pct}%"),
-            f_mod_sub.clone(),
-            theme.accent_alpha(0.5),
-        );
-        let cx0 = cpu_rect.left() + cpu_rect.width() * 0.25;
-        let cx1 = cpu_rect.right();
-        let chart_w = (cx1 - cx0).max(10.0);
-        draw_dashed_hline(&painter, cy, cx0, cx1, dashed, 4.0, 3.0);
-        draw_dashed_hline(&painter, cy + chart_h, cx0, cx1, dashed, 4.0, 3.0);
-
-        // `50 ms/px` horizontal streaming window matching eDEX-UI's SmoothieChart cadence
-        let window_secs = (f64::from(chart_w) * 0.05).max(5.0);
-        let now_t = sys.sample_clock_secs;
-        let chart_clip = painter.with_clip_rect(Rect::from_min_max(
-            Pos2::new(cx0, cy),
-            Pos2::new(cx1, cy + chart_h),
-        ));
-
-        let mut drew_any = false;
-        for core_idx in core_range.clone() {
-            let Some(series) = sys.cpu_history.get(core_idx) else {
-                continue;
-            };
-            if series.len() < 2 {
-                continue;
-            }
-            let pts: Vec<Pos2> = series
-                .iter()
-                .filter_map(|&(t, load)| {
-                    let age = now_t - t;
-                    if age > window_secs + 1.0 {
-                        return None;
-                    }
-                    let x = cx1 - ((age / window_secs) as f32) * chart_w;
-                    let norm = (load / 100.0).clamp(0.0, 1.0);
-                    let py = cy + chart_h - norm * (chart_h - 2.0) - 1.0;
-                    Some(Pos2::new(x, py))
-                })
-                .collect();
-            if pts.len() >= 2 {
-                chart_clip.add(Shape::line(pts, trace_stroke));
-                drew_any = true;
-            }
-        }
-        if !drew_any {
-            chart_clip.line_segment(
-                [
-                    Pos2::new(cx0, cy + chart_h - 2.0),
-                    Pos2::new(cx1, cy + chart_h - 2.0),
-                ],
-                Stroke::new(1.5, theme.accent_alpha(0.35)),
-            );
-        }
-    }
-
-    let footer_y = cpu_rect.bottom() - 3.2 * units.vh;
-    draw_dashed_hline(
-        &painter,
-        footer_y,
-        cpu_rect.left() + 4.0,
-        cpu_rect.right() - 4.0,
-        dashed,
-        4.0,
-        3.0,
-    );
-    let temp_str = sys
-        .cpu
-        .temp_celsius
-        .map_or_else(|| "--°C".to_owned(), |t| format!("{t:.0}°C"));
-    let spd_str = if sys.cpu.speed_ghz > 0.0 {
-        format!("{:.2}GHz", sys.cpu.speed_ghz)
-    } else {
-        "--GHz".to_owned()
-    };
-    let max_str = if sys.cpu.max_speed_ghz > 0.0 {
-        format!("{:.2}GHz", sys.cpu.max_speed_ghz)
-    } else {
-        "--GHz".to_owned()
-    };
-    let tasks_str = if sys.cpu.total_tasks > 0 {
-        sys.cpu.total_tasks.to_string()
-    } else {
-        "---".to_owned()
-    };
-    let cpu_stats = [
-        ("TEMP", temp_str.as_str()),
-        ("SPD", spd_str.as_str()),
-        ("MAX", max_str.as_str()),
-        ("TASKS", tasks_str.as_str()),
-    ];
-    for (i, (lbl, val)) in cpu_stats.iter().enumerate() {
-        let cx = cpu_rect.left() + (i as f32 + 0.5) * (cpu_rect.width() / 4.0);
-        painter.text(
-            Pos2::new(cx, footer_y + 1.0 * units.vh),
-            Align2::CENTER_CENTER,
-            *lbl,
-            f_mod_sub.clone(),
-            theme.accent,
-        );
-        painter.text(
-            Pos2::new(cx, footer_y + 2.3 * units.vh),
-            Align2::CENTER_CENTER,
-            *val,
-            f_mod_sub.clone(),
-            theme.accent_alpha(0.5),
-        );
-    }
-    y += cpu_h + 0.7 * units.vh;
-
-    // ── Module 5: RAM 40×11 (440-dot) Live Matrix + Swap Bar (~11.5vh) ──
-    let ram_h = 11.2 * units.vh;
-    let ram_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), ram_h));
-    draw_module_divider(&painter, ram_rect, theme, units);
-    painter.text(
-        Pos2::new(ram_rect.left() + 3.0, ram_rect.top() + 1.2 * units.vh),
-        Align2::LEFT_CENTER,
-        "MEMORY",
-        f_mod_hdr.clone(),
-        theme.accent,
-    );
-    let gib = 1024.0_f64 * 1024.0 * 1024.0;
-    let used_gib = sys.memory.active_bytes as f64 / gib;
-    let total_gib = sys.memory.total_bytes as f64 / gib;
-    let mem_sub = if sys.memory.total_bytes > 0 {
-        format!("USING {used_gib:.1} OUT OF {total_gib:.1} GiB")
-    } else {
-        "PROBING RAM...".to_owned()
-    };
-    if units.aspect != AspectClass::Narrow4x3 {
-        painter.text(
-            Pos2::new(ram_rect.right() - 3.0, ram_rect.top() + 1.2 * units.vh),
-            Align2::RIGHT_CENTER,
-            mem_sub,
-            f_mod_sub.clone(),
-            theme.accent_alpha(0.5),
-        );
-    }
-
-    let grid_top = ram_rect.top() + 2.4 * units.vh;
-    let grid_h = 5.6 * units.vh;
-    let cell_w = (ram_rect.width() - 6.0) / 40.0;
-    let cell_h = grid_h / 11.0;
-    let dot_w = (0.20 * units.vh).clamp(1.5, cell_w * 0.65);
-    let dot_h = (0.25 * units.vh).clamp(1.8, cell_h * 0.65);
-    let c_active = theme.accent;
-    let c_avail = theme.accent_alpha(0.3);
-    let c_free = theme.accent_alpha(0.1);
-    let dist = sys.memory.dot_distribution();
-    let active_end = usize::from(dist.active);
-    let avail_end = active_end.saturating_add(usize::from(dist.available));
-
-    let mut dots = Vec::with_capacity(440);
-    for (rank, &slot) in state.ram_permutation.iter().enumerate() {
-        let col = (slot / 11) as f32;
-        let row = (slot % 11) as f32;
-        let x = ram_rect.left() + 3.0 + col * cell_w + (cell_w - dot_w) * 0.5;
-        let dy = grid_top + row * cell_h + (cell_h - dot_h) * 0.5;
-        let color = if rank < active_end {
-            c_active
-        } else if rank < avail_end {
-            c_avail
-        } else {
-            c_free
-        };
-        dots.push(Shape::rect_filled(
-            Rect::from_min_size(Pos2::new(x, dy), Vec2::new(dot_w, dot_h)),
-            0.0,
-            color,
-        ));
-    }
-    painter.extend(dots);
-
-    // Swap bar row
-    let swap_y = grid_top + grid_h + 1.4 * units.vh;
-    painter.text(
-        Pos2::new(ram_rect.left() + 3.0, swap_y),
-        Align2::LEFT_CENTER,
-        "SWAP",
-        f_mod_sub.clone(),
-        theme.accent,
-    );
-    let bar_x0 = ram_rect.left() + ram_rect.width() * 0.18;
-    let bar_w = ram_rect.width() * 0.58;
-    let track_h = (0.25 * units.vh).max(2.0);
-    let fill_h = (0.40 * units.vh).max(3.0);
-    let swap_ratio = if sys.memory.swap_total_bytes > 0 {
-        (sys.memory.swap_used_bytes as f32 / sys.memory.swap_total_bytes as f32).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    painter.rect_filled(
-        Rect::from_min_size(
-            Pos2::new(bar_x0, swap_y - track_h * 0.5),
-            Vec2::new(bar_w, track_h),
-        ),
-        0.0,
-        theme.accent_alpha(0.4),
-    );
-    if swap_ratio > 0.0 {
-        painter.rect_filled(
-            Rect::from_min_size(
-                Pos2::new(bar_x0, swap_y - fill_h * 0.5),
-                Vec2::new(bar_w * swap_ratio, fill_h),
-            ),
-            0.0,
-            theme.accent,
-        );
-    }
+    // Vertical separator
     painter.line_segment(
         [
-            Pos2::new(bar_x0 + bar_w, swap_y - 0.5 * units.vh),
-            Pos2::new(bar_x0 + bar_w, swap_y + 0.5 * units.vh),
+            Pos2::new(cursor_x, rect.top() + 7.0),
+            Pos2::new(cursor_x, rect.bottom() - 7.0),
         ],
-        Stroke::new(units.hairline(), theme.accent_alpha(0.8)),
+        Stroke::new(1.0, theme.border_subtle()),
     );
-    let swap_gib = sys.memory.swap_used_bytes as f64 / gib;
-    painter.text(
-        Pos2::new(ram_rect.right() - 3.0, swap_y),
-        Align2::RIGHT_CENTER,
-        format!("{swap_gib:.1} GiB"),
-        f_mod_sub.clone(),
-        theme.accent_alpha(0.5),
-    );
-    y += ram_h + 0.7 * units.vh;
+    cursor_x += 8.0;
 
-    // ── Module 6: Top 5 Processes (clickable -> opens Active Processes modal) ──
-    let top_h = (inner.bottom() - y).max(6.0 * units.vh);
-    let top_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), top_h));
-    draw_module_divider(&painter, top_rect, theme, units);
+    // Right-side controls laid out right-to-left so center breadcrumb never collides
+    let mut right_x = rect.right() - 8.0;
 
-    let top_resp = ui.interact(
-        top_rect,
-        ui.scope_id().with("zerta_toplist_click"),
-        Sense::click(),
+    // Live compact clock
+    let now = ZonedDateTime::now();
+    let time_str = format_clock_compact(&now, config.clock_hours);
+    let clock_font = font_mono((1.22 * units.vh).clamp(10.0, 13.0));
+    let clock_galley = painter.layout_no_wrap(time_str, clock_font, theme.text_primary());
+    let clock_w = clock_galley.size().x;
+    right_x -= clock_w;
+    painter.galley(
+        Pos2::new(right_x, cy - clock_galley.size().y * 0.5),
+        clock_galley,
+        theme.text_primary(),
     );
-    if top_resp.hovered() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        painter.rect_filled(top_rect, 0.0, theme.accent_alpha(0.06));
+    right_x -= 8.0;
+
+    // Quick toggle pills: [ZEN], [RAIL], [⌘K]
+    let is_zen = active_preset == LayoutPreset::Zen;
+    let zen_w = 42.0;
+    right_x -= zen_w;
+    let zen_rect = Rect::from_min_max(
+        Pos2::new(right_x, rect.top() + 5.0),
+        Pos2::new(right_x + zen_w, rect.bottom() - 5.0),
+    );
+    if draw_bar_pill(
+        ui,
+        &painter,
+        zen_rect,
+        "ZEN",
+        is_zen,
+        theme,
+        "zerta_bar_zen",
+    ) {
+        modal_actions.push(ModalAction::ToggleZen);
     }
-    if top_resp.clicked() {
-        state.modals.open_active_processes();
+    right_x -= 5.0;
+
+    let rail_w = 48.0;
+    right_x -= rail_w;
+    let rail_rect = Rect::from_min_max(
+        Pos2::new(right_x, rect.top() + 5.0),
+        Pos2::new(right_x + rail_w, rect.bottom() - 5.0),
+    );
+    let rail_active = !is_zen && !state.rail_collapsed;
+    if draw_bar_pill(
+        ui,
+        &painter,
+        rail_rect,
+        "RAIL",
+        rail_active,
+        theme,
+        "zerta_bar_rail",
+    ) {
+        modal_actions.push(ModalAction::ToggleRail);
+    }
+    right_x -= 5.0;
+
+    let pal_w = 54.0;
+    right_x -= pal_w;
+    let pal_rect = Rect::from_min_max(
+        Pos2::new(right_x, rect.top() + 5.0),
+        Pos2::new(right_x + pal_w, rect.bottom() - 5.0),
+    );
+    if draw_bar_pill(
+        ui,
+        &painter,
+        pal_rect,
+        "CMD",
+        false,
+        theme,
+        "zerta_bar_palette",
+    ) {
+        state.modals.open_command_palette();
         state.terminal_view.focused = false;
     }
+    right_x -= 8.0;
 
-    painter.text(
-        Pos2::new(top_rect.left() + 3.0, top_rect.top() + 1.2 * units.vh),
-        Align2::LEFT_CENTER,
-        "TOP PROCESSES",
-        f_mod_hdr,
-        theme.accent,
-    );
-    if units.aspect != AspectClass::Narrow4x3 {
-        painter.text(
-            Pos2::new(top_rect.right() - 3.0, top_rect.top() + 1.2 * units.vh),
-            Align2::RIGHT_CENTER,
-            "PID | NAME | CPU | MEM",
-            f_mod_sub,
-            theme.accent_alpha(0.5),
+    // Compact live CPU/RAM vitals chip (visible when viewport >= 1020px)
+    if rect.width() >= 1020.0 {
+        let cpu_avg = (u16::from(sys.cpu.bank_0_avg_pct) + u16::from(sys.cpu.bank_1_avg_pct)) / 2;
+        let gib = 1024.0_f64 * 1024.0 * 1024.0;
+        let mem_g = sys.memory.active_bytes as f64 / gib;
+        let vitals_text = format!("CPU {cpu_avg:02}% · RAM {mem_g:.1}G");
+        let vitals_font = font_mono((1.12 * units.vh).clamp(9.5, 12.0));
+        let v_galley = painter.layout_no_wrap(vitals_text, vitals_font, theme.text_muted(0.8));
+        let v_w = v_galley.size().x + 12.0;
+        right_x -= v_w;
+        let v_rect = Rect::from_min_max(
+            Pos2::new(right_x, rect.top() + 5.0),
+            Pos2::new(right_x + v_w, rect.bottom() - 5.0),
         );
+        let v_resp = ui.interact(
+            v_rect,
+            ui.scope_id().with("zerta_bar_vitals"),
+            Sense::click(),
+        );
+        if v_resp.hovered() {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+            painter.rect_filled(v_rect, CornerRadius::same(3), theme.accent_alpha(0.14));
+        }
+        painter.galley(
+            Pos2::new(v_rect.left() + 6.0, cy - v_galley.size().y * 0.5),
+            v_galley,
+            theme.text_muted(0.8),
+        );
+        if v_resp.clicked() {
+            state.rail_collapsed = false;
+            state.active_rail_tab = InspectorTab::Telemetry;
+        }
+        right_x -= 6.0;
     }
 
-    let row_font = font_mono((1.22 * units.vh).clamp(8.5, 13.5));
-    let row_step = (1.65 * units.vh).clamp(11.0, 19.0);
-    let row_start_y = top_rect.top() + 2.9 * units.vh;
-    if sys.processes.is_empty() {
-        painter.text(
-            Pos2::new(top_rect.left() + 3.0, row_start_y),
-            Align2::LEFT_CENTER,
-            "Collecting process table...",
-            row_font,
-            theme.accent_alpha(0.5),
-        );
-    } else {
-        for (idx, proc) in sys.processes.iter().take(5).enumerate() {
-            let ry = row_start_y + (idx as f32) * row_step;
-            if ry > top_rect.bottom() - 4.0 {
-                break;
-            }
-            let pid_x = top_rect.left() + 3.0;
-            let name_x = top_rect.left() + top_rect.width() * 0.21;
-            let cpu_x = top_rect.right() - top_rect.width() * 0.24;
-            let mem_x = top_rect.right() - 3.0;
-
-            painter.text(
-                Pos2::new(pid_x, ry),
-                Align2::LEFT_CENTER,
-                proc.pid.to_string(),
-                row_font.clone(),
-                theme.accent_alpha(0.75),
-            );
-            let name_short: String = if proc.name.chars().count() > 14 {
-                let mut s: String = proc.name.chars().take(13).collect();
-                s.push('…');
-                s
-            } else {
-                proc.name.clone()
-            };
-            painter.text(
-                Pos2::new(name_x, ry),
-                Align2::LEFT_CENTER,
-                name_short,
-                row_font.clone(),
-                theme.accent,
-            );
-            painter.text(
-                Pos2::new(cpu_x, ry),
-                Align2::RIGHT_CENTER,
-                format!("{:.0}%", proc.cpu_pct),
-                row_font.clone(),
-                theme.accent,
-            );
-            painter.text(
-                Pos2::new(mem_x, ry),
-                Align2::RIGHT_CENTER,
-                format!("{:.0}%", proc.mem_pct),
-                row_font.clone(),
-                theme.accent_alpha(0.75),
-            );
+    // 5 crisp terminal tab pills
+    let tabs_w = ((right_x - cursor_x) * 0.62)
+        .clamp(220.0, 420.0)
+        .min((right_x - cursor_x).max(0.0));
+    let tabs_rect = Rect::from_min_max(
+        Pos2::new(cursor_x, rect.top() + 2.0),
+        Pos2::new(cursor_x + tabs_w, rect.bottom() - 2.0),
+    );
+    let tab_click = draw_top_pill_tabs(
+        ui,
+        tabs_rect,
+        &state.tab_labels,
+        state.active_tab,
+        theme,
+        units,
+    );
+    if let Some(clicked_tab) = tab_click.clicked {
+        terminal_actions.push(TerminalAction::SelectOrSpawnTab(clicked_tab));
+    }
+    if let Some(mid_tab) = tab_click.middle_clicked {
+        if mid_tab > 0 {
+            terminal_actions.push(TerminalAction::CloseTab(mid_tab));
         }
     }
+    cursor_x += tabs_w + 10.0;
+
+    // Active CWD breadcrumb in the remaining center space
+    if right_x > cursor_x + 48.0 {
+        let cwd_str = state
+            .active_cwd
+            .as_ref()
+            .map_or_else(|| "~".to_owned(), |p| compact_cwd_display(p));
+        let crumb_clip = Rect::from_min_max(
+            Pos2::new(cursor_x, rect.top()),
+            Pos2::new(right_x - 4.0, rect.bottom()),
+        );
+        painter.with_clip_rect(crumb_clip).text(
+            Pos2::new(cursor_x, cy),
+            Align2::LEFT_CENTER,
+            cwd_str,
+            font_mono((1.15 * units.vh).clamp(9.5, 12.5)),
+            theme.text_muted(0.58),
+        );
+    }
+}
+
+fn draw_bar_pill(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    rect: Rect,
+    label: &str,
+    active: bool,
+    theme: &ResolvedVisualTheme,
+    id_salt: &str,
+) -> bool {
+    let resp = ui.interact(rect, ui.scope_id().with(id_salt), Sense::click());
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let fill = if active {
+        theme.accent_alpha(0.22)
+    } else if resp.hovered() {
+        theme.accent_alpha(0.14)
+    } else {
+        theme.panel_elevated()
+    };
+    let border = if active || resp.hovered() {
+        theme.accent
+    } else {
+        theme.border_subtle()
+    };
+    let text_col = if active {
+        theme.accent
+    } else {
+        theme.text_muted(0.82)
+    };
+    painter.rect_filled(rect, CornerRadius::same(3), fill);
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(3),
+        Stroke::new(1.0, border),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        label,
+        font_mono(10.5),
+        text_col,
+    );
+    resp.clicked()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -854,51 +573,11 @@ fn render_main_shell(
     terminal_snapshot: Option<&TerminalRenderSnapshot>,
     terminal_actions: &mut Vec<TerminalAction>,
 ) {
-    // Chamfered augmented-ui container fill (`bl-clip tr-clip`); border drawn after tabs so corners stay crisp
-    ui.painter().add(augmented_box_fill_shape(
-        rect,
-        AugmentedStyle::ClipTrBl,
-        units,
-        theme.term_bg,
-    ));
+    let focused = state.modals.is_empty() && state.terminal_view.focused;
+    draw_precision_panel(ui.painter(), rect, theme, theme.term_bg, focused);
 
-    let border = units.accent_border();
-    let tab_h = (2.8 * units.vh).clamp(20.0, 34.0);
-    let outer_clip = augmented_clip_size(rect, units.vh);
-    let inner_clip = (outer_clip - border).max(0.0);
-    let tabs_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + border, rect.top() + border),
-        Pos2::new(rect.right() - border, rect.top() + border + tab_h),
-    );
-
-    let tab_click = draw_slanted_tabs(
-        ui,
-        tabs_rect,
-        &state.tab_labels,
-        state.active_tab,
-        theme,
-        units,
-        inner_clip,
-    );
-    if let Some(clicked_tab) = tab_click.clicked {
-        terminal_actions.push(TerminalAction::SelectOrSpawnTab(clicked_tab));
-    }
-    if let Some(mid_tab) = tab_click.middle_clicked {
-        if mid_tab > 0 {
-            terminal_actions.push(TerminalAction::CloseTab(mid_tab));
-        }
-    }
-
-    // Live interactive terminal viewport inset safely from borders & bottom-left chamfer
-    let pad = (0.74 * units.vh).max(6.0);
-    let bottom_pad = (pad.max(outer_clip * 0.55)).max(8.0);
-    let term_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + border + pad, tabs_rect.bottom() + pad * 0.6),
-        Pos2::new(
-            rect.right() - border - pad,
-            rect.bottom() - border - bottom_pad,
-        ),
-    );
+    let pad = (0.85 * units.vh).clamp(6.0, 11.0);
+    let term_rect = rect.shrink(pad);
 
     let accept_keyboard = state.modals.is_empty();
     render_terminal_viewport(
@@ -912,148 +591,649 @@ fn render_main_shell(
         accept_keyboard,
         terminal_actions,
     );
-
-    // Draw outer chamfered border last so corners remain razor sharp
-    draw_augmented_box_border(
-        ui.painter(),
-        rect,
-        AugmentedStyle::ClipTrBl,
-        theme,
-        units,
-        theme.accent_alpha(0.5),
-    );
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_right_column(
-    ui: &egui::Ui,
+fn render_inspector_rail(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    state: &mut HudState,
+    theme: &ResolvedVisualTheme,
+    config: &AppConfig,
+    units: ViewportUnits,
+    sys: &SystemSnapshot,
+    net: &NetworkSnapshot,
+    filesystem_actions: &mut Vec<FilesystemAction>,
+    modal_actions: &mut Vec<ModalAction>,
+    audio_cues: &mut Vec<AudioCue>,
+) {
+    let painter = ui.painter_at(rect);
+    draw_precision_panel(&painter, rect, theme, theme.panel_surface(), false);
+
+    // 4-tab switcher strip across top of Inspector Rail
+    let tab_h = (2.8 * units.vh).clamp(26.0, 32.0);
+    let tab_bar = Rect::from_min_size(
+        Pos2::new(rect.left() + 6.0, rect.top() + 6.0),
+        Vec2::new((rect.width() - 12.0).max(0.0), tab_h),
+    );
+    let gap = 4.0;
+    let tab_w = ((tab_bar.width() - gap * 3.0) / 4.0).max(20.0);
+    for (idx, tab) in InspectorTab::ALL.iter().enumerate() {
+        let tx = tab_bar.left() + (idx as f32) * (tab_w + gap);
+        let t_rect = Rect::from_min_size(Pos2::new(tx, tab_bar.top()), Vec2::new(tab_w, tab_h));
+        let resp = ui.interact(
+            t_rect,
+            ui.scope_id().with(("rail_tab", idx)),
+            Sense::click(),
+        );
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+        }
+        let is_active = state.active_rail_tab == *tab;
+        let fill = if is_active {
+            theme.panel_elevated()
+        } else if resp.hovered() {
+            theme.accent_alpha(0.12)
+        } else {
+            Color32::TRANSPARENT
+        };
+        let border = if is_active {
+            theme.accent_alpha(0.8)
+        } else {
+            theme.border_subtle().gamma_multiply(0.6)
+        };
+        painter.rect_filled(t_rect, CornerRadius::same(3), fill);
+        painter.rect_stroke(
+            t_rect,
+            CornerRadius::same(3),
+            Stroke::new(1.0, border),
+            StrokeKind::Inside,
+        );
+        if is_active {
+            painter.line_segment(
+                [
+                    Pos2::new(t_rect.left() + 5.0, t_rect.bottom() - 1.0),
+                    Pos2::new(t_rect.right() - 5.0, t_rect.bottom() - 1.0),
+                ],
+                Stroke::new(2.0, theme.accent),
+            );
+        }
+        painter.text(
+            t_rect.center(),
+            Align2::CENTER_CENTER,
+            tab.short_label(),
+            font_main((1.12 * units.vh).clamp(9.5, 12.0)),
+            if is_active {
+                theme.accent
+            } else {
+                theme.text_muted(0.65)
+            },
+        );
+        if resp.clicked() {
+            state.active_rail_tab = *tab;
+            audio_cues.push(AudioCue::Panels);
+        }
+    }
+
+    let body_rect = Rect::from_min_max(
+        Pos2::new(rect.left() + 6.0, tab_bar.bottom() + 6.0),
+        Pos2::new(rect.right() - 6.0, rect.bottom() - 6.0),
+    );
+    if body_rect.width() < 40.0 || body_rect.height() < 60.0 {
+        return;
+    }
+
+    match state.active_rail_tab {
+        InspectorTab::Telemetry => {
+            render_telemetry_tab(ui, body_rect, state, theme, config, units, sys, net);
+        }
+        InspectorTab::Globe => {
+            render_globe_tab(
+                ui,
+                body_rect,
+                state.globe_gpu_ready,
+                theme,
+                config,
+                units,
+                net,
+                modal_actions,
+            );
+        }
+        InspectorTab::Files => {
+            let (fs_acts, folder_tick) = render_filesystem_panel(
+                ui,
+                body_rect,
+                &mut state.filesystem,
+                theme,
+                config,
+                units,
+                true,
+                false,
+            );
+            filesystem_actions.extend(fs_acts);
+            if folder_tick {
+                audio_cues.push(AudioCue::Folder);
+            }
+        }
+        InspectorTab::Radar => {
+            render_radar_tab(
+                ui,
+                body_rect,
+                state,
+                theme,
+                config,
+                units,
+                sys,
+                net,
+                modal_actions,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_telemetry_tab(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    state: &mut HudState,
+    theme: &ResolvedVisualTheme,
+    config: &AppConfig,
+    units: ViewportUnits,
+    sys: &SystemSnapshot,
+    net: &NetworkSnapshot,
+) {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("zerta_rail_telemetry_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let avail_w = ui.available_width().max(160.0);
+                let f_hdr = font_main((1.22 * units.vh).clamp(10.0, 13.5));
+                let f_sub = font_light((1.08 * units.vh).clamp(9.0, 12.0));
+                let f_mono = font_mono((1.12 * units.vh).clamp(9.0, 12.5));
+
+                // ── 1. System & Hardware Summary ──
+                let (sys_rect, _) =
+                    ui.allocate_exact_size(Vec2::new(avail_w, 56.0), Sense::hover());
+                let p = ui.painter();
+                draw_module_divider(p, sys_rect, theme, units);
+                let (up_d, up_h, up_m) = format_uptime_parts(sys.uptime_secs);
+                let uptime_str = format!("{up_d}d{up_h:02}:{up_m:02}");
+                let os_type = if sys.hardware.os_label.is_empty() {
+                    std::env::consts::OS
+                } else {
+                    sys.hardware.os_label.as_str()
+                };
+                let power_str = match sys.power {
+                    PowerState::Charging => "CHARGE".to_owned(),
+                    PowerState::Wired => "WIRED".to_owned(),
+                    PowerState::Discharging(pct) => format!("{pct}%"),
+                    PowerState::DesktopOn => "ON".to_owned(),
+                };
+                let now = ZonedDateTime::now();
+                let date_str = format!("{:04}-{:02}-{:02}", now.year(), now.month(), now.day());
+                let cols = [
+                    ("DATE", date_str.as_str()),
+                    ("UPTIME", uptime_str.as_str()),
+                    ("OS", os_type),
+                    ("PWR", power_str.as_str()),
+                ];
+                let cw = sys_rect.width() / 4.0;
+                for (i, (k, v)) in cols.iter().enumerate() {
+                    let x = sys_rect.left() + (i as f32) * cw + 2.0;
+                    p.text(
+                        Pos2::new(x, sys_rect.top() + 18.0),
+                        Align2::LEFT_CENTER,
+                        *k,
+                        f_sub.clone(),
+                        theme.text_muted(0.55),
+                    );
+                    p.text(
+                        Pos2::new(x, sys_rect.top() + 38.0),
+                        Align2::LEFT_CENTER,
+                        *v,
+                        f_mono.clone(),
+                        theme.text_primary(),
+                    );
+                }
+                ui.add_space(6.0);
+
+                // ── 2. CPU Dual-Bank Streaming Charts ──
+                let cpu_h = 152.0;
+                let (cpu_rect, _) =
+                    ui.allocate_exact_size(Vec2::new(avail_w, cpu_h), Sense::hover());
+                let p = ui.painter();
+                draw_module_divider(p, cpu_rect, theme, units);
+                p.text(
+                    Pos2::new(cpu_rect.left() + 2.0, cpu_rect.top() + 14.0),
+                    Align2::LEFT_CENTER,
+                    "CPU LOAD",
+                    f_hdr.clone(),
+                    theme.accent,
+                );
+                let temp_spd = format!(
+                    "{} · {}",
+                    sys.cpu
+                        .temp_celsius
+                        .map_or_else(|| "--°C".to_owned(), |t| format!("{t:.0}°C")),
+                    if sys.cpu.speed_ghz > 0.0 {
+                        format!("{:.2}GHz", sys.cpu.speed_ghz)
+                    } else {
+                        "--GHz".to_owned()
+                    }
+                );
+                p.text(
+                    Pos2::new(cpu_rect.right() - 2.0, cpu_rect.top() + 14.0),
+                    Align2::RIGHT_CENTER,
+                    temp_spd,
+                    f_mono.clone(),
+                    theme.text_muted(0.65),
+                );
+
+                let dashed = Stroke::new(1.0, theme.border_subtle());
+                let chart_h = 42.0;
+                let total_cores = sys
+                    .cpu
+                    .per_core_load_pct
+                    .len()
+                    .max(sys.hardware.logical_cores)
+                    .max(1);
+                let half = (total_cores / 2).max(1);
+                let bank_ranges = [
+                    (0..half.min(total_cores), sys.cpu.bank_0_avg_pct),
+                    (
+                        if half < total_cores {
+                            half..total_cores
+                        } else {
+                            0..total_cores
+                        },
+                        sys.cpu.bank_1_avg_pct,
+                    ),
+                ];
+                let trace_stroke = Stroke::new(1.6, theme.accent);
+                for (bank, (core_range, avg_pct)) in bank_ranges.iter().enumerate() {
+                    let cy = cpu_rect.top() + 28.0 + (bank as f32) * (chart_h + 12.0);
+                    let bank_label = if core_range.start + 1 >= core_range.end {
+                        format!("#{}", core_range.start + 1)
+                    } else {
+                        format!("#{}-{}", core_range.start + 1, core_range.end)
+                    };
+                    p.text(
+                        Pos2::new(cpu_rect.left() + 2.0, cy + chart_h * 0.3),
+                        Align2::LEFT_CENTER,
+                        bank_label,
+                        f_mono.clone(),
+                        theme.text_primary(),
+                    );
+                    p.text(
+                        Pos2::new(cpu_rect.left() + 2.0, cy + chart_h * 0.72),
+                        Align2::LEFT_CENTER,
+                        format!("{avg_pct}%"),
+                        f_mono.clone(),
+                        theme.accent,
+                    );
+                    let cx0 = cpu_rect.left() + 48.0;
+                    let cx1 = cpu_rect.right() - 2.0;
+                    let chart_w = (cx1 - cx0).max(20.0);
+                    draw_dashed_hline(p, cy, cx0, cx1, dashed, 4.0, 3.0);
+                    draw_dashed_hline(p, cy + chart_h, cx0, cx1, dashed, 4.0, 3.0);
+
+                    let window_secs = (f64::from(chart_w) * 0.05).max(5.0);
+                    let now_t = sys.sample_clock_secs;
+                    let chart_clip = p.with_clip_rect(Rect::from_min_max(
+                        Pos2::new(cx0, cy),
+                        Pos2::new(cx1, cy + chart_h),
+                    ));
+                    let mut drew = false;
+                    for core_idx in core_range.clone() {
+                        let Some(series) = sys.cpu_history.get(core_idx) else {
+                            continue;
+                        };
+                        if series.len() < 2 {
+                            continue;
+                        }
+                        let pts: Vec<Pos2> = series
+                            .iter()
+                            .filter_map(|&(t, load)| {
+                                let age = now_t - t;
+                                if age > window_secs + 1.0 {
+                                    return None;
+                                }
+                                let x = cx1 - ((age / window_secs) as f32) * chart_w;
+                                let norm = (load / 100.0).clamp(0.0, 1.0);
+                                Some(Pos2::new(x, cy + chart_h - norm * (chart_h - 2.0) - 1.0))
+                            })
+                            .collect();
+                        if pts.len() >= 2 {
+                            chart_clip.add(Shape::line(pts, trace_stroke));
+                            drew = true;
+                        }
+                    }
+                    if !drew {
+                        chart_clip.line_segment(
+                            [
+                                Pos2::new(cx0, cy + chart_h - 2.0),
+                                Pos2::new(cx1, cy + chart_h - 2.0),
+                            ],
+                            Stroke::new(1.4, theme.accent_alpha(0.35)),
+                        );
+                    }
+                }
+                ui.add_space(6.0);
+
+                // ── 3. Memory 440-Dot Matrix + Swap Bar ──
+                let ram_h = 112.0;
+                let (ram_rect, _) =
+                    ui.allocate_exact_size(Vec2::new(avail_w, ram_h), Sense::hover());
+                let p = ui.painter();
+                draw_module_divider(p, ram_rect, theme, units);
+                p.text(
+                    Pos2::new(ram_rect.left() + 2.0, ram_rect.top() + 14.0),
+                    Align2::LEFT_CENTER,
+                    "MEMORY",
+                    f_hdr.clone(),
+                    theme.accent,
+                );
+                let gib = 1024.0_f64 * 1024.0 * 1024.0;
+                let mem_sub = if sys.memory.total_bytes > 0 {
+                    format!(
+                        "{:.1} / {:.1} GiB",
+                        sys.memory.active_bytes as f64 / gib,
+                        sys.memory.total_bytes as f64 / gib
+                    )
+                } else {
+                    "PROBING...".to_owned()
+                };
+                p.text(
+                    Pos2::new(ram_rect.right() - 2.0, ram_rect.top() + 14.0),
+                    Align2::RIGHT_CENTER,
+                    mem_sub,
+                    f_mono.clone(),
+                    theme.text_primary(),
+                );
+
+                let grid_top = ram_rect.top() + 26.0;
+                let grid_h: f32 = 56.0;
+                let cell_w = (ram_rect.width() - 4.0) / 40.0;
+                let cell_h: f32 = grid_h / 11.0;
+                let dot_w = (cell_w * 0.60).clamp(1.5, 4.0);
+                let dot_h = (cell_h * 0.60).clamp(1.8, 4.0);
+                let c_active = theme.accent;
+                let c_avail = theme.accent_alpha(0.30);
+                let c_free = theme.accent_alpha(0.10);
+                let dist = sys.memory.dot_distribution();
+                let active_end = usize::from(dist.active);
+                let avail_end = active_end.saturating_add(usize::from(dist.available));
+
+                let mut dots = Vec::with_capacity(440);
+                for (rank, &slot) in state.ram_permutation.iter().enumerate() {
+                    let col = (slot / 11) as f32;
+                    let row = (slot % 11) as f32;
+                    let x = ram_rect.left() + 2.0 + col * cell_w + (cell_w - dot_w) * 0.5;
+                    let dy = grid_top + row * cell_h + (cell_h - dot_h) * 0.5;
+                    let color = if rank < active_end {
+                        c_active
+                    } else if rank < avail_end {
+                        c_avail
+                    } else {
+                        c_free
+                    };
+                    dots.push(Shape::rect_filled(
+                        Rect::from_min_size(Pos2::new(x, dy), Vec2::new(dot_w, dot_h)),
+                        0.0,
+                        color,
+                    ));
+                }
+                p.extend(dots);
+
+                let swap_y = grid_top + grid_h + 15.0;
+                p.text(
+                    Pos2::new(ram_rect.left() + 2.0, swap_y),
+                    Align2::LEFT_CENTER,
+                    "SWAP",
+                    f_sub.clone(),
+                    theme.text_muted(0.65),
+                );
+                let bar_x0 = ram_rect.left() + 42.0;
+                let bar_w = (ram_rect.width() - 100.0).max(30.0);
+                let swap_ratio = if sys.memory.swap_total_bytes > 0 {
+                    (sys.memory.swap_used_bytes as f32 / sys.memory.swap_total_bytes as f32)
+                        .clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                p.rect_filled(
+                    Rect::from_min_size(Pos2::new(bar_x0, swap_y - 2.0), Vec2::new(bar_w, 4.0)),
+                    1.0,
+                    theme.border_subtle(),
+                );
+                if swap_ratio > 0.0 {
+                    p.rect_filled(
+                        Rect::from_min_size(
+                            Pos2::new(bar_x0, swap_y - 2.0),
+                            Vec2::new(bar_w * swap_ratio, 4.0),
+                        ),
+                        1.0,
+                        theme.accent,
+                    );
+                }
+                p.text(
+                    Pos2::new(ram_rect.right() - 2.0, swap_y),
+                    Align2::RIGHT_CENTER,
+                    format!("{:.1} GiB", sys.memory.swap_used_bytes as f64 / gib),
+                    f_mono.clone(),
+                    theme.text_muted(0.7),
+                );
+                ui.add_space(6.0);
+
+                // ── 4. Top 5 Processes (clickable -> Active Processes modal) ──
+                let top_h = 116.0;
+                let (top_rect, top_resp) =
+                    ui.allocate_exact_size(Vec2::new(avail_w, top_h), Sense::click());
+                let p = ui.painter();
+                draw_module_divider(p, top_rect, theme, units);
+                if top_resp.hovered() {
+                    ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                    p.rect_filled(top_rect, 3.0, theme.accent_alpha(0.07));
+                }
+                if top_resp.clicked() {
+                    state.modals.open_active_processes();
+                    state.terminal_view.focused = false;
+                }
+                p.text(
+                    Pos2::new(top_rect.left() + 2.0, top_rect.top() + 14.0),
+                    Align2::LEFT_CENTER,
+                    "TOP PROCESSES",
+                    f_hdr.clone(),
+                    theme.accent,
+                );
+                p.text(
+                    Pos2::new(top_rect.right() - 2.0, top_rect.top() + 14.0),
+                    Align2::RIGHT_CENTER,
+                    "CLICK FOR ALL",
+                    f_sub.clone(),
+                    theme.text_muted(0.55),
+                );
+                if sys.processes.is_empty() {
+                    p.text(
+                        Pos2::new(top_rect.left() + 2.0, top_rect.top() + 36.0),
+                        Align2::LEFT_CENTER,
+                        "Collecting process table...",
+                        f_mono.clone(),
+                        theme.text_muted(0.55),
+                    );
+                } else {
+                    for (idx, proc) in sys.processes.iter().take(5).enumerate() {
+                        let ry = top_rect.top() + 34.0 + (idx as f32) * 16.0;
+                        p.text(
+                            Pos2::new(top_rect.left() + 2.0, ry),
+                            Align2::LEFT_CENTER,
+                            proc.pid.to_string(),
+                            f_mono.clone(),
+                            theme.text_muted(0.6),
+                        );
+                        let short_name: String = if proc.name.chars().count() > 14 {
+                            let mut s: String = proc.name.chars().take(13).collect();
+                            s.push('…');
+                            s
+                        } else {
+                            proc.name.clone()
+                        };
+                        p.text(
+                            Pos2::new(top_rect.left() + 52.0, ry),
+                            Align2::LEFT_CENTER,
+                            short_name,
+                            f_mono.clone(),
+                            theme.text_primary(),
+                        );
+                        p.text(
+                            Pos2::new(top_rect.right() - 42.0, ry),
+                            Align2::RIGHT_CENTER,
+                            format!("{:.0}%", proc.cpu_pct),
+                            f_mono.clone(),
+                            theme.accent,
+                        );
+                        p.text(
+                            Pos2::new(top_rect.right() - 2.0, ry),
+                            Align2::RIGHT_CENTER,
+                            format!("{:.0}%", proc.mem_pct),
+                            f_mono.clone(),
+                            theme.text_muted(0.75),
+                        );
+                    }
+                }
+                ui.add_space(6.0);
+
+                // ── 5. Compact Network Traffic Mirrored Chart ──
+                let net_h = 114.0;
+                let (net_rect, _) =
+                    ui.allocate_exact_size(Vec2::new(avail_w, net_h), Sense::hover());
+                let p = ui.painter();
+                draw_module_divider(p, net_rect, theme, units);
+                p.text(
+                    Pos2::new(net_rect.left() + 2.0, net_rect.top() + 14.0),
+                    Align2::LEFT_CENTER,
+                    "NET TRAFFIC",
+                    f_hdr,
+                    theme.accent,
+                );
+                let iface_txt = match net.selected_iface.as_deref() {
+                    Some(i) => format!("{i} · {:.1}/{:.1}M", net.tx_mbps, net.rx_mbps),
+                    None if config.privacy.is_strictly_offline() => "OFFLINE-FIRST".to_owned(),
+                    None => "NO IFACE".to_owned(),
+                };
+                p.text(
+                    Pos2::new(net_rect.right() - 2.0, net_rect.top() + 14.0),
+                    Align2::RIGHT_CENTER,
+                    iface_txt,
+                    f_mono.clone(),
+                    theme.text_muted(0.7),
+                );
+                p.text(
+                    Pos2::new(net_rect.left() + 2.0, net_rect.top() + 30.0),
+                    Align2::LEFT_CENTER,
+                    format!(
+                        "OUT {}  ·  IN {}",
+                        format_bytes_compact(net.tx_bytes_total),
+                        format_bytes_compact(net.rx_bytes_total)
+                    ),
+                    f_sub,
+                    theme.text_muted(0.58),
+                );
+
+                let graph_top = net_rect.top() + 42.0;
+                let graph_h = 62.0;
+                let mid_y = graph_top + graph_h * 0.5;
+                let gx0 = net_rect.left() + 2.0;
+                let gx1 = net_rect.right() - 2.0;
+                let gw = (gx1 - gx0).max(20.0);
+                let net_alpha = if net.online { 1.0 } else { 0.30 };
+                let window_secs = (f64::from(gw) * 0.07).max(10.0);
+                let now_t = net.sample_clock_secs;
+                let max_rate = net
+                    .traffic_history
+                    .iter()
+                    .filter(|&&(t, _, _)| now_t - t <= window_secs + 1.0)
+                    .fold(0.10_f32, |acc, &(_, up, dn)| acc.max(up).max(dn));
+
+                p.line_segment(
+                    [Pos2::new(gx0, mid_y), Pos2::new(gx1, mid_y)],
+                    Stroke::new(1.0, theme.border_subtle()),
+                );
+                if net.traffic_history.len() >= 2 {
+                    let mut up_pts = Vec::with_capacity(net.traffic_history.len());
+                    let mut dn_pts = Vec::with_capacity(net.traffic_history.len());
+                    let half_h = graph_h * 0.5;
+                    for &(t, up, dn) in &net.traffic_history {
+                        let age = now_t - t;
+                        if age > window_secs + 2.0 {
+                            continue;
+                        }
+                        let x = gx1 - ((age / window_secs) as f32) * gw;
+                        up_pts.push(Pos2::new(
+                            x,
+                            mid_y - (up / max_rate).clamp(0.0, 1.0) * (half_h - 2.0),
+                        ));
+                        dn_pts.push(Pos2::new(
+                            x,
+                            mid_y + (dn / max_rate).clamp(0.0, 1.0) * (half_h - 2.0),
+                        ));
+                    }
+                    let graph_clip = p.with_clip_rect(Rect::from_min_max(
+                        Pos2::new(gx0, graph_top),
+                        Pos2::new(gx1, graph_top + graph_h),
+                    ));
+                    if up_pts.len() >= 2 {
+                        let stroke = Stroke::new(1.6, theme.accent_alpha(net_alpha));
+                        graph_clip.add(Shape::line(up_pts, stroke));
+                        graph_clip.add(Shape::line(dn_pts, stroke));
+                    }
+                }
+            });
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_globe_tab(
+    ui: &mut egui::Ui,
     rect: Rect,
     globe_gpu_ready: bool,
     theme: &ResolvedVisualTheme,
     config: &AppConfig,
     units: ViewportUnits,
     net: &NetworkSnapshot,
+    modal_actions: &mut Vec<ModalAction>,
 ) {
     let painter = ui.painter_at(rect);
-    let pad = (1.1 * units.vh).max(6.0);
-    let inner = rect.shrink2(Vec2::new(pad, 0.0));
-    if inner.width() < 20.0 || inner.height() < 60.0 {
-        return;
-    }
+    let f_hdr = font_main((1.22 * units.vh).clamp(10.0, 13.5));
+    let f_mono = font_mono((1.12 * units.vh).clamp(9.0, 12.5));
+    let f_sub = font_light((1.08 * units.vh).clamp(9.0, 12.0));
 
-    let f_hdr = font_light((1.42 * units.vh).clamp(10.0, 16.0));
-    let f_sub = font_light((1.15 * units.vh).clamp(8.5, 13.5));
-    // Reserve headroom for the first module's upward divider ticks (`0.833vh`) inside `rect`
-    let mut y = inner.top() + (0.9 * units.vh).max(4.5);
+    let globe_side = rect.width().min(rect.height() * 0.52).clamp(150.0, 320.0);
+    let hdr_y = rect.top() + 12.0;
 
-    // ── Module 1: Network Status (~7.2vh) ──
-    let net_h = 7.2 * units.vh;
-    let net_rect = Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), net_h));
-    draw_module_divider(&painter, net_rect, theme, units);
     painter.text(
-        Pos2::new(net_rect.left() + 3.0, net_rect.top() + 1.2 * units.vh),
+        Pos2::new(rect.left() + 4.0, hdr_y),
         Align2::LEFT_CENTER,
-        "NETWORK STATUS",
+        "OBSIDIAN 3D GLOBE",
         f_hdr.clone(),
         theme.accent,
-    );
-    let iface_label = match net.selected_iface.as_deref() {
-        Some(iface) => format!("Interface: {iface}"),
-        None if config.privacy.is_strictly_offline() => "Mode: Offline-First".to_owned(),
-        None => "Interface: None".to_owned(),
-    };
-    if units.aspect != AspectClass::Narrow4x3 {
-        painter.text(
-            Pos2::new(net_rect.right() - 3.0, net_rect.top() + 1.2 * units.vh),
-            Align2::RIGHT_CENTER,
-            iface_label,
-            f_sub.clone(),
-            theme.accent_alpha(0.5),
-        );
-    }
-
-    let state_val = if net.online { "ONLINE" } else { "OFFLINE" };
-    let ip_val = net
-        .external_ipv4
-        .or(net.local_ipv4)
-        .map_or_else(|| "--.--.--.--".to_owned(), |ip| ip.to_string());
-    let ping_val = net
-        .ping_ms
-        .map_or_else(|| "--ms".to_owned(), |ms| format!("{ms:.0}ms"));
-
-    let cols = [
-        ("STATE", state_val, 0.0),
-        ("IPv4", ip_val.as_str(), 0.27),
-        ("PING", ping_val.as_str(), 0.76),
-    ];
-    for (lbl, val, x_frac) in cols {
-        let cx = net_rect.left() + net_rect.width() * x_frac + 3.0;
-        painter.text(
-            Pos2::new(cx, net_rect.top() + 3.4 * units.vh),
-            Align2::LEFT_CENTER,
-            lbl,
-            f_sub.clone(),
-            theme.accent_alpha(0.5),
-        );
-        painter.text(
-            Pos2::new(cx, net_rect.top() + 5.4 * units.vh),
-            Align2::LEFT_CENTER,
-            val,
-            f_sub.clone(),
-            theme.accent,
-        );
-    }
-    y += net_h + 0.8 * units.vh;
-
-    // ── Module 2: World View Native 3D WGSL ENCOM Globe ──
-    let globe_side = inner.width().min(28.0 * units.vh);
-    let globe_h = globe_side + 4.0 * units.vh;
-    let globe_rect = Rect::from_min_size(
-        Pos2::new(inner.left(), y),
-        Vec2::new(inner.width(), globe_h),
-    );
-    draw_module_divider(&painter, globe_rect, theme, units);
-    painter.text(
-        Pos2::new(globe_rect.left() + 3.0, globe_rect.top() + 1.2 * units.vh),
-        Align2::LEFT_CENTER,
-        "WORLD VIEW",
-        f_hdr.clone(),
-        theme.accent,
-    );
-    if units.aspect != AspectClass::Narrow4x3 {
-        painter.text(
-            Pos2::new(globe_rect.right() - 3.0, globe_rect.top() + 1.2 * units.vh),
-            Align2::RIGHT_CENTER,
-            "GLOBAL NETWORK MAP",
-            f_sub.clone(),
-            theme.accent_alpha(0.5),
-        );
-    }
-    painter.text(
-        Pos2::new(globe_rect.left() + 3.0, globe_rect.top() + 2.8 * units.vh),
-        Align2::LEFT_CENTER,
-        "ENDPOINT LAT/LON",
-        f_sub.clone(),
-        theme.accent_alpha(0.5),
     );
     let coord_label = match net.endpoint_geo {
         Some(geo) => format!("{:.2}, {:.2}", geo.latitude, geo.longitude),
-        None if net.online => "(LOCAL)".to_owned(),
-        None => "(OFFLINE)".to_owned(),
+        None if net.online => "LOCAL".to_owned(),
+        None => "OFFLINE".to_owned(),
     };
     painter.text(
-        Pos2::new(globe_rect.right() - 3.0, globe_rect.top() + 2.8 * units.vh),
+        Pos2::new(rect.right() - 4.0, hdr_y),
         Align2::RIGHT_CENTER,
         coord_label,
-        f_sub.clone(),
-        theme.accent_alpha(0.5),
+        f_mono.clone(),
+        theme.text_muted(0.65),
     );
 
     let globe_vp = Rect::from_center_size(
-        Pos2::new(
-            globe_rect.center().x,
-            globe_rect.top() + 3.6 * units.vh + globe_side * 0.5,
-        ),
+        Pos2::new(rect.center().x, hdr_y + 14.0 + globe_side * 0.5),
         Vec2::splat(globe_side),
     );
 
@@ -1071,27 +1251,26 @@ fn render_right_column(
     } else {
         let center = globe_vp.center();
         let radius = (globe_side * 0.40).max(16.0);
-        let alpha = if net.online { 0.45 } else { 0.22 };
-        let globe_stroke = Stroke::new(1.0, theme.accent_alpha(alpha));
-        painter.circle_stroke(center, radius, globe_stroke);
+        let stroke = Stroke::new(1.0, theme.accent_alpha(0.35));
+        painter.circle_stroke(center, radius, stroke);
         painter.circle_stroke(
             center,
             radius * 0.72,
-            Stroke::new(1.0, theme.accent_alpha(alpha * 0.5)),
+            Stroke::new(1.0, theme.accent_alpha(0.18)),
         );
         painter.line_segment(
             [
                 Pos2::new(center.x - radius, center.y),
                 Pos2::new(center.x + radius, center.y),
             ],
-            globe_stroke,
+            stroke,
         );
         painter.line_segment(
             [
                 Pos2::new(center.x, center.y - radius),
                 Pos2::new(center.x, center.y + radius),
             ],
-            globe_stroke,
+            stroke,
         );
     }
 
@@ -1100,166 +1279,451 @@ fn render_right_column(
             globe_vp.center(),
             Align2::CENTER_CENTER,
             "OFFLINE",
-            font_main((1.8 * units.vh).clamp(11.0, 20.0)),
+            font_main(14.0),
             theme.accent,
         );
     }
-    y += globe_h + 0.8 * units.vh;
 
-    // ── Module 3: Network Traffic Mirrored Charts (`70 ms/px`) ──
-    let conn_h = (inner.bottom() - y).max(14.0 * units.vh);
-    let conn_rect =
-        Rect::from_min_size(Pos2::new(inner.left(), y), Vec2::new(inner.width(), conn_h));
-    draw_module_divider(&painter, conn_rect, theme, units);
-    painter.text(
-        Pos2::new(conn_rect.left() + 3.0, conn_rect.top() + 1.2 * units.vh),
-        Align2::LEFT_CENTER,
-        "NETWORK TRAFFIC",
-        f_hdr,
-        theme.accent,
+    // Network Endpoint & Peer Table below the 3D Globe
+    let table_rect = Rect::from_min_max(
+        Pos2::new(rect.left() + 2.0, globe_vp.bottom() + 10.0),
+        Pos2::new(rect.right() - 2.0, rect.bottom() - 2.0),
     );
-    painter.text(
-        Pos2::new(conn_rect.right() - 3.0, conn_rect.top() + 1.2 * units.vh),
-        Align2::RIGHT_CENTER,
-        format!("UP {:.2} DOWN {:.2}", net.tx_mbps, net.rx_mbps),
-        f_sub.clone(),
-        theme.accent_alpha(0.5),
+    if table_rect.height() < 40.0 {
+        return;
+    }
+
+    ui.scope_builder(egui::UiBuilder::new().max_rect(table_rect), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("zerta_globe_peers_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let avail_w = ui.available_width();
+                let (stat_rect, _) = ui.allocate_exact_size(Vec2::new(avail_w, 54.0), Sense::hover());
+                let p = ui.painter();
+                draw_module_divider(p, stat_rect, theme, units);
+                let state_val = if net.online { "ONLINE" } else { "OFFLINE" };
+                let ip_val = net
+                    .external_ipv4
+                    .or(net.local_ipv4)
+                    .map_or_else(|| "--.--.--.--".to_owned(), |ip| ip.to_string());
+                let ping_val = net
+                    .ping_ms
+                    .map_or_else(|| "--ms".to_owned(), |ms| format!("{ms:.0}ms"));
+
+                for (lbl, val, x_frac) in [
+                    ("STATE", state_val, 0.0),
+                    ("IPv4", ip_val.as_str(), 0.30),
+                    ("PING", ping_val.as_str(), 0.78),
+                ] {
+                    let cx = stat_rect.left() + stat_rect.width() * x_frac + 2.0;
+                    p.text(
+                        Pos2::new(cx, stat_rect.top() + 16.0),
+                        Align2::LEFT_CENTER,
+                        lbl,
+                        f_sub.clone(),
+                        theme.text_muted(0.55),
+                    );
+                    p.text(
+                        Pos2::new(cx, stat_rect.top() + 36.0),
+                        Align2::LEFT_CENTER,
+                        val,
+                        f_mono.clone(),
+                        theme.text_primary(),
+                    );
+                }
+
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new(format!("PLOTTED PEERS ({})", net.active_peers.len()))
+                        .font(f_hdr)
+                        .color(theme.accent),
+                );
+                ui.add_space(4.0);
+
+                if net.active_peers.is_empty() {
+                    let note = if config.privacy.is_strictly_offline() {
+                        "Strict offline-first mode active (0 outbound sockets). Load a local GeoIP .mmdb in Settings to plot peer coordinates."
+                    } else {
+                        "No active geolocated peer pins yet."
+                    };
+                    ui.label(
+                        egui::RichText::new(note)
+                            .font(f_sub)
+                            .color(theme.text_muted(0.65)),
+                    );
+                } else {
+                    for peer in net.active_peers.iter().take(24) {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(peer.ip.to_string())
+                                    .font(f_mono.clone())
+                                    .color(theme.text_primary()),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "{:.1}, {:.1}",
+                                            peer.coord.latitude, peer.coord.longitude
+                                        ))
+                                        .font(f_mono.clone())
+                                        .color(theme.accent),
+                                    );
+                                },
+                            );
+                        });
+                    }
+                }
+
+                ui.add_space(8.0);
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("PRIVACY INSPECTOR")
+                                .font(font_main(11.0))
+                                .color(theme.accent),
+                        )
+                        .fill(theme.panel_elevated())
+                        .stroke(Stroke::new(1.0, theme.border_subtle()))
+                        .corner_radius(CornerRadius::same(3)),
+                    )
+                    .clicked()
+                {
+                    modal_actions.push(ModalAction::OpenPrivacyInspector);
+                }
+            });
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_radar_tab(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    state: &HudState,
+    theme: &ResolvedVisualTheme,
+    config: &AppConfig,
+    units: ViewportUnits,
+    sys: &SystemSnapshot,
+    net: &NetworkSnapshot,
+    modal_actions: &mut Vec<ModalAction>,
+) {
+    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("zerta_rail_radar_scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let f_hdr = font_main((1.22 * units.vh).clamp(10.0, 13.5));
+                let f_mono = font_mono((1.14 * units.vh).clamp(9.5, 12.5));
+                let f_sub = font_light((1.10 * units.vh).clamp(9.0, 12.0));
+
+                ui.label(
+                    egui::RichText::new("SECURITY COCKPIT POSTURE")
+                        .font(f_hdr.clone())
+                        .color(theme.accent),
+                );
+                ui.add_space(6.0);
+
+                let offline_ok = config.privacy.is_strictly_offline();
+                let fg_name = state
+                    .active_fg_process
+                    .as_deref()
+                    .unwrap_or(config.shell.as_str());
+                let cwd_str = state
+                    .active_cwd
+                    .as_ref()
+                    .map_or_else(|| "~".to_owned(), |p| compact_cwd_display(p));
+
+                let rows: [(&str, String, Color32); 6] = [
+                    (
+                        "NETWORK POLICY",
+                        if offline_ok {
+                            "OFFLINE-FIRST (0 SOCKETS)".to_owned()
+                        } else {
+                            "CUSTOM OPT-IN ACTIVE".to_owned()
+                        },
+                        if offline_ok {
+                            theme.status_ok()
+                        } else {
+                            theme.yellow
+                        },
+                    ),
+                    (
+                        "FOREGROUND PTY",
+                        fg_name.to_owned(),
+                        theme.text_primary(),
+                    ),
+                    (
+                        "SHELL GUARD",
+                        if state.active_shell_supported {
+                            format!("{} · SAFE QUOTING", state.active_shell_label)
+                        } else {
+                            format!("{} · CD BLOCKED", state.active_shell_label)
+                        },
+                        if state.active_shell_supported {
+                            theme.status_ok()
+                        } else {
+                            theme.yellow
+                        },
+                    ),
+                    (
+                        "PASTE FILTER",
+                        "STRICT ALLOWLIST".to_owned(),
+                        theme.status_ok(),
+                    ),
+                    (
+                        "ACTIVE CWD",
+                        cwd_str,
+                        theme.text_muted(0.85),
+                    ),
+                    (
+                        "PROCESSES / PEERS",
+                        format!("{} procs · {} pins", sys.processes.len(), net.active_peers.len()),
+                        theme.text_muted(0.85),
+                    ),
+                ];
+
+                for (k, v, col) in rows {
+                    let (r, _) =
+                        ui.allocate_exact_size(Vec2::new(ui.available_width(), 38.0), Sense::hover());
+                    let p = ui.painter();
+                    p.rect_filled(r, CornerRadius::same(3), theme.panel_elevated().gamma_multiply(0.75));
+                    p.rect_stroke(
+                        r,
+                        CornerRadius::same(3),
+                        Stroke::new(1.0, theme.border_subtle()),
+                        StrokeKind::Inside,
+                    );
+                    p.text(
+                        Pos2::new(r.left() + 8.0, r.top() + 12.0),
+                        Align2::LEFT_CENTER,
+                        k,
+                        f_sub.clone(),
+                        theme.text_muted(0.55),
+                    );
+                    p.with_clip_rect(r.shrink2(Vec2::new(6.0, 0.0))).text(
+                        Pos2::new(r.left() + 8.0, r.top() + 27.0),
+                        Align2::LEFT_CENTER,
+                        v,
+                        f_mono.clone(),
+                        col,
+                    );
+                    ui.add_space(4.0);
+                }
+
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new("QUICK ACTIONS")
+                        .font(f_hdr.clone())
+                        .color(theme.accent),
+                );
+                ui.add_space(4.0);
+
+                ui.horizontal_wrapped(|ui| {
+                    for (lbl, act) in [
+                        ("PRIVACY", ModalAction::OpenPrivacyInspector),
+                        ("PROCESSES", ModalAction::OpenActiveProcesses),
+                        ("THEMES", ModalAction::OpenThemeSwitcher),
+                        ("SETTINGS", ModalAction::OpenSettings),
+                    ] {
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new(lbl)
+                                        .font(font_main(10.5))
+                                        .color(theme.accent),
+                                )
+                                .fill(theme.panel_elevated())
+                                .stroke(Stroke::new(1.0, theme.border_subtle()))
+                                .corner_radius(CornerRadius::same(3)),
+                            )
+                            .clicked()
+                        {
+                            modal_actions.push(act);
+                        }
+                    }
+                });
+
+                ui.add_space(10.0);
+                ui.label(
+                    egui::RichText::new("ROADMAP // NEXT")
+                        .font(f_hdr)
+                        .color(theme.text_muted(0.6)),
+                );
+                ui.label(
+                    egui::RichText::new(
+                        "Per-command OSC 133 child-process tree & /proc socket radar land in v0.1.4–v0.1.5.",
+                    )
+                    .font(f_sub)
+                    .color(theme.text_muted(0.55)),
+                );
+            });
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_bottom_status_bar(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    state: &HudState,
+    theme: &ResolvedVisualTheme,
+    config: &AppConfig,
+    units: ViewportUnits,
+    modal_actions: &mut Vec<ModalAction>,
+) {
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, CornerRadius::same(3), theme.panel_surface());
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(3),
+        Stroke::new(1.0, theme.border_subtle()),
+        StrokeKind::Inside,
     );
-    painter.text(
-        Pos2::new(conn_rect.left() + 3.0, conn_rect.top() + 2.8 * units.vh),
-        Align2::LEFT_CENTER,
-        "TOTAL",
-        f_sub.clone(),
-        theme.accent_alpha(0.5),
-    );
-    painter.text(
-        Pos2::new(conn_rect.right() - 3.0, conn_rect.top() + 2.8 * units.vh),
-        Align2::RIGHT_CENTER,
+
+    let cy = rect.center().y;
+    let f_mono = font_mono((1.05 * units.vh).clamp(9.0, 11.5));
+
+    // Left: Offline-first indicator dot + clickable status
+    let offline = config.privacy.is_strictly_offline();
+    let dot_col = if offline {
+        theme.status_ok()
+    } else {
+        theme.yellow
+    };
+    painter.circle_filled(Pos2::new(rect.left() + 10.0, cy), 3.2, dot_col);
+
+    let left_text = if offline {
         format!(
-            "{} OUT, {} IN",
-            format_bytes_compact(net.tx_bytes_total),
-            format_bytes_compact(net.rx_bytes_total)
-        ),
-        f_sub,
-        theme.accent_alpha(0.5),
+            "OFFLINE SAFE · 0 SOCKETS · 0 UNSAFE  |  {}",
+            state.active_shell_label
+        )
+    } else {
+        format!("OPT-IN NETWORK · 0 UNSAFE  |  {}", state.active_shell_label)
+    };
+    let left_hit = Rect::from_min_max(
+        Pos2::new(rect.left() + 4.0, rect.top()),
+        Pos2::new((rect.left() + 290.0).min(rect.right()), rect.bottom()),
     );
-
-    let graph_top = conn_rect.top() + 4.2 * units.vh;
-    let graph_h = (conn_rect.bottom() - graph_top - 0.5 * units.vh).clamp(40.0, 17.4 * units.vh);
-    let half_h = graph_h * 0.5;
-    let mid_y = graph_top + half_h;
-    let gx0 = conn_rect.left();
-    let gx1 = conn_rect.right();
-    let gw = (gx1 - gx0).max(10.0);
-
-    let net_alpha = if net.online { 1.0 } else { 0.30 };
-    let dashed = Stroke::new(units.hairline(), theme.accent_alpha(0.3 * net_alpha));
-    draw_dashed_hline(&painter, graph_top, gx0, gx1, dashed, 4.0, 3.0);
-    draw_dashed_hline(&painter, graph_top + graph_h, gx0, gx1, dashed, 4.0, 3.0);
-
-    // 70 ms/px streaming window & 5000ms vertical grid lines matching `conninfo.class.js`
-    let window_secs = (f64::from(gw) * 0.07).max(10.0);
-    let now_t = net.sample_clock_secs;
-    let grid_stroke = Stroke::new(1.0, theme.accent_alpha(0.18 * net_alpha));
-    let mut grid_t = (now_t / 5.0).floor() * 5.0;
-    while grid_t >= now_t - window_secs {
-        let age = now_t - grid_t;
-        let x = gx1 - ((age / window_secs) as f32) * gw;
-        if x >= gx0 && x <= gx1 {
-            painter.line_segment(
-                [Pos2::new(x, graph_top), Pos2::new(x, graph_top + graph_h)],
-                grid_stroke,
-            );
-        }
-        grid_t -= 5.0;
+    let left_resp = ui.interact(
+        left_hit,
+        ui.scope_id().with("zerta_bot_privacy"),
+        Sense::click(),
+    );
+    if left_resp.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
     }
-
-    // 3 horizontal subdivisions per half-graph
-    for step in 1..3 {
-        let dy = (step as f32 / 3.0) * half_h;
-        painter.line_segment(
-            [Pos2::new(gx0, mid_y - dy), Pos2::new(gx1, mid_y - dy)],
-            grid_stroke,
-        );
-        painter.line_segment(
-            [Pos2::new(gx0, mid_y + dy), Pos2::new(gx1, mid_y + dy)],
-            grid_stroke,
-        );
+    if left_resp.clicked() {
+        modal_actions.push(ModalAction::OpenPrivacyInspector);
     }
-
-    // Synchronized symmetric Y-scale (`[0..+max_rate]` top upload, `[0..-max_rate]` bottom download)
-    let max_rate = net
-        .traffic_history
-        .iter()
-        .filter(|&&(t, _, _)| now_t - t <= window_secs + 1.0)
-        .fold(0.10_f32, |acc, &(_, up, dn)| acc.max(up).max(dn));
-
-    let graph_clip = painter.with_clip_rect(Rect::from_min_max(
-        Pos2::new(gx0, graph_top),
-        Pos2::new(gx1, graph_top + graph_h),
-    ));
-    let line_stroke = Stroke::new(1.7, theme.accent_alpha(net_alpha));
-    if net.traffic_history.len() >= 2 {
-        let mut up_pts = Vec::with_capacity(net.traffic_history.len());
-        let mut dn_pts = Vec::with_capacity(net.traffic_history.len());
-        for &(t, up, dn) in &net.traffic_history {
-            let age = now_t - t;
-            if age > window_secs + 2.0 {
-                continue;
-            }
-            let x = gx1 - ((age / window_secs) as f32) * gw;
-            let up_norm = (up / max_rate).clamp(0.0, 1.0);
-            let dn_norm = (dn / max_rate).clamp(0.0, 1.0);
-            up_pts.push(Pos2::new(x, mid_y - up_norm * (half_h - 2.0)));
-            dn_pts.push(Pos2::new(x, mid_y + dn_norm * (half_h - 2.0)));
-        }
-        if up_pts.len() >= 2 {
-            graph_clip.add(Shape::line(up_pts, line_stroke));
-            graph_clip.add(Shape::line(dn_pts, line_stroke));
-        }
-    }
-
-    // Solid center axis (`0.139vh` at 0.4 alpha)
-    painter.line_segment(
-        [Pos2::new(gx0, mid_y), Pos2::new(gx1, mid_y)],
-        Stroke::new(
-            (0.139 * units.vh).max(1.25),
-            theme.accent_alpha(0.4 * net_alpha),
-        ),
-    );
-
-    // Right-edge numeric scale labels (`+max`, `0.00`, `-max`)
-    let scale_font = font_mono(9.5);
-    let scale_color = theme.accent_alpha(0.55 * net_alpha);
     painter.text(
-        Pos2::new(gx1 - 2.0, graph_top + 6.0),
-        Align2::RIGHT_CENTER,
-        format!("{max_rate:.2}"),
-        scale_font.clone(),
-        scale_color,
-    );
-    painter.text(
-        Pos2::new(gx1 - 2.0, mid_y - 6.0),
-        Align2::RIGHT_CENTER,
-        "0.00",
-        scale_font.clone(),
-        scale_color,
-    );
-    painter.text(
-        Pos2::new(gx1 - 2.0, graph_top + graph_h - 6.0),
-        Align2::RIGHT_CENTER,
-        format!("-{max_rate:.2}"),
-        scale_font,
-        scale_color,
+        Pos2::new(rect.left() + 19.0, cy),
+        Align2::LEFT_CENTER,
+        left_text,
+        f_mono.clone(),
+        if state.active_shell_supported {
+            theme.text_muted(0.75)
+        } else {
+            theme.yellow
+        },
     );
 
-    if !net.online {
+    // Center: Password Mode warning badge when toggled
+    if state.password_mode {
         painter.text(
-            Pos2::new(conn_rect.center().x, mid_y),
+            rect.center(),
             Align2::CENTER_CENTER,
-            "OFFLINE",
-            font_main((1.8 * units.vh).clamp(11.0, 20.0)),
-            theme.accent,
+            "● PASS MODE (AUDIO MASKED)",
+            f_mono.clone(),
+            theme.red,
         );
+    }
+
+    // Right: Active theme + quick hints (clickable -> Theme Matrix)
+    let right_text = format!(
+        "{}  ·  v{VERSION}  ·  Ctrl+Shift+P Palette  ·  Ctrl+Shift+B Rail",
+        theme.name.to_uppercase()
+    );
+    let right_hit = Rect::from_min_max(
+        Pos2::new((rect.right() - 260.0).max(rect.left()), rect.top()),
+        rect.max,
+    );
+    let right_resp = ui.interact(
+        right_hit,
+        ui.scope_id().with("zerta_bot_theme"),
+        Sense::click(),
+    );
+    if right_resp.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    if right_resp.clicked() {
+        modal_actions.push(ModalAction::OpenThemeSwitcher);
+    }
+    painter.text(
+        Pos2::new(rect.right() - 8.0, cy),
+        Align2::RIGHT_CENTER,
+        right_text,
+        f_mono,
+        theme.accent_alpha(0.85),
+    );
+}
+
+fn format_clock_compact(now: &ZonedDateTime, fmt: ClockFormat) -> String {
+    match fmt {
+        ClockFormat::H24 => format!("{:02}:{:02}:{:02}", now.hour(), now.minute(), now.second()),
+        ClockFormat::H12 => {
+            let h = now.hour();
+            let suffix = if h >= 12 { "PM" } else { "AM" };
+            let h12 = match h % 12 {
+                0 => 12,
+                other => other,
+            };
+            format!("{h12:02}:{:02}:{:02} {suffix}", now.minute(), now.second())
+        }
+    }
+}
+
+fn compact_cwd_display(path: &std::path::Path) -> String {
+    let raw = path.display().to_string();
+    if let Ok(home) = std::env::var("HOME") {
+        if !home.is_empty() && raw.starts_with(&home) {
+            let rest = &raw[home.len()..];
+            return if rest.is_empty() {
+                "~".to_owned()
+            } else {
+                format!("~{rest}")
+            };
+        }
+    }
+    raw
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn globe_on_demand_visibility_gates_redraws_cleanly() {
+        let mut hud = HudState::new(
+            "test-gpu".to_owned(),
+            "Saira".to_owned(),
+            "silent".to_owned(),
+            BootChoreography::new(true, "operator".to_owned()),
+            None,
+        );
+        // Default tab is Telemetry -> globe is NOT visible
+        assert!(!hud.is_globe_visible(LayoutPreset::Command));
+
+        // Switch to Globe tab in Command mode with open rail -> visible
+        hud.active_rail_tab = InspectorTab::Globe;
+        assert!(hud.is_globe_visible(LayoutPreset::Command));
+
+        // Collapse rail -> paused
+        hud.rail_collapsed = true;
+        assert!(!hud.is_globe_visible(LayoutPreset::Command));
+
+        // Open rail again, but switch to Zen mode -> paused
+        hud.rail_collapsed = false;
+        assert!(!hud.is_globe_visible(LayoutPreset::Zen));
     }
 }

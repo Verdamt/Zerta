@@ -37,7 +37,6 @@ pub enum FilesystemAction {
     ShowDisks,
     ExitDisks,
     ApplyTheme(String),
-    ApplyKeyboardLayout(String),
     OpenSettings,
     OpenShortcuts,
     RecoverHome,
@@ -444,7 +443,7 @@ fn render_grid_view(
                 FsEntryKind::File | FsEntryKind::Symlink => name_font.clone(),
             };
             let text_pos = Pos2::new(tile_rect.center().x, tile_rect.bottom() - tile * 0.16);
-            let text_color = theme.accent_alpha(0.92 * alpha);
+            let text_color = theme.text_muted(0.92 * alpha);
             let galley =
                 ui.painter()
                     .text(text_pos, Align2::CENTER_CENTER, label, font, text_color);
@@ -495,6 +494,8 @@ fn render_list_view(
     let col_font = font_mono((1.18 * units.vh).clamp(9.0, 13.0));
     let hdr_font = font_light((1.12 * units.vh).clamp(8.5, 12.5));
 
+    let compact_cols = avail_w < 380.0;
+
     // Compact list header row
     let (hdr_rect, _) = ui.allocate_exact_size(Vec2::new(avail_w, row_h * 0.85), Sense::hover());
     let p = ui.painter();
@@ -503,29 +504,39 @@ fn render_list_view(
         Align2::LEFT_CENTER,
         "NAME",
         hdr_font.clone(),
-        theme.accent_alpha(0.55),
+        theme.text_muted(0.55),
     );
-    p.text(
-        Pos2::new(hdr_rect.left() + avail_w * 0.40, hdr_rect.center().y),
-        Align2::LEFT_CENTER,
-        "TYPE",
-        hdr_font.clone(),
-        theme.accent_alpha(0.55),
-    );
-    p.text(
-        Pos2::new(hdr_rect.left() + avail_w * 0.56, hdr_rect.center().y),
-        Align2::LEFT_CENTER,
-        "SIZE",
-        hdr_font.clone(),
-        theme.accent_alpha(0.55),
-    );
-    p.text(
-        Pos2::new(hdr_rect.left() + avail_w * 0.70, hdr_rect.center().y),
-        Align2::LEFT_CENTER,
-        "MODIFIED",
-        hdr_font,
-        theme.accent_alpha(0.55),
-    );
+    if compact_cols {
+        p.text(
+            Pos2::new(hdr_rect.right() - 4.0, hdr_rect.center().y),
+            Align2::RIGHT_CENTER,
+            "SIZE",
+            hdr_font,
+            theme.text_muted(0.55),
+        );
+    } else {
+        p.text(
+            Pos2::new(hdr_rect.left() + avail_w * 0.40, hdr_rect.center().y),
+            Align2::LEFT_CENTER,
+            "TYPE",
+            hdr_font.clone(),
+            theme.text_muted(0.55),
+        );
+        p.text(
+            Pos2::new(hdr_rect.left() + avail_w * 0.56, hdr_rect.center().y),
+            Align2::LEFT_CENTER,
+            "SIZE",
+            hdr_font.clone(),
+            theme.text_muted(0.55),
+        );
+        p.text(
+            Pos2::new(hdr_rect.left() + avail_w * 0.70, hdr_rect.center().y),
+            Align2::LEFT_CENTER,
+            "MODIFIED",
+            hdr_font,
+            theme.text_muted(0.55),
+        );
+    }
 
     for (vis_pos, &entry_idx) in visible_indices.iter().enumerate() {
         let entry = &entries[entry_idx];
@@ -541,7 +552,7 @@ fn render_list_view(
         if resp.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
             ui.painter()
-                .rect_filled(row_rect, 1.0, theme.accent_alpha(0.14 * alpha));
+                .rect_filled(row_rect, 2.0, theme.accent_alpha(0.14 * alpha));
         } else if vis_pos % 2 == 1 {
             ui.painter()
                 .rect_filled(row_rect, 0.0, theme.accent_alpha(0.03 * alpha));
@@ -572,38 +583,49 @@ fn render_list_view(
 
         let y = row_rect.center().y;
         let name_x = row_rect.left() + (icon_px as f32) + 8.0;
+        let max_name = if compact_cols { 22 } else { 26 };
         ui.painter().text(
             Pos2::new(name_x, y),
             Align2::LEFT_CENTER,
-            truncate_chars(&entry.name, 26),
+            truncate_chars(&entry.name, max_name),
             col_font.clone(),
-            theme.accent_alpha(0.95 * alpha),
-        );
-        ui.painter().text(
-            Pos2::new(row_rect.left() + avail_w * 0.40, y),
-            Align2::LEFT_CENTER,
-            truncate_chars(&entry.type_label, 14),
-            col_font.clone(),
-            theme.accent_alpha(0.65 * alpha),
+            theme.text_muted(0.95 * alpha),
         );
         let size_str = entry
             .size_bytes
             .map_or_else(|| "--".to_owned(), format_human_bytes);
-        ui.painter().text(
-            Pos2::new(row_rect.left() + avail_w * 0.56, y),
-            Align2::LEFT_CENTER,
-            size_str,
-            col_font.clone(),
-            theme.accent_alpha(0.70 * alpha),
-        );
-        let mtime_str = format_modified_time(entry.modified_unix_secs);
-        ui.painter().text(
-            Pos2::new(row_rect.left() + avail_w * 0.70, y),
-            Align2::LEFT_CENTER,
-            mtime_str,
-            col_font.clone(),
-            theme.accent_alpha(0.60 * alpha),
-        );
+        if compact_cols {
+            ui.painter().text(
+                Pos2::new(row_rect.right() - 4.0, y),
+                Align2::RIGHT_CENTER,
+                size_str,
+                col_font.clone(),
+                theme.text_muted(0.65 * alpha),
+            );
+        } else {
+            ui.painter().text(
+                Pos2::new(row_rect.left() + avail_w * 0.40, y),
+                Align2::LEFT_CENTER,
+                truncate_chars(&entry.type_label, 14),
+                col_font.clone(),
+                theme.text_muted(0.65 * alpha),
+            );
+            ui.painter().text(
+                Pos2::new(row_rect.left() + avail_w * 0.56, y),
+                Align2::LEFT_CENTER,
+                size_str,
+                col_font.clone(),
+                theme.text_muted(0.70 * alpha),
+            );
+            let mtime_str = format_modified_time(entry.modified_unix_secs);
+            ui.painter().text(
+                Pos2::new(row_rect.left() + avail_w * 0.70, y),
+                Align2::LEFT_CENTER,
+                mtime_str,
+                col_font.clone(),
+                theme.text_muted(0.60 * alpha),
+            );
+        }
 
         if resp.clicked() {
             dispatch_entry_click(entry, modifiers, actions);
@@ -712,10 +734,6 @@ fn dispatch_entry_click(
                 actions.push(FilesystemAction::ApplyTheme(name.clone()));
                 return;
             }
-            ZertaSpecialEntry::KeyboardLayoutFile(code) => {
-                actions.push(FilesystemAction::ApplyKeyboardLayout(code.clone()));
-                return;
-            }
             ZertaSpecialEntry::SettingsFile => {
                 actions.push(FilesystemAction::OpenSettings);
                 return;
@@ -724,7 +742,7 @@ fn dispatch_entry_click(
                 actions.push(FilesystemAction::OpenShortcuts);
                 return;
             }
-            ZertaSpecialEntry::ThemesDir | ZertaSpecialEntry::KeyboardsDir => {}
+            ZertaSpecialEntry::ThemesDir => {}
         }
     }
 

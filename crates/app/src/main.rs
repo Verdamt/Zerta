@@ -1,10 +1,10 @@
 //! Entrypoint for the **ZERTA** desktop binary (`zerta`).
 //!
-//! Phase 4 launches the native `eframe` / `egui` / `wgpu` desktop window
+//! Launches the native `eframe` / `egui` / `wgpu` desktop window
 //! (with automatic Vulkan → GLES/OpenGL fallback for legacy integrated GPU compatibility),
 //! enforces single-instance locking, registers bundled SIL OFL-1.1 typography
-//! (Saira + Fira Mono + Fira Code + `~/.config/zerta/fonts/`), renders the full
-//! responsive HUD layout across all 21 built-in themes and 6 presets, and
+//! (Saira + Fira Mono + Fira Code + `~/.config/zerta/fonts/`), renders the
+//! VERDAMT Obsidian `Zerta Command` & `Zen` HUD across 5 curated themes, and
 //! persists window geometry in SQLite `StateDb`.
 
 #![forbid(unsafe_code)]
@@ -24,7 +24,8 @@ use std::sync::Arc;
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::EnvFilter;
 use zerta_configuration::{
-    discover_custom_fonts, load_theme, AppConfig, AppPaths, RendererBackend, ShortcutsConfig,
+    discover_custom_fonts, load_theme_with_fallback, AppConfig, AppPaths, RendererBackend,
+    ShortcutsConfig,
 };
 use zerta_core::{
     audio::is_audio_feature_compiled, StateDb, BINARY_NAME, PRODUCT_NAME, VERSION, WINDOW_TITLE,
@@ -55,7 +56,7 @@ impl From<CliRenderer> for RendererBackend {
 #[command(
     name = BINARY_NAME,
     version = VERSION,
-    about = "ZERTA — Rust-native recreation of eDEX-UI"
+    about = "ZERTA — Offline-First Rust Security Cockpit Terminal"
 )]
 struct Cli {
     /// Skip the startup boot log and title glitch sequence.
@@ -182,7 +183,16 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let shortcuts = ShortcutsConfig::load_or_create(&paths)?;
-    let theme = load_theme(&config.theme, Some(&paths.themes_dir))?;
+    let (theme, used_theme_fallback) =
+        load_theme_with_fallback(&config.theme, Some(&paths.themes_dir))?;
+    if used_theme_fallback {
+        tracing::info!(
+            configured = %config.theme,
+            fallback = %theme.name,
+            "Configured legacy theme not found; falling back to curated default"
+        );
+        config.theme = theme.name.clone();
+    }
     let visual_theme = ResolvedVisualTheme::from_theme(&theme)?;
     let custom_fonts = discover_custom_fonts(&paths.fonts_dir);
 
@@ -262,6 +272,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     let init_w = window_state.width.unwrap_or(1280).max(640) as f32;
     let init_h = window_state.height.unwrap_or(720).max(360) as f32;
 
+    let app_icon = load_app_icon();
     let mut viewport = ViewportBuilder::default()
         .with_title(WINDOW_TITLE)
         .with_app_id(BINARY_NAME)
@@ -269,8 +280,8 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         .with_decorations(config.allow_windowed)
         .with_inner_size([init_w, init_h])
         .with_min_inner_size([640.0, 360.0]);
-    if let Some(icon) = load_app_icon() {
-        viewport = viewport.with_icon(icon);
+    if let Some(ref icon) = app_icon {
+        viewport = viewport.with_icon(Arc::clone(icon));
     }
 
     let native_options = eframe::NativeOptions {
@@ -298,6 +309,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     window_state,
                     start_fullscreen,
                     cli_windowed,
+                    app_icon,
                     instance_lock,
                 },
             )))

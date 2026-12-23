@@ -70,9 +70,7 @@ pub struct AppConfig {
     pub env: BTreeMap<String, String>,
     /// Optional custom greeting name shown during boot animation.
     pub username: Option<String>,
-    /// Active virtual keyboard layout code (e.g. `"en-US"`).
-    pub keyboard: String,
-    /// Active theme name (e.g. `"tron"`).
+    /// Active theme name (e.g. `"verdamt-obsidian"`).
     pub theme: String,
     /// Terminal font size in logical pixels (default: `15.0`).
     pub term_font_size: f32,
@@ -122,8 +120,7 @@ impl Default for AppConfig {
             cwd: None,
             env: BTreeMap::new(),
             username: None,
-            keyboard: "en-US".to_owned(),
-            theme: "tron".to_owned(),
+            theme: crate::theme_loader::DEFAULT_THEME_NAME.to_owned(),
             term_font_size: 15.0,
             audio: AudioConfig::default(),
             clock_hours: ClockFormat::H24,
@@ -164,7 +161,6 @@ impl AppConfig {
             ));
         }
         validate_safe_identifier(&self.theme)?;
-        validate_safe_identifier(&self.keyboard)?;
         self.privacy.validate()?;
         if self.media.max_text_edit_bytes == 0
             || self.media.max_image_bytes == 0
@@ -250,11 +246,17 @@ mod tests {
         assert!(cfg.privacy.geoip_db_path.is_none());
         assert!(cfg.media.prefer_external_video_player);
         assert!(!cfg.media.enable_embedded_video);
-        assert_eq!(cfg.theme, "tron");
-        assert_eq!(cfg.keyboard, "en-US");
+        assert_eq!(cfg.theme, "verdamt-obsidian");
 
         let reloaded = AppConfig::load_from_file(&paths.config_file).unwrap();
         assert_eq!(cfg, reloaded);
+    }
+
+    #[test]
+    fn tolerates_legacy_keyboard_field_in_existing_config_toml() {
+        let legacy = "theme = \"verdamt-obsidian\"\nkeyboard = \"en-US\"\n";
+        let parsed = AppConfig::from_toml_str(legacy).unwrap();
+        assert_eq!(parsed.theme, "verdamt-obsidian");
     }
 
     #[test]

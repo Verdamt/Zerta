@@ -1207,8 +1207,18 @@ mod tests {
     #[test]
     fn preserves_ctrl_c_for_pty_while_reserving_enabled_zerta_shortcuts() {
         let shortcuts = ShortcutsConfig::default();
-        // Plain Ctrl+<letter> passes directly to shell PTY (never hijacked)
-        for key in [Key::C, Key::V, Key::L, Key::H, Key::P, Key::F, Key::K] {
+        // Plain Ctrl+<letter> passes directly to shell PTY (never hijacks readline/tmux/vim)
+        for key in [
+            Key::B,
+            Key::C,
+            Key::V,
+            Key::L,
+            Key::H,
+            Key::P,
+            Key::F,
+            Key::K,
+            Key::Z,
+        ] {
             assert!(
                 !is_zerta_reserved_shortcut(key, true, false, false, &shortcuts),
                 "Ctrl+{key:?} must pass through to PTY"
@@ -1216,6 +1226,7 @@ mod tests {
         }
         // Enabled Ctrl+Shift shortcuts and tab hotkeys are reserved from PTY
         for key in [
+            Key::B,
             Key::C,
             Key::V,
             Key::S,
@@ -1223,8 +1234,10 @@ mod tests {
             Key::F,
             Key::L,
             Key::H,
+            Key::M,
             Key::P,
             Key::T,
+            Key::Z,
             Key::F5,
             Key::Tab,
         ] {

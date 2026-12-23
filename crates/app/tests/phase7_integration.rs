@@ -9,18 +9,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use tempfile::tempdir;
-use zerta_configuration::{AppPaths, ShortcutsConfig};
-use zerta_core::{AudioConfig, AudioCue, AudioService};
+use zerta_configuration::{list_builtin_themes, AppPaths};
+use zerta_core::{AudioConfig, AudioCue, AudioService, LayoutPreset};
 use zerta_filesystem::{
     classify_file, decode_image_rgba, fuzzy_search_entries, icon_catalog_count, list_block_devices,
     load_text_for_editor, rasterize_icon, read_directory, save_text_atomic, FileViewerKind,
     PdfDocument, ZertaSpecialEntry,
 };
-use zerta_keyboard::{
-    compose_dead_key, list_builtin_layouts, DeadKeyMode, VirtualKeyOutput, VirtualKeyboardEngine,
-};
 use zerta_security::{build_cd_command, shell_quote_posix};
-use zerta_ui::{BootChoreography, BootStage};
+use zerta_ui::{filter_command_palette_items, BootChoreography, BootStage, HudState, InspectorTab};
 
 #[test]
 fn filesystem_browser_icons_fuzzy_search_and_safe_viewers_work_together() {
@@ -91,51 +88,38 @@ fn filesystem_browser_icons_fuzzy_search_and_safe_viewers_work_together() {
 }
 
 #[test]
-fn virtual_keyboard_boot_choreography_and_audio_cues_integrate_cleanly() {
-    // Verify all 19 layouts load cleanly
-    assert_eq!(list_builtin_layouts().len(), 19);
-    let mut kb = VirtualKeyboardEngine::new("en-US", None);
-    let shortcuts = ShortcutsConfig::default();
+fn verdamt_obsidian_boot_command_palette_globe_gating_and_audio_integrate_cleanly() {
+    // 5 curated themes available
+    assert_eq!(list_builtin_themes().len(), 5);
 
-    for code in list_builtin_layouts() {
-        kb.set_layout(code, None).unwrap();
-        assert_eq!(kb.layout.code, *code);
-    }
+    // Command Palette filters rail tabs and themes cleanly
+    assert!(!filter_command_palette_items("verdamt-obsidian").is_empty());
+    assert!(!filter_command_palette_items("globe").is_empty());
+    assert!(!filter_command_palette_items("zen").is_empty());
 
-    // Verify dead-key composition + single-shot reset
-    assert_eq!(compose_dead_key(DeadKeyMode::Greek, "l"), "λ");
-    kb.set_layout("en-US", None).unwrap();
-    kb.state.active_dead_key = Some(DeadKeyMode::Acute);
-    let (r_e, c_e) = kb
-        .layout
-        .rows
-        .iter()
-        .enumerate()
-        .find_map(|(r, row)| {
-            row.iter()
-                .enumerate()
-                .find(|(_, k)| k.cmd == "e")
-                .map(|(c, _)| (r, c))
-        })
-        .unwrap();
-    let out = kb.pointer_down(r_e, c_e, &shortcuts, 0.5);
-    assert_eq!(out.output, VirtualKeyOutput::SendBytes("é".into()));
-    assert_eq!(kb.state.active_dead_key, None);
+    // On-demand 3D Globe visibility pauses redraws when not active
+    let mut hud = HudState::new(
+        "test-gpu".to_owned(),
+        "Saira".to_owned(),
+        "silent".to_owned(),
+        BootChoreography::new(true, "operator".to_owned()),
+        None,
+    );
+    assert!(!hud.is_globe_visible(LayoutPreset::Command));
+    hud.active_rail_tab = InspectorTab::Globe;
+    assert!(hud.is_globe_visible(LayoutPreset::Command));
+    assert!(!hud.is_globe_visible(LayoutPreset::Zen));
 
-    // Boot choreography advances cleanly through all 3 stages
-    let mut boot = BootChoreography::new(false, "zerta_user".to_owned());
-    assert_eq!(boot.stage(), BootStage::BootLog);
-    let mut t = 0.0;
-    for _ in 0..400 {
-        let _ = boot.tick(t);
-        t += 0.35;
-        if boot.is_done() {
-            break;
-        }
-    }
+    // Sub-second VERDAMT Obsidian boot choreography advances cleanly in < 1s
+    let mut boot = BootChoreography::new(false, "operator".to_owned());
+    assert_eq!(boot.stage(), BootStage::Calibrating);
+    let _ = boot.tick(0.0);
+    let _ = boot.tick(0.60);
+    assert_eq!(boot.stage(), BootStage::Reveal);
+    let _ = boot.tick(0.95);
     assert!(boot.is_done());
 
-    // Audio service (both default silent & `--features audio` Rodio backend) initializes cleanly without panicking
+    // Audio service (both default silent & `--features audio` Rodio backend) initializes cleanly
     let svc = AudioService::default_for_build(AudioConfig::default());
     assert_eq!(AudioCue::ALL.len(), 13);
     assert!(svc.trigger(AudioCue::Theme, false, 100));

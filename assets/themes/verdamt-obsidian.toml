@@ -1,0 +1,50 @@
+name = "verdamt-obsidian"
+layout_preset = "command"
+
+[colors]
+r = 200
+g = 175
+b = 126
+black = "#05070c"
+light_black = "#080b12"
+grey = "#1b2436"
+red = "#e05252"
+yellow = "#e0a458"
+
+[colors.ansi]
+black = "#0c1220"
+red = "#e05252"
+green = "#6fc39a"
+yellow = "#e0a458"
+blue = "#6e9cd6"
+magenta = "#b38cd9"
+cyan = "#73b8c2"
+white = "#d7dfec"
+bright_black = "#4a5875"
+bright_red = "#f27474"
+bright_green = "#8fd9b4"
+bright_yellow = "#f0be7a"
+bright_blue = "#8fb7e8"
+bright_magenta = "#caa8eb"
+bright_cyan = "#95d2db"
+bright_white = "#f4f7fc"
+
+[typography]
+font_main = "Saira Medium"
+font_main_light = "Saira Light"
+
+[terminal]
+font_family = "Fira Mono"
+cursor_style = "bar"
+cursor_blink = true
+foreground = "#eaeff7"
+background = "#080b12"
+cursor = "#c8af7e"
+cursor_accent = "#080b12"
+selection = "rgba(200,175,126,0.28)"
+
+[globe]
+base = "#101726"
+marker = "#c8af7e"
+pin = "#eaeff7"
+satellite = "#6fc39a"

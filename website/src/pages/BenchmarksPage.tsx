@@ -129,11 +129,11 @@ export function BenchmarksPage() {
         <RevealInView>
           <h2 className="font-display text-2xl font-medium sm:text-3xl" style={{ color: 'var(--ink)' }}>
             {lang === 'id'
-              ? '7 Microbenchmark Optimasi (--release)'
-              : '7 Optimized Microbenchmarks (--release)'}
+              ? '9 Microbenchmark & Render Frame Pacing (--release)'
+              : '9 Optimized Microbenchmarks & Render Pacing (--release)'}
           </h2>
           <p className="mt-2 font-mono text-xs" style={{ color: 'var(--muted)' }}>
-            cargo run --offline --release --example phase8_bench · Headless RSS: 23.6 MiB / PSS: 21.8 MiB
+            cargo run --offline --release --example phase8_bench · Headless RSS: 30.9 MiB / PSS: 28.7 MiB
           </p>
 
           <div className="mt-6 overflow-x-auto rounded-xl border" style={{ borderColor: 'var(--border)' }}>
@@ -194,8 +194,8 @@ export function BenchmarksPage() {
                 {lang === 'id' ? 'Catatan GPU Lama & Ruang Lingkup Pengukuran:' : 'Legacy GPU Note & Measurement Scope:'}
               </strong>{' '}
               {lang === 'id'
-                ? 'Pada GPU Intel generasi lama dengan dukungan Vulkan tidak lengkap, mode --renderer auto memakan waktu ekstra probing Vulkan/llvmpipe sebelum fallback ke OpenGL (init pasca-adapter hanya ~118 ms). Gunakan --renderer opengl untuk startup instan. Angka steady-state 60s idle CPU & histogram FPS 5-tab aktif belum diukur terpisah di sesi otomatis.'
-                : 'On older Intel integrated GPUs with incomplete Vulkan drivers, --renderer auto spends extra time probing Vulkan/llvmpipe before selecting OpenGL (post-adapter engine init is ~118 ms). Use --renderer opengl for instant startup. Pure 60s steady-state idle CPU and 5-tab FPS histograms were not separately recorded in this automated pass.'}
+                ? 'Mulai v0.1.5, mode --renderer auto menjalankan pra-probe DRM/Vulkan < 1 ms dan menyimpan hasil pilihan backend per sidik jari GPU+kernel di state.db, sehingga GPU Intel lama langsung memilih OpenGL tanpa jeda probing Vulkan/llvmpipe (init pasca-adapter ~118 ms). Dua benchmark egui mengukur layout + teselasi CPU secara headless; latensi present compositor live, steady-state 60s idle CPU, dan RSS live 5-tab belum diukur terpisah di sesi otomatis.'
+                : 'Starting in v0.1.5, --renderer auto runs a < 1 ms Linux DRM/Vulkan pre-probe and caches the auto-selected backend per GPU+kernel fingerprint in state.db, so older integrated GPUs jump straight to OpenGL without the Vulkan/llvmpipe probing stall (post-adapter engine init is ~118 ms). The two egui benchmarks measure headless CPU layout + tessellation; live compositor present latency, 60s steady-state idle CPU, and 5-tab live RSS were not separately recorded in this automated pass.'}
             </div>
           </div>
         </RevealInView>

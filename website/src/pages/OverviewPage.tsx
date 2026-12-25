@@ -36,7 +36,7 @@ export function OverviewPage() {
       sub: lang === 'id' ? '0 port TCP/UDP, PTY in-process, offline-first' : '0 TCP/UDP ports, in-process PTY, offline-first',
     },
     {
-      value: '119 / 119',
+      value: '126 / 126',
       label: lang === 'id' ? 'Tes & Audit Lulus' : 'Tests & Security Gates',
       sub: lang === 'id' ? '0 unsafe code · 0 advisories RustSec' : '0 unsafe blocks · 0 RustSec advisories',
     },
@@ -72,8 +72,8 @@ export function OverviewPage() {
       title: lang === 'id' ? 'Filesystem & Viewer Aman' : 'Filesystem & Safe Viewers',
       desc:
         lang === 'id'
-          ? 'Watcher notify sinkron CWD, 1.664 ikon SVG (resvg 0.796 µs/file), FuzzyFinder, editor teks atomik (jaga izin 0600/0755), viewer gambar berbatas 64 MiB, dan PDF pure-Rust (hayro).'
-          : 'CWD-synced notify watcher, 1,664 SVG icons (resvg at 0.796 µs/file), FuzzyFinder, atomic UTF-8 text editor (preserving 0600/0755 perms), 64 MiB-capped Image/SVG viewer, and pure-Rust PDF reader.',
+          ? 'Watcher notify sinkron CWD, 1.664 ikon SVG (resvg 0.831 µs/file), FuzzyFinder, editor teks atomik (jaga izin 0600/0755), viewer gambar berbatas 64 MiB, dan PDF pure-Rust (hayro).'
+          : 'CWD-synced notify watcher, 1,664 SVG icons (resvg at 0.831 µs/file), FuzzyFinder, atomic UTF-8 text editor (preserving 0600/0755 perms), 64 MiB-capped Image/SVG viewer, and pure-Rust PDF reader.',
     },
     {
       icon: Command,

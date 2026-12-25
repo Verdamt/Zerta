@@ -13,7 +13,7 @@
 [![Rust](https://img.shields.io/badge/rust-1.95%2B-orange?style=flat-square&logo=rust)](Cargo.toml)
 [![Unsafe Code: Forbid](https://img.shields.io/badge/unsafe__code-forbid-brightgreen?style=flat-square)](SECURITY.md)
 [![Platform](https://img.shields.io/badge/platform-Linux%20x86__64-lightgrey?style=flat-square&logo=linux)](docs/USER_GUIDE.md)
-[![Tests](https://img.shields.io/badge/tests-119%20passing-brightgreen?style=flat-square)](docs/VISUAL_PARITY_REPORT.md)
+[![Tests](https://img.shields.io/badge/tests-126%20passing-brightgreen?style=flat-square)](docs/VISUAL_PARITY_REPORT.md)
 
 [Website & Download Hub](https://verdamt.github.io/Zerta/) · [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest) · [User Guide](docs/USER_GUIDE.md) · [Benchmarks](benchmarks/RESULTS.md) · [Security Audit](docs/SECURITY_ANALYSIS.md) · [Changelog](CHANGELOG.md)
 
@@ -69,7 +69,7 @@ cargo build --release --bin zerta
 ./scripts/install-local-desktop.sh
 ```
 
-> **Tip for older integrated GPUs:** Launch with `zerta --renderer opengl` (or set `renderer = "opengl"` in `~/.config/zerta/config.toml`) to skip Vulkan probing for instant startup.
+> **Fast GPU auto-selection (`v0.1.5`):** `--renderer auto` runs a `< 1 ms` Linux DRM/Vulkan pre-probe and caches the auto-selected backend in `state.db` (keyed by GPU + kernel fingerprint), skipping slow Vulkan/`llvmpipe` probing on older integrated GPUs. Explicit `--renderer opengl` / `--renderer vulkan` flags or `renderer = "opengl"` in `~/.config/zerta/config.toml` remain authoritative.
 
 ---
 
@@ -83,10 +83,11 @@ Measured directly on a **low-power dual-core x86_64 · 4 GiB RAM class · Integr
 | **Live Wayland GUI RAM** | **142.8 MiB RSS** (`137.2–137.5 MiB PSS`, `0 kB` Swap) | ~450–700 MiB |
 | **Listening Network Ports** | **0 TCP / 0 UDP** (`ss -tulnp` & `/proc/net/*` verified) | Unauthenticated `0.0.0.0:3000..3005` WS |
 | **Unsafe Rust Code** | **0 blocks** (`#![forbid(unsafe_code)]` on all 9 crates) | N/A (`nodeIntegration: true` + `innerHTML`) |
-| **Icon Matching (1,664 SVGs)** | **0.796 µs/file** (p50, 1,000 files in 0.80 ms) | 2,415 JS regex loop |
-| **Terminal ANSI Throughput** | **58.4 MiB/s** sustained 24-bit TrueColor stream (parser) | xterm.js over WebSocket |
-| **RAM 440-Dot Update** | **32.2 ns/update** | 440 DOM element mutations |
-| **Quality & Supply Chain** | **119 / 119 tests** (+ 12 audio), `clippy -D warnings`, **0** `cargo audit` / `cargo deny` advisories | Archived / EOL dependencies |
+| **Icon Matching (1,664 SVGs)** | **0.831 µs/file** (p50, 1,000 files in 0.83 ms) | 2,415 JS regex loop |
+| **Terminal ANSI Throughput** | **57.4 MiB/s** sustained 24-bit TrueColor stream (parser) | xterm.js over WebSocket |
+| **Headless Render Frame Pacing** | **0.21 ms** terminal (1.25× HiDPI) / **0.75 ms** full 1080p HUD p50 | Electron Chromium repaint |
+| **RAM 440-Dot Update** | **34.1 ns/update** | 440 DOM element mutations |
+| **Quality & Supply Chain** | **126 / 126 tests** (+ 12 audio), `clippy -D warnings`, **0** `cargo audit` / `cargo deny` advisories | Archived / EOL dependencies |
 
 ---
 
@@ -94,7 +95,7 @@ Measured directly on a **low-power dual-core x86_64 · 4 GiB RAM class · Integr
 
 ```bash
 zerta --windowed --renderer opengl   # Launch windowed on OpenGL
-zerta --theme blade --nointro        # Override theme & skip boot intro
+zerta --theme nord-slate --nointro   # Override theme & skip boot intro
 zerta --check-config                 # Headlessly validate config, themes, shortcuts & SQLite state
 zerta --print-privacy-report         # Print active outbound network policy report
 ./packaging/build-release.sh         # Build .deb, .tar.gz, ZERTA.AppDir & SHA256SUMS.txt
@@ -146,7 +147,7 @@ ZERTA operates **strictly offline by default**:
 
 ## Documentation
 
-- [User & Administrator Guide](docs/USER_GUIDE.md) — installation, CLI flags, themes, keyboards, viewers & troubleshooting
+- [User & Administrator Guide](docs/USER_GUIDE.md) — installation, CLI flags, themes, custom fonts, viewers & troubleshooting
 - [Benchmark Results](benchmarks/RESULTS.md) — measured workstation microbenchmarks, live GUI RSS/PSS & startup data
 - [Visual Parity & Phase 8 Audit Report](docs/VISUAL_PARITY_REPORT.md) — 64-feature parity matrix & reference screenshot audit
 - [Security Policy](SECURITY.md) & [Security Architecture Audit](docs/SECURITY_ANALYSIS.md)

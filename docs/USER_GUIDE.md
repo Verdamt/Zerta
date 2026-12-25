@@ -1,4 +1,4 @@
-# ZERTA — User & Administrator Guide (v0.1.0)
+# ZERTA — User & Administrator Guide (v0.1.5)
 
 **ZERTA** is an independent, Rust-native, offline-first security cockpit terminal with the VERDAMT Obsidian HUD, collapsible Inspector Rail (`SYS | GLOBE | FILES | RADAR`), on-demand 3D WGSL globe, CWD-synchronized filesystem browser with safe viewers, and terminal-safe Command Palette.
 
@@ -75,15 +75,15 @@ zerta [OPTIONS]
 | `--windowed` | Launch in windowed mode instead of fullscreen (`F11` toggles fullscreen) |
 | `--nointro` | Skip the 85-line ZERTA boot log and title glitch sequence |
 | `--nocursor` | Hide the mouse cursor inside the ZERTA HUD |
-| `--theme <NAME>` | Override active theme for this session (e.g., `--theme blade`, `--theme nord`) |
+| `--theme <NAME>` | Override active theme for this session (e.g., `--theme nord-slate`, `--theme crimson-watch`) |
 | `--renderer <BACKEND>` | Override `wgpu` backend: `auto` (default), `vulkan`, or `opengl` |
 | `--config-dir <PATH>` | Override configuration/data directory (useful for isolated profiles) |
-| `--check-config` | Headlessly validate config, theme, 14 shortcuts, and SQLite state, then exit |
+| `--check-config` | Headlessly validate config, theme, 17 shortcuts, and SQLite state, then exit |
 | `--print-privacy-report` | Print active network privacy & outbound activity report and exit |
 | `--version` / `--help` | Print version or usage summary |
 
-### Performance Tip for Older Integrated GPUs
-On older GPUs where Mesa Vulkan support is incomplete, `--renderer auto` probes Vulkan and `llvmpipe` before falling back to OpenGL. Pass `--renderer opengl` (or set `renderer = "opengl"` in `~/.config/zerta/config.toml`) for instant OpenGL startup.
+### Fast GPU Auto-Selection (`--renderer auto`)
+Starting in `v0.1.5`, `--renderer auto` runs a sub-millisecond (`< 1 ms`) Linux DRM PCI & Vulkan ICD pre-probe and caches the resolved auto backend in `~/.local/share/zerta/state.db` keyed by GPU + kernel fingerprint. Legacy pre-Skylake Intel integrated GPUs and hosts without hardware Vulkan ICDs skip Vulkan/`llvmpipe` probing automatically and jump straight to OpenGL. Explicit `--renderer opengl` or `--renderer vulkan` flags (or `renderer = "opengl"` / `"vulkan"` in `~/.config/zerta/config.toml`) always override auto-detection.
 
 ---
 
@@ -93,8 +93,7 @@ Configuration and state files follow XDG directories:
 - **Main config:** `~/.config/zerta/config.toml`
 - **Shortcuts:** `~/.config/zerta/shortcuts.toml`
 - **Custom themes:** `~/.config/zerta/themes/` (`.toml` or imported `.json`)
-- **Custom keyboard layouts:** `~/.config/zerta/keyboards/` (`.json`)
-- **Custom fonts:** `~/.config/zerta/fonts/` (`.ttf` / `.otf`, validated with 16 MiB cap)
+- **Custom fonts:** `~/.config/zerta/fonts/` (`.ttf` / `.otf`, TOCTOU-bounded with 16 MiB cap)
 - **Persistent window/version state:** `~/.local/share/zerta/state.db` (SQLite)
 
 ### Strict Offline-First Privacy Policy
@@ -117,7 +116,7 @@ Legacy configs referencing removed theme or layout names automatically fall back
 
 **Live Hot-Switch:** Press **`Ctrl+Shift+T`** (or open the Command Palette via **`Ctrl+Shift+P`**) to switch themes or layouts instantaneously without restarting active shells — or click any `.toml` theme directly inside `~/.config/zerta/themes/` in the Filesystem panel.
 
-**Default SIL OFL-1.1 Fonts:** UI uses **Saira Medium / Light**, terminal uses **Fira Mono** (or **Fira Code**). Proprietary *United Sans* fonts are never bundled; users with their own licensed fonts may drop `.ttf`/`.otf` files into `~/.config/zerta/fonts/`.
+**Default SIL OFL-1.1 Fonts & Custom Overrides:** UI uses **Saira Medium / Light**, terminal uses **Fira Mono** (or **Fira Code**). Proprietary *United Sans* fonts are never bundled; users with their own licensed fonts may drop `.ttf`/`.otf` files into `~/.config/zerta/fonts/`. Custom family resolution supports suffix-tolerant file stems (for example, `"JetBrains Mono"` resolves `JetBrainsMono-Regular.ttf`), and you can set `term_font_family` in `config.toml` or pick a terminal font live inside **Settings (`Ctrl+Shift+S`)**.
 
 ---
 

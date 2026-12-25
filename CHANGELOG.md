@@ -2,6 +2,16 @@
 
 All notable changes to **ZERTA** will be documented in this file.
 
+## [0.1.5] - 2026-12-25
+
+### Performance & Rendering (Wayland/X11, HiDPI, Vulkan Fallback `L2`, Theme `M7`)
+- **Fast Linux DRM/Vulkan pre-probe & `StateDb` auto-backend cache (`L2`, `crates/app/src/{gpu_probe.rs, main.rs, app.rs}`):** Eliminated the `~6.96 s` `--renderer auto` Vulkan + `llvmpipe` probing stall on legacy pre-Skylake integrated GPUs and systems without hardware Vulkan ICDs (`< 1 ms` DRM/ICD pre-probe, plus hardware+kernel fingerprinted `StateDb` caching for all GPUs). Explicit `--renderer vulkan` and `--renderer opengl` overrides remain authoritative.
+- **HiDPI fractional pixel snapping & terminal render optimizations (`crates/ui/src/terminal_view.rs`, `crates/terminal/src/session.rs`, `crates/app/src/app.rs`):** Added `snap_to_physical_pixel` (`1.25×`–`2.0×` fractional Wayland/X11 scaling without column drift or 1-px cell background seams), cached `TerminalCellMetrics` per `(font_size, pixels_per_point, font_revision)`, batched all RLE cell backgrounds into a single `painter.extend` pass with trimmed leading/trailing whitespace runs and reused non-ASCII scratch buffer, and added lock-free `generation`-keyed `TerminalRenderSnapshot` caching on idle/telemetry frames.
+- **Improved custom font UX & TOCTOU-bounded loading (`crates/ui/src/fonts.rs`, `crates/configuration/src/config.rs`, `crates/ui/src/{hud.rs, modals.rs, modal_views.rs}`, `crates/app/src/app.rs`):** Switched custom `.ttf`/`.otf` loading to `read_validated_bytes`, added suffix-tolerant custom font matching (e.g. `"JetBrains Mono"` → `JetBrainsMono-Regular.ttf`), and added persistent `term_font_family` override with live reload in Settings (`Ctrl+Shift+S`).
+- **Removed dead light-theme branch (`M7`, `crates/ui/src/theme_visuals.rs`):** Removed unused `is_light_surface` / `Visuals::light()` dead code and added automated WCAG AAA (`>= 7.0:1`) foreground contrast & dark-surface assertions across all 5 curated themes.
+- **Reproducible headless render / frame-pacing benchmarks (`crates/app/examples/phase8_bench.rs`, `benchmarks/RESULTS.md`):** Added `egui_terminal_frame_120x36` (`0.21 ms/frame` p50 at 1.25× HiDPI) and `egui_full_hud_1080p_frame` (`0.75 ms/frame` p50 / `0.99 ms` p99, `4.5%` of the 16.67 ms 60 FPS CPU budget) and re-baselined all 9 benchmarks post-`v0.1.4`.
+- **Verification:** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, **126/126** workspace tests (+ **12/12** `--features audio`), `cargo audit` (0 advisories), `cargo deny check bans licenses sources` (ok).
+
 ## [0.1.4] - 2026-12-25
 
 ### Fixed

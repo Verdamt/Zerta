@@ -62,6 +62,9 @@ install -m 0644 "${REPO_ROOT}/LICENSE" "${STAGE_DIR}/usr/share/doc/zerta/copyrig
 if [[ -f "${REPO_ROOT}/docs/USER_GUIDE.md" ]]; then
     install -m 0644 "${REPO_ROOT}/docs/USER_GUIDE.md" "${STAGE_DIR}/usr/share/doc/zerta/USER_GUIDE.md"
 fi
+if [[ -f "${REPO_ROOT}/docs/INSTALL.md" ]]; then
+    install -m 0644 "${REPO_ROOT}/docs/INSTALL.md" "${STAGE_DIR}/usr/share/doc/zerta/INSTALL.md"
+fi
 
 # 5. Derive Debian runtime dependencies accurately from `ldd`
 DEPENDS="libc6 (>= 2.34), libgcc-s1"
@@ -79,15 +82,16 @@ Priority: optional
 Architecture: ${ARCH}
 Installed-Size: ${INSTALLED_SIZE}
 Depends: ${DEPENDS}
-Recommends: libwayland-client0, libx11-6, libgl1, libvulkan1, xdg-utils
+Recommends: libwayland-client0, libx11-6, libxkbcommon0, libxkbcommon-x11-0, libgl1, libvulkan1, xdg-utils
 Maintainer: Samasta (Verdamt) <verdamt@gmail.com>
 Homepage: https://github.com/Verdamt/Zerta
-Description: Rust-native sci-fi desktop terminal emulator and system monitor
+Description: Offline-first Rust-native security cockpit terminal emulator
  ZERTA is an independent, security-hardened, Rust-native desktop terminal
- emulator, system and network monitor with a 3D WGSL World View globe,
- CWD-synchronized filesystem browser with built-in viewers, and 19-layout
- virtual keyboard. Operates strictly offline by default with zero listening
- network sockets.
+ emulator featuring the VERDAMT Obsidian HUD, collapsible Inspector Rail
+ (system/network telemetry, on-demand 3D WGSL Obsidian Globe, CWD-synced
+ filesystem browser with safe built-in viewers, and security posture radar),
+ and a terminal-safe Command Palette. Operates strictly offline by default
+ with zero listening network ports (TCP/UDP) and forbid(unsafe_code).
 EOF
 
 cat > "${STAGE_DIR}/DEBIAN/postinst" <<'EOF'

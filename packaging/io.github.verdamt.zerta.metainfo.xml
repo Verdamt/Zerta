@@ -15,8 +15,8 @@
     </p>
     <p>
       Built natively with Rust, egui, wgpu, portable-pty, and alacritty_terminal with
-      strict offline-first privacy defaults, zero listening network sockets, and
-      forbid(unsafe_code) across all workspace crates.
+      strict offline-first privacy defaults, zero listening network ports (TCP/UDP), and
+      forbid(unsafe_code) across all 9 workspace crates.
     </p>
   </description>
   <launchable type="desktop-id">zerta.desktop</launchable>
@@ -25,7 +25,26 @@
   </provides>
   <url type="homepage">https://github.com/Verdamt/Zerta</url>
   <url type="bugtracker">https://github.com/Verdamt/Zerta/issues</url>
+  <developer id="io.github.verdamt">
+    <name>Samasta Baskara (VERDAMT)</name>
+  </developer>
+  <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.6" date="2026-12-25">
+      <description>
+        <p>Linux packaging polish and installation documentation: adds Arch Linux AUR PKGBUILD templates (zerta-bin and zerta-git), adds libxkbcommon-x11-0 to Debian package recommendations, ships per-distro docs/INSTALL.md with SHA-256 verification and troubleshooting, and aligns README and desktop metadata with the VERDAMT Obsidian release.</p>
+      </description>
+    </release>
+    <release version="0.1.5" date="2026-12-25">
+      <description>
+        <p>Performance and rendering release: eliminates the legacy GPU Vulkan probing stall via a sub-millisecond Linux DRM/Vulkan pre-probe and hardware-fingerprinted StateDb backend cache, adds fractional HiDPI pixel snapping and batched terminal rendering, upgrades custom font resolution with TOCTOU-bounded loading and live terminal font selection, removes dead light-surface code while enforcing WCAG AAA contrast, and adds reproducible headless render frame-pacing benchmarks.</p>
+      </description>
+    </release>
+    <release version="0.1.4" date="2026-12-25">
+      <description>
+        <p>Stability and security audit release: adds fail-closed folder-click shell input guards, dirty Text Editor close confirmation, accurate Linux PSS process memory reporting without thread double-counting, redacted global panic hook with missing dependency hints, conflict-safe legacy shortcuts.toml migration, spawn_blocking telemetry offload, TOCTOU-bounded PDF/image readers, and honest zero listening network port wording.</p>
+      </description>
+    </release>
     <release version="0.1.3" date="2026-12-23">
       <description>
         <p>Phase 3A UI evolution: introduces the VERDAMT Obsidian visual identity and 5 curated themes (verdamt-obsidian default), replaces the legacy multi-column layout with Zerta Command + collapsible Inspector Rail (SYS/GLOBE/FILES/RADAR) and Zen focus mode, adds the terminal-safe Ctrl+Shift+P Command Palette, upgrades the boot screen to a sub-second emblem calibration intro skippable with any key, gates 3D WGSL Globe GPU redraws strictly on demand, and permanently removes the virtual keyboard.</p>

@@ -50,6 +50,9 @@ install -m 0644 "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${STAGE_DIR}/THIRD_PARTY_
 if [[ -f "${REPO_ROOT}/docs/USER_GUIDE.md" ]]; then
     install -m 0644 "${REPO_ROOT}/docs/USER_GUIDE.md" "${STAGE_DIR}/docs/USER_GUIDE.md"
 fi
+if [[ -f "${REPO_ROOT}/docs/INSTALL.md" ]]; then
+    install -m 0644 "${REPO_ROOT}/docs/INSTALL.md" "${STAGE_DIR}/docs/INSTALL.md"
+fi
 if [[ -f "${REPO_ROOT}/docs/VISUAL_PARITY_REPORT.md" ]]; then
     install -m 0644 "${REPO_ROOT}/docs/VISUAL_PARITY_REPORT.md" "${STAGE_DIR}/docs/VISUAL_PARITY_REPORT.md"
 fi

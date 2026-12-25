@@ -54,9 +54,9 @@ jobs:
           cargo clippy -p zerta-core --features audio --all-targets -- -D warnings
           cargo test -p zerta-core --features audio
 
-      - name: Validate packaging scripts & desktop entry
+      - name: Validate packaging scripts, AUR PKGBUILDs & desktop entry
         run: |
-          bash -n packaging/*.sh scripts/*.sh
+          bash -n packaging/*.sh scripts/*.sh packaging/aur/*/PKGBUILD
           desktop-file-validate packaging/zerta.desktop
 
   security-audit:

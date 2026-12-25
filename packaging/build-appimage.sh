@@ -45,6 +45,9 @@ done
 install -m 0644 "${REPO_ROOT}/README.md" "${APPDIR}/usr/share/doc/zerta/README.md"
 install -m 0644 "${REPO_ROOT}/LICENSE" "${APPDIR}/usr/share/doc/zerta/LICENSE"
 install -m 0644 "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${APPDIR}/usr/share/doc/zerta/THIRD_PARTY_NOTICES.md"
+if [[ -f "${REPO_ROOT}/docs/INSTALL.md" ]]; then
+    install -m 0644 "${REPO_ROOT}/docs/INSTALL.md" "${APPDIR}/usr/share/doc/zerta/INSTALL.md"
+fi
 
 cat > "${APPDIR}/AppRun" <<'EOF'
 #!/bin/sh

@@ -47,8 +47,8 @@ cat > "${DESKTOP_FILE}" <<EOF
 Version=1.0
 Type=Application
 Name=ZERTA
-GenericName=Sci-Fi Terminal Emulator
-Comment=Rust-native sci-fi desktop terminal emulator, system monitor, and virtual keyboard
+GenericName=Security Cockpit Terminal
+Comment=Offline-first Rust-native security cockpit terminal emulator with telemetry and 3D Obsidian Globe
 TryExec=${LOCAL_BIN_DIR}/zerta
 Exec=${LOCAL_BIN_DIR}/zerta
 Icon=zerta
@@ -56,12 +56,16 @@ Terminal=false
 StartupNotify=true
 StartupWMClass=zerta
 Categories=System;TerminalEmulator;Monitor;
-Keywords=zerta;terminal;shell;edex;monitor;sci-fi;
-Actions=Windowed;NoIntro;
+Keywords=zerta;terminal;shell;security;monitor;verdamt;
+Actions=Windowed;OpenGL;NoIntro;
 
 [Desktop Action Windowed]
 Name=Open in Windowed Mode
 Exec=${LOCAL_BIN_DIR}/zerta --windowed
+
+[Desktop Action OpenGL]
+Name=Open with OpenGL Renderer
+Exec=${LOCAL_BIN_DIR}/zerta --renderer opengl
 
 [Desktop Action NoIntro]
 Name=Open Without Boot Intro

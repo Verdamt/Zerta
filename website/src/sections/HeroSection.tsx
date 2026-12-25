@@ -105,23 +105,23 @@ export function HeroSection() {
       {/* Sharpened & Expanded Obsidian-Gold Silicon Processor Die Background */}
       <ChipDieBackground />
 
-      <div className="relative z-10 mx-auto max-w-[1380px] px-6 pt-16 pb-18 sm:px-10 sm:pt-22 sm:pb-24 lg:px-14 lg:pt-26 lg:pb-28">
-        <div className="grid gap-y-9 lg:grid-cols-12 lg:grid-rows-[auto_auto] lg:gap-x-14 lg:gap-y-10">
+      <div className="relative z-10 mx-auto max-w-[1380px] px-5 pt-10 pb-12 sm:px-10 sm:pt-22 sm:pb-24 lg:px-14 lg:pt-26 lg:pb-28">
+        <div className="grid gap-y-7 sm:gap-y-9 lg:grid-cols-12 lg:grid-rows-[auto_auto] lg:gap-x-14 lg:gap-y-10">
           {/* 1. Left Editorial Typography Column */}
           <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-1 lg:self-end">
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.5, ease: EASE_ATELIER }}
-              className="flex items-center gap-3.5"
+              className="flex items-center gap-2.5 sm:gap-3.5"
             >
               <span
                 aria-hidden="true"
-                className="h-px w-9 shrink-0"
+                className="h-px w-6 shrink-0 sm:w-9"
                 style={{ backgroundColor: 'var(--gold)' }}
               />
               <span
-                className="font-mono text-[11px] font-medium tracking-[0.24em] uppercase"
+                className="font-mono text-[10px] font-medium tracking-[0.14em] uppercase sm:text-[11px] sm:tracking-[0.24em]"
                 style={{ color: 'var(--gold-bright)' }}
               >
                 VERDAMT // ZERTA v{WORKSPACE_VERSION} · LINUX X86_64
@@ -132,7 +132,7 @@ export function HeroSection() {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.08, ease: EASE_ATELIER }}
-              className="font-editorial mt-7 text-[50px] leading-[0.99] font-normal sm:text-[68px] lg:text-[84px]"
+              className="font-editorial mt-5 text-[42px] leading-[1.03] font-normal sm:mt-7 sm:text-[68px] lg:text-[84px] lg:leading-[0.99]"
               style={{ color: 'var(--ink)' }}
             >
               {lang === 'id' ? (
@@ -160,7 +160,7 @@ export function HeroSection() {
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.16, ease: EASE_ATELIER }}
-              className="mt-7 max-w-xl text-[15.5px] leading-[1.74] sm:text-[17.5px]"
+              className="mt-5 max-w-xl text-[14.5px] leading-[1.7] sm:mt-7 sm:text-[17.5px] sm:leading-[1.74]"
               style={{ color: 'var(--ink-2)' }}
             >
               {lang === 'id'
@@ -173,12 +173,12 @@ export function HeroSection() {
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.24, ease: EASE_ATELIER }}
-              className="mt-9 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3.5"
+              className="mt-7 grid grid-cols-2 gap-2.5 sm:mt-9 sm:flex sm:flex-wrap sm:items-center sm:gap-3.5"
             >
               <button
                 type="button"
                 onClick={() => scrollToSection('download')}
-                className="group inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3.5 py-3 text-[12.5px] font-medium transition-opacity hover:opacity-90 cursor-pointer sm:gap-2.5 sm:px-6 sm:py-3.5 sm:text-sm"
+                className="group inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-3 text-[12.5px] font-medium transition-opacity hover:opacity-90 cursor-pointer sm:gap-2.5 sm:px-6 sm:py-3.5 sm:text-sm"
                 style={{ backgroundColor: 'var(--btn-bg)', color: 'var(--btn-fg)' }}
               >
                 <span>
@@ -191,14 +191,15 @@ export function HeroSection() {
                 href={REPO_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3.5 py-3 text-[12.5px] font-medium transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] sm:gap-2 sm:px-5 sm:py-3.5 sm:text-sm"
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-3 text-[12.5px] font-medium transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] sm:gap-2 sm:px-5 sm:py-3.5 sm:text-sm"
                 style={{
                   backgroundColor: 'rgba(10, 10, 12, 0.88)',
                   borderColor: 'var(--border-strong)',
                   color: 'var(--ink)',
                 }}
               >
-                <span>GitHub (Verdamt/Zerta)</span>
+                <span className="sm:hidden">GitHub (@Verdamt)</span>
+                <span className="hidden sm:inline">GitHub (Verdamt/Zerta)</span>
                 <ArrowUpRight className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" style={{ color: 'var(--gold)' }} />
               </a>
             </motion.div>
@@ -232,7 +233,7 @@ export function HeroSection() {
               </div>
 
               {/* Centered Artwork Stage (click cycles between Original Insignia & GUI Icon) */}
-              <div className="p-6 sm:p-8">
+              <div className="p-4 sm:p-8">
                 <button
                   type="button"
                   onClick={() => setPlateIdx((i) => (i + 1) % plates.length)}
@@ -282,14 +283,14 @@ export function HeroSection() {
                   </AnimatePresence>
                 </button>
 
-                <div className="mt-5 flex min-h-[2.4rem] items-center justify-between gap-3">
+                <div className="mt-4 flex flex-col items-start gap-3 sm:mt-5 sm:min-h-[2.4rem] sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
                     {lang === 'id' ? current.caption.id : current.caption.en}
                   </p>
                   <button
                     type="button"
                     onClick={() => scrollToSection('cockpit')}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-[10.5px] font-medium transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] cursor-pointer"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md border px-3 py-1.5 font-mono text-[10.5px] font-medium transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] cursor-pointer sm:px-2.5 sm:py-1"
                     style={{ borderColor: 'var(--border-strong)', color: 'var(--gold-bright)' }}
                   >
                     <span>{lang === 'id' ? 'Coba HUD' : 'Try HUD'}</span>
@@ -352,28 +353,31 @@ export function HeroSection() {
               }}
               onMouseMove={handleSpotlight}
             >
-              <div className="px-3 py-3.5 sm:px-5 sm:py-4">
-                <div className="text-[9.5px] uppercase tracking-[0.14em] sm:text-[10.5px]" style={{ color: 'var(--gold)' }}>
+              <div className="px-2.5 py-3 sm:px-5 sm:py-4">
+                <div className="text-[9px] uppercase tracking-[0.12em] sm:text-[10.5px] sm:tracking-[0.14em]" style={{ color: 'var(--gold)' }}>
                   {lang === 'id' ? 'Mesin' : 'Engine'}
                 </div>
-                <div className="mt-1.5 text-[11px] font-medium leading-snug sm:text-xs" style={{ color: 'var(--ink)' }}>
-                  Rust · 9 Crates
+                <div className="mt-1 whitespace-nowrap text-[11px] font-medium sm:mt-1.5 sm:text-xs" style={{ color: 'var(--ink)' }}>
+                  <span className="sm:hidden">Rust · 9 Crates</span>
+                  <span className="hidden sm:inline">Rust · 9 Crates</span>
                 </div>
               </div>
-              <div className="px-3 py-3.5 sm:px-5 sm:py-4" style={{ borderColor: 'var(--border)' }}>
-                <div className="text-[9.5px] uppercase tracking-[0.14em] sm:text-[10.5px]" style={{ color: 'var(--gold)' }}>
+              <div className="px-2.5 py-3 sm:px-5 sm:py-4" style={{ borderColor: 'var(--border)' }}>
+                <div className="text-[9px] uppercase tracking-[0.12em] sm:text-[10.5px] sm:tracking-[0.14em]" style={{ color: 'var(--gold)' }}>
                   {lang === 'id' ? 'Postur' : 'Posture'}
                 </div>
-                <div className="mt-1.5 text-[11px] font-medium leading-snug sm:text-xs" style={{ color: 'var(--ink)' }}>
-                  0 Unsafe · 0 Ports
+                <div className="mt-1 whitespace-nowrap text-[11px] font-medium sm:mt-1.5 sm:text-xs" style={{ color: 'var(--ink)' }}>
+                  <span className="sm:hidden">0 Unsafe</span>
+                  <span className="hidden sm:inline">0 Unsafe · 0 Ports</span>
                 </div>
               </div>
-              <div className="px-3 py-3.5 sm:px-5 sm:py-4" style={{ borderColor: 'var(--border)' }}>
-                <div className="text-[9.5px] uppercase tracking-[0.14em] sm:text-[10.5px]" style={{ color: 'var(--gold)' }}>
+              <div className="px-2.5 py-3 sm:px-5 sm:py-4" style={{ borderColor: 'var(--border)' }}>
+                <div className="text-[9px] uppercase tracking-[0.12em] sm:text-[10.5px] sm:tracking-[0.14em]" style={{ color: 'var(--gold)' }}>
                   {lang === 'id' ? 'Lisensi' : 'License'}
                 </div>
-                <div className="mt-1.5 text-[11px] font-medium leading-snug sm:text-xs" style={{ color: 'var(--ink)' }}>
-                  GPL-3.0-only
+                <div className="mt-1 whitespace-nowrap text-[11px] font-medium sm:mt-1.5 sm:text-xs" style={{ color: 'var(--ink)' }}>
+                  <span className="sm:hidden">GPL-3.0</span>
+                  <span className="hidden sm:inline">GPL-3.0-only</span>
                 </div>
               </div>
             </div>

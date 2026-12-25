@@ -352,7 +352,8 @@ export function ChipDieBackground() {
         }
       }
 
-      // 4. Crisp Running Antique-Gold Clock & Data Pulses
+      // 4. Crisp Running Antique-Gold Clock & Data Pulses (softer on mobile for text legibility)
+      const mobileDim = isDesktop ? 1 : 0.45
       if (!reducedMotion) {
         for (const pulse of pulses) {
           const route = routes[pulse.routeIdx]
@@ -376,26 +377,26 @@ export function ChipDieBackground() {
           const tailDist = tailFrac * route.totalLength
 
           // Soft gold wake
-          ctx.strokeStyle = `rgba(${rgb}, ${0.26 * pulse.intensity})`
+          ctx.strokeStyle = `rgba(${rgb}, ${0.26 * pulse.intensity * mobileDim})`
           ctx.lineWidth = route.width + 2.6
           strokeSubPath(route, tailDist, headDist)
 
           // Razor-sharp core gold beam
-          ctx.strokeStyle = `rgba(236, 214, 160, ${0.84 * pulse.intensity})`
+          ctx.strokeStyle = `rgba(236, 214, 160, ${0.84 * pulse.intensity * mobileDim})`
           ctx.lineWidth = route.width + 0.55
           strokeSubPath(route, tailDist + (headDist - tailDist) * 0.35, headDist)
 
           const pt = samplePoint(route, headDist)
           ctx.fillStyle = brightHex
-          ctx.globalAlpha = 0.94 * pulse.intensity
+          ctx.globalAlpha = 0.94 * pulse.intensity * mobileDim
           ctx.beginPath()
-          ctx.arc(pt.x, pt.y, 2.0, 0, Math.PI * 2)
+          ctx.arc(pt.x, pt.y, isDesktop ? 2.0 : 1.5, 0, Math.PI * 2)
           ctx.fill()
 
           ctx.fillStyle = hex
-          ctx.globalAlpha = 0.28 * pulse.intensity
+          ctx.globalAlpha = 0.28 * pulse.intensity * mobileDim
           ctx.beginPath()
-          ctx.arc(pt.x, pt.y, 5.6, 0, Math.PI * 2)
+          ctx.arc(pt.x, pt.y, isDesktop ? 5.6 : 4.0, 0, Math.PI * 2)
           ctx.fill()
           ctx.globalAlpha = 1
         }

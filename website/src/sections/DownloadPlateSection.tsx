@@ -86,12 +86,12 @@ cargo build --release --features audio --bin zerta
   }
 
   return (
-    <section id="download" className="relative z-10 pb-20 sm:pb-24">
-      <div className="mx-auto max-w-4xl px-5 pt-4 sm:px-10 lg:px-12">
+    <section id="download" className="relative z-10 pb-16 sm:pb-24">
+      <div className="mx-auto max-w-4xl px-4 pt-4 sm:px-10 lg:px-12">
         <RevealInView>
           <div
             onMouseMove={handleSpotlight}
-            className="crest-frame project-showcase-plate spotlight-surface flex flex-col items-center rounded-xl px-5 py-8 text-center sm:p-11"
+            className="crest-frame project-showcase-plate spotlight-surface flex flex-col items-center rounded-xl px-4 py-7 text-center sm:p-11"
           >
             <span aria-hidden="true" className="crest-corner crest-corner-tl" />
             <span aria-hidden="true" className="crest-corner crest-corner-tr" />
@@ -183,44 +183,44 @@ cargo build --release --features audio --bin zerta
                   )}
                 </button>
               </div>
-              <pre className="overflow-x-auto p-4 font-mono text-xs leading-relaxed" style={{ color: 'var(--ink)' }}>
+              <pre className="overflow-x-auto p-3.5 font-mono text-[10.5px] leading-relaxed sm:p-4 sm:text-xs" style={{ color: 'var(--ink)' }}>
                 <code>{current.code}</code>
               </pre>
             </div>
 
-            {/* Primary Action Row */}
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            {/* Primary Action Row — Symmetrical 2-Col Mobile Grid matching verdamt.github.io */}
+            <div className="mt-6 grid w-full max-w-[360px] grid-cols-2 gap-2 sm:mt-7 sm:flex sm:w-auto sm:max-w-none sm:flex-wrap sm:items-center sm:justify-center sm:gap-3">
               <a
                 href={current.url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-md px-5 py-2.5 text-xs font-medium transition-opacity hover:opacity-90"
+                className="col-span-2 inline-flex items-center justify-center gap-2 rounded-md px-5 py-2.5 text-xs font-medium transition-opacity hover:opacity-90"
                 style={{ backgroundColor: 'var(--btn-bg)', color: 'var(--btn-fg)' }}
               >
-                <Download className="h-3.5 w-3.5" />
-                <span>{current.cta}</span>
+                <Download className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{current.cta}</span>
               </a>
 
               <a
                 href={release.checksumsUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border px-4 py-2.5 font-mono text-xs transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)]"
+                className="inline-flex min-w-0 items-center justify-center gap-1 rounded-md border px-2.5 py-2.5 font-mono text-[11px] whitespace-nowrap transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] sm:gap-1.5 sm:px-4 sm:text-xs"
                 style={{ borderColor: 'var(--border-strong)', color: 'var(--ink)' }}
               >
-                <span>SHA256SUMS.txt</span>
-                <ArrowUpRight className="h-3.5 w-3.5" style={{ color: 'var(--gold)' }} />
+                <span>SHA256SUMS</span>
+                <ArrowUpRight className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" style={{ color: 'var(--gold)' }} />
               </a>
 
               <a
                 href={`${REPO_URL}/blob/main/docs/INSTALL.md`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-md border px-4 py-2.5 font-mono text-xs transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)]"
+                className="inline-flex min-w-0 items-center justify-center gap-1 rounded-md border px-2.5 py-2.5 font-mono text-[11px] whitespace-nowrap transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] sm:gap-1.5 sm:px-4 sm:text-xs"
                 style={{ borderColor: 'var(--border)', color: 'var(--ink-2)' }}
               >
-                <span>docs/INSTALL.md</span>
-                <ArrowUpRight className="h-3.5 w-3.5" style={{ color: 'var(--gold)' }} />
+                <span>Install Guide</span>
+                <ArrowUpRight className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" style={{ color: 'var(--gold)' }} />
               </a>
             </div>
           </div>

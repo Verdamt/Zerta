@@ -155,8 +155,8 @@ export function CapabilitiesSection() {
   }
 
   return (
-    <section id="capabilities" className="relative z-10 pb-20 sm:pb-24">
-      <div className="mx-auto max-w-7xl px-5 pt-4 sm:px-10 lg:px-12">
+    <section id="capabilities" className="relative z-10 pb-14 sm:pb-24">
+      <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-10 lg:px-12">
         <RevealInView className="mx-auto flex max-w-2xl flex-col items-center text-center">
           <SectionEyebrow
             index="II"
@@ -226,7 +226,7 @@ export function CapabilitiesSection() {
                         const Icon = mod.icon
                         return (
                           <div key={`${half}-${mod.code}`} className="flex shrink-0 items-center">
-                            <div className="ticker-item flex items-center gap-4 px-7 py-5 sm:px-9 sm:py-5.5">
+                            <div className="ticker-item flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-9 sm:py-5.5">
                               <div className="flex items-center gap-2.5 whitespace-nowrap">
                                 <Icon className="h-4 w-4 shrink-0" style={{ color: 'var(--gold)' }} />
                                 <span className="font-mono text-[10px]" style={{ color: 'var(--muted)' }}>
@@ -336,7 +336,7 @@ export function CapabilitiesSection() {
                 })}
               </div>
 
-              <div className="relative z-10 p-5 sm:p-8 lg:p-10">
+              <div className="relative z-10 p-4 sm:p-8 lg:p-10">
                 <div className="grid min-w-0 grid-cols-1 items-center overflow-hidden">
                   {slides.map((s, idx) => {
                     const isActive = idx === activeIdx

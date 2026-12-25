@@ -410,14 +410,14 @@ export function HudPreview() {
       <span aria-hidden="true" className="crest-corner crest-corner-bl z-10" />
       <span aria-hidden="true" className="crest-corner crest-corner-br z-10" />
 
-      {/* Top Tactical Bar (Mirrors real ZERTA v0.1.11 Top Bar) */}
+      {/* Top Tactical Bar (Mirrors real ZERTA v0.1.11 Top Bar — clean 2-row on mobile, 1-row on desktop) */}
       <div
-        className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-[11px]"
+        className="flex flex-col gap-2 border-b px-3 py-2.5 text-[11px] lg:flex-row lg:items-center lg:justify-between lg:py-2"
         style={{ backgroundColor: '#0a0a0c', borderColor: 'var(--border)' }}
       >
-        {/* Left: Emblem + 5 Clickable PTY Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <div className="mr-1.5 flex items-center gap-2">
+        {/* Row 1 (Mobile): Emblem + Controls aligned | Desktop: Emblem + Tabs on left */}
+        <div className="flex items-center justify-between gap-2 lg:justify-start">
+          <div className="flex shrink-0 items-center gap-2">
             <img
               src="./assets/zerta-emblem-32.png"
               alt="ZERTA"
@@ -431,12 +431,62 @@ export function HudPreview() {
             >
               ZERTA
             </span>
-            <span className="hidden font-mono text-[10px] sm:inline" style={{ color: 'var(--muted)' }}>
+            <span className="font-mono text-[10px]" style={{ color: 'var(--muted)' }}>
               v{WORKSPACE_VERSION}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="PTY Tabs">
+          {/* Mobile compact action controls on row 1 right */}
+          <div className="flex items-center gap-1.5 font-mono text-[10px] lg:hidden">
+            <button
+              type="button"
+              onClick={() => {
+                setPaletteQuery('')
+                setPaletteOpen((v) => !v)
+              }}
+              title="Open Command Palette (Ctrl+Shift+P)"
+              className="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+              style={{
+                backgroundColor: paletteOpen ? 'var(--accent-soft)' : 'var(--code-bg)',
+                borderColor: paletteOpen ? 'var(--accent)' : 'var(--border)',
+                color: paletteOpen ? 'var(--accent-bright)' : 'var(--ink-2)',
+              }}
+            >
+              <Command className="h-3 w-3" />
+              <span>CMD</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleRail}
+              title="Toggle Inspector Rail (Ctrl+Shift+B)"
+              className="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors cursor-pointer"
+              style={{
+                backgroundColor: showRail ? 'var(--accent-soft)' : 'var(--code-bg)',
+                borderColor: showRail ? 'var(--accent-ring)' : 'var(--border)',
+                color: showRail ? 'var(--accent)' : 'var(--muted)',
+              }}
+            >
+              {showRail ? <PanelRightClose className="h-3 w-3" /> : <PanelRightOpen className="h-3 w-3" />}
+              <span>RAIL</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleZen}
+              title="Toggle Zen Focus Mode (Ctrl+Shift+Z)"
+              className="rounded border px-2 py-0.5 transition-colors cursor-pointer"
+              style={{
+                backgroundColor: zenMode ? 'var(--accent)' : 'var(--code-bg)',
+                borderColor: zenMode ? 'var(--accent)' : 'var(--border)',
+                color: zenMode ? '#050609' : 'var(--ink-2)',
+                fontWeight: zenMode ? 700 : 400,
+              }}
+            >
+              ZEN
+            </button>
+          </div>
+
+          {/* Desktop 5 PTY Tabs inline */}
+          <div className="ml-1.5 hidden items-center gap-1 lg:flex" role="tablist" aria-label="PTY Tabs">
             {TAB_DEFS.map((t, idx) => {
               const active = activeTab === idx
               return (
@@ -446,7 +496,7 @@ export function HudPreview() {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setActiveTab(idx as HudTab)}
-                  className="rounded border px-2 py-0.5 font-mono text-[10px] tracking-[0.06em] transition-colors cursor-pointer"
+                  className="whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[10px] tracking-[0.06em] transition-colors cursor-pointer"
                   style={{
                     backgroundColor: active ? 'var(--accent)' : 'rgba(255,255,255,0.02)',
                     color: active ? '#050609' : 'var(--ink-2)',
@@ -461,8 +511,37 @@ export function HudPreview() {
           </div>
         </div>
 
-        {/* Right: Clock, 0 Ports, Interactive Command/Rail/Zen/FS/Min Controls */}
-        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+        {/* Row 2 (Mobile): Clean single-row horizontal scrollable PTY tabs */}
+        <div
+          className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 lg:hidden"
+          role="tablist"
+          aria-label="PTY Tabs Mobile"
+        >
+          {TAB_DEFS.map((t, idx) => {
+            const active = activeTab === idx
+            return (
+              <button
+                key={t.label}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveTab(idx as HudTab)}
+                className="shrink-0 whitespace-nowrap rounded border px-2.5 py-1 font-mono text-[10px] tracking-[0.05em] transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: active ? 'var(--accent)' : 'rgba(255,255,255,0.02)',
+                  color: active ? '#050609' : 'var(--ink-2)',
+                  borderColor: active ? 'var(--accent)' : 'var(--border)',
+                  fontWeight: active ? 700 : 400,
+                }}
+              >
+                {t.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Desktop Right Controls: Clock, 0 Ports, Interactive Command/Rail/Zen/FS/Min */}
+        <div className="hidden flex-wrap items-center gap-1.5 font-mono text-[10px] lg:flex">
           <span className="hidden items-center gap-1 rounded border px-2 py-0.5 xl:inline-flex" style={{ borderColor: 'rgba(111, 195, 154, 0.28)', backgroundColor: 'var(--ok-soft)', color: 'var(--ok)' }}>
             <ShieldCheck className="h-3 w-3" />
             <span>0 NET PORTS</span>
@@ -590,7 +669,7 @@ export function HudPreview() {
               </div>
 
               {/* Terminal Lines */}
-              <div className="max-w-full space-y-1.5 overflow-x-auto pb-1 font-mono text-[10.5px] leading-relaxed sm:text-[12px]">
+              <div className="max-w-full space-y-1.5 overflow-x-auto pb-1 font-mono text-[10px] leading-[1.65] sm:text-[12px] sm:leading-relaxed">
                 {activeTabDef.lines.map((line, idx) => (
                   <div
                     key={idx}

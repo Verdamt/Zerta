@@ -105,15 +105,25 @@ export function SpecsDirectorySection() {
     },
   ]
 
-  const tabItems: { id: SpecTab; label: string }[] = [
-    { id: 'benchmarks', label: lang === 'id' ? 'Benchmark' : 'Benchmarks' },
-    { id: 'crates', label: lang === 'id' ? '9 Crate Rust' : '9 Rust Crates' },
-    { id: 'roadmap', label: 'Roadmap 0.2.x' },
+  const tabItems: { id: SpecTab; label: string; shortLabel: string }[] = [
+    { id: 'benchmarks', label: lang === 'id' ? 'Benchmark' : 'Benchmarks', shortLabel: lang === 'id' ? 'Benchmark' : 'Benchmarks' },
+    { id: 'crates', label: lang === 'id' ? '9 Crate Rust' : '9 Rust Crates', shortLabel: '9 Crates' },
+    { id: 'roadmap', label: 'Roadmap 0.2.x', shortLabel: 'Roadmap' },
   ]
 
+  const docHref =
+    tab === 'benchmarks'
+      ? `${REPO_URL}/blob/main/benchmarks/RESULTS.md`
+      : tab === 'crates'
+        ? `${REPO_URL}/blob/main/SECURITY.md`
+        : `${REPO_URL}/tree/main/docs`
+
+  const docLabel =
+    tab === 'benchmarks' ? 'benchmarks/RESULTS.md' : tab === 'crates' ? 'SECURITY.md' : 'docs/ blueprints'
+
   return (
-    <section id="specs" className="relative z-10 pb-20 sm:pb-24">
-      <div className="mx-auto max-w-7xl px-5 pt-4 sm:px-10 lg:px-12">
+    <section id="specs" className="relative z-10 pb-14 sm:pb-24">
+      <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-10 lg:px-12">
         <RevealInView>
           <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
             <SectionEyebrow
@@ -143,16 +153,16 @@ export function SpecsDirectorySection() {
             <PedimentRule />
           </div>
 
-          <div className="studio-plate project-showcase-plate mt-10 overflow-hidden rounded-xl">
-            {/* Clean 3-Tab Directory Header */}
+          <div className="studio-plate project-showcase-plate mt-8 overflow-hidden rounded-xl sm:mt-10">
+            {/* Equal 3-Tab Directory Header (full-width 3-col on mobile, inline on sm+) */}
             <div
-              className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6"
+              className="flex flex-col gap-3 border-b px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6"
               style={{
                 borderColor: 'var(--border)',
                 backgroundColor: 'rgba(6, 6, 8, 0.82)',
               }}
             >
-              <div className="flex flex-wrap items-center gap-1.5" role="tablist">
+              <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:items-center" role="tablist">
                 {tabItems.map((t) => {
                   const active = tab === t.id
                   return (
@@ -162,7 +172,7 @@ export function SpecsDirectorySection() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setTab(t.id)}
-                      className="rounded-md border px-3 py-1.5 font-mono text-[11px] transition-colors cursor-pointer"
+                      className="rounded-md border px-2 py-1.5 text-center font-mono text-[11px] transition-colors cursor-pointer sm:px-3"
                       style={{
                         backgroundColor: active ? 'var(--gold-soft)' : 'transparent',
                         borderColor: active ? 'var(--gold-ring)' : 'transparent',
@@ -170,38 +180,113 @@ export function SpecsDirectorySection() {
                         fontWeight: active ? 600 : 400,
                       }}
                     >
-                      {t.label}
+                      <span className="sm:hidden">{t.shortLabel}</span>
+                      <span className="hidden sm:inline">{t.label}</span>
                     </button>
                   )
                 })}
               </div>
 
               <a
-                href={
-                  tab === 'benchmarks'
-                    ? `${REPO_URL}/blob/main/benchmarks/RESULTS.md`
-                    : tab === 'crates'
-                      ? `${REPO_URL}/blob/main/SECURITY.md`
-                      : `${REPO_URL}/tree/main/docs`
-                }
+                href={docHref}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 font-mono text-[11px] transition-colors hover:text-[var(--gold-bright)]"
+                className="hidden items-center gap-1 font-mono text-[11px] transition-colors hover:text-[var(--gold-bright)] sm:inline-flex"
                 style={{ color: 'var(--muted)' }}
               >
-                <span>
-                  {tab === 'benchmarks'
-                    ? 'benchmarks/RESULTS.md'
-                    : tab === 'crates'
-                      ? 'SECURITY.md'
-                      : 'docs/ blueprints'}
-                </span>
+                <span>{docLabel}</span>
                 <ArrowUpRight className="h-3 w-3" />
               </a>
             </div>
 
-            {/* Single Sleek Editorial Table */}
-            <div className="overflow-x-auto p-2 sm:p-4">
+            {/* Mobile-Native Stacked Directory Rows (zero horizontal clipping!) */}
+            <div className="divide-y px-4 py-1 md:hidden" style={{ borderColor: 'var(--border-subtle)' }}>
+              {tab === 'benchmarks' &&
+                benchRows.map((row) => (
+                  <div key={row.metric} className="py-3.5">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
+                        {row.metric}
+                      </span>
+                      <span
+                        className="tabular shrink-0 font-mono text-xs font-semibold"
+                        style={{ color: 'var(--gold-bright)' }}
+                      >
+                        {row.zerta}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 font-mono text-[10.5px]">
+                      <span style={{ color: 'var(--ink-2)' }}>{row.note}</span>
+                      <span style={{ color: 'var(--muted)' }}>vs {row.ref}</span>
+                    </div>
+                  </div>
+                ))}
+
+              {tab === 'crates' &&
+                crateRows.map((c) => (
+                  <div key={c.pkg} className="py-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-semibold" style={{ color: 'var(--gold-bright)' }}>
+                        {c.pkg}
+                      </span>
+                      <span className="font-mono text-[10.5px]" style={{ color: 'var(--ok)' }}>
+                        {c.guard}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
+                      {c.scope}
+                    </p>
+                  </div>
+                ))}
+
+              {tab === 'roadmap' &&
+                roadmapRows.map((r) => (
+                  <div key={r.ver} className="py-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                          {r.ver}
+                        </span>
+                        <span
+                          className="font-mono text-[10px]"
+                          style={{ color: r.ver === 'v0.1.11' ? 'var(--ok)' : 'var(--gold)' }}
+                        >
+                          {r.status}
+                        </span>
+                      </div>
+                      <a
+                        href={r.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-0.5 font-mono text-[10.5px]"
+                        style={{ color: 'var(--gold-bright)' }}
+                      >
+                        <span>{r.doc}</span>
+                        <ArrowUpRight className="h-3 w-3" />
+                      </a>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
+                      {r.scope}
+                    </p>
+                  </div>
+                ))}
+
+              <div className="py-3 text-right">
+                <a
+                  href={docHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-mono text-[11px]"
+                  style={{ color: 'var(--gold)' }}
+                >
+                  <span>{docLabel}</span>
+                  <ArrowUpRight className="h-3 w-3" />
+                </a>
+              </div>
+            </div>
+
+            {/* Desktop Sleek Editorial Table */}
+            <div className="hidden overflow-x-auto p-2 sm:p-4 md:block">
               {tab === 'benchmarks' && (
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead>

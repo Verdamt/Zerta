@@ -8,14 +8,14 @@ export function Footer() {
 
   return (
     <footer
-      className="relative z-10 border-t py-14 backdrop-blur-[2px]"
+      className="relative z-10 border-t py-10 backdrop-blur-[2px] sm:py-14"
       style={{
         borderColor: 'rgba(200, 174, 116, 0.16)',
         backgroundColor: 'rgba(5, 5, 7, 0.68)',
       }}
     >
-      <div className="mx-auto max-w-7xl px-6 sm:px-10 lg:px-12">
-        <div className="flex flex-col justify-between gap-8 sm:flex-row sm:items-center">
+      <div className="mx-auto max-w-7xl px-5 sm:px-10 lg:px-12">
+        <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center sm:gap-8">
           <div className="flex items-center gap-3.5">
             <img
               src="./assets/zerta-emblem-128.png"

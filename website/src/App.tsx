@@ -27,8 +27,8 @@ function FlagshipPage() {
           <ObsidianGoldBackground />
 
           {/* I — Interactive Cockpit */}
-          <section id="cockpit" className="relative z-10 pt-20 pb-20 sm:pt-24 sm:pb-24">
-            <div className="mx-auto max-w-7xl px-5 sm:px-10 lg:px-12">
+          <section id="cockpit" className="relative z-10 pt-28 pb-16 sm:pt-28 sm:pb-24">
+            <div className="mx-auto max-w-7xl px-4 sm:px-10 lg:px-12">
               <RevealInView className="mx-auto flex max-w-2xl flex-col items-center text-center">
                 <SectionEyebrow
                   index="I"

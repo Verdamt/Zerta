@@ -2,6 +2,19 @@
 
 All notable changes to **ZERTA** will be documented in this file.
 
+## [0.1.8] - 2026-12-25
+
+### Fixed & Visual Polish
+- **3D Obsidian Globe visibility & offline peer list (`crates/ui/src/{globe.rs, hud.rs}`, `crates/network_monitor/src/{lib.rs, collector.rs}`):** Fixed a contrast bug where all 5 curated dark themes (`globe.base` luma `0.086–0.121`) narrowly bypassed the `< 0.08` dark-base boost in `resolve_globe_tile_rgb()`, rendering near-black land tiles over the obsidian panel. Raised the dark-base boost threshold (`< 0.28`) to tint land tiles crisply in each theme's accent color, added spherical graticule rings and higher offline alpha (`0.52`), clamped `wgpu` viewport & scissor rects strictly within `screen_size_px` for fractional HiDPI safety, and surfaced offline `/proc/net/tcp*` `ESTABLISHED` remote peer IPs (`ACTIVE TCP PEERS`) in the Globe tab when no local `.mmdb` GeoIP file is configured.
+
+### Security & Audit Hardening (`M1`, `M3`, `M4`, `M5`, `L1`, `L3`, `L6`, `L7`, `L9`)
+- **Directory entry cap & truncation notice (`M1`, `crates/filesystem/src/{browser.rs, lib.rs}`, `crates/ui/src/filesystem_view.rs`):** Bounded `read_directory` to `MAX_DIRECTORY_ENTRIES` (`10,000`) with honest `truncated` metadata and a yellow banner in the Filesystem pane.
+- **Strict identifier validation (`L1`, `crates/configuration/src/config.rs`):** Hardened `validate_safe_identifier` to ASCII `[A-Za-z0-9][A-Za-z0-9._-]*` (`<= 128` bytes), rejecting `.hidden`, `-rf`, `--foo`, `$HOME`, spaces, `..`, separators, control chars, and Unicode bidi overrides (`U+202E`).
+- **Durable atomic renames & orphan temp cleanup (`M3`, `L3`, `crates/configuration/src/paths.rs`, `crates/app/src/main.rs`):** Added Unix parent-directory `sync_all()` after atomic `rename()` and startup cleanup of dead-PID orphaned `.*.tmp.<pid>` files (`cleanup_orphan_temp_files`, preserving active PID temp files).
+- **Safe process-group PTY teardown & parallel `close_all` (`M4`, `M5`, `crates/terminal/src/session.rs`, `crates/terminal/Cargo.toml`):** Added safe `rustix::process::kill_process_group` (`SIGHUP`/`SIGTERM`/`SIGKILL`, guarded against PID `0`/`1`/self under `#![forbid(unsafe_code)]`) so closing a tab terminates grandchild processes cleanly, and refactored `TerminalManager::close_all()` to tear down all 5 tabs concurrently within a single `<= 120 ms` budget.
+- **Fuzz-discovered secret redaction fix (`crates/security/src/redaction.rs`):** Fixed a token-splitting precedence bug caught by the new fuzz harness where known secret tokens (`sk-`, `ghp_`, etc.) containing `=` padding or glued directly to ANSI escapes could be misparsed as unredacted `KEY=VALUE` prefixes.
+- **Collector tests, de-flaked `/proc` test & fuzz harness (`L6`, `L7`, `L9`, `crates/app/examples/ansi_fuzz.rs`, `.github/workflows/fuzz.yml`, `SECURITY.md`):** Added direct unit tests for both `collector.rs` actors, replaced the fixed `600 ms` sleep in `security_policy.rs` with deterministic readiness polling, replaced the tautological `L9` test with slot-bounds/error assertions, added a zero-unsafe deterministic fuzz harness (`ansi_fuzz`, 5,000-iteration smoke test in `cargo test` + 1,000,000-iteration GitHub Actions workflow `.github/workflows/fuzz.yml`), and refreshed `SECURITY.md` with honest `0.1.x`–`0.2.x` threat boundaries.
+
 ## [0.1.7] - 2026-12-25
 
 ### Added

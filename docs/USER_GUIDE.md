@@ -1,4 +1,4 @@
-# ZERTA — User & Administrator Guide (v0.1.7)
+# ZERTA — User & Administrator Guide (v0.1.8)
 
 **ZERTA** is an independent, Rust-native, offline-first security cockpit terminal with the VERDAMT Obsidian HUD, collapsible Inspector Rail (`SYS | GLOBE | FILES | RADAR`), on-demand 3D WGSL globe, CWD-synchronized filesystem browser with safe viewers, and terminal-safe Command Palette.
 

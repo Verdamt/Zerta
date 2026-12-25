@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.8" date="2026-12-25">
+      <description>
+        <p>Security hardening, 3D Globe restoration, and fuzz testing: restores bright theme-accented 3D Globe tile contrast across all 5 dark themes with HiDPI scissor clamping and offline /proc/net/tcp* peer display, caps directory listings at 10,000 entries (M1), adds parent-dir fsync on atomic saves (M3) and startup orphan temp cleanup (L3), hardens identifier validation against leading dot/dash and bidi overrides (L1), kills PTY process groups safely via rustix (M5) with parallel bounded close_all teardown (M4), adds direct collector tests (L6) and deterministic /proc readiness polling (L7), and adds a 1M-iteration ANSI/paste/quoting CI fuzz harness.</p>
+      </description>
+    </release>
     <release version="0.1.7" date="2026-12-25">
       <description>
         <p>Configuration hygiene, GUI persistence diagnostics, naming cleanup, and contributor readiness: surfaces non-fatal SQLite/config/theme/migration warnings via dismissible redacted HUD notices in both Command and Zen modes, removes legacy default_tron() and empty video feature stub, renames KbPassmode to TogglePasswordAudioMask with backward-compatible KB_PASSMODE serde alias, renames phase* integration tests to domain names, adds comprehensive legacy config migration tests, and refreshes PR/issue templates and CONTRIBUTING.md.</p>

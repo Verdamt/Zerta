@@ -17,13 +17,20 @@ const EASE_NAV: [number, number, number, number] = [0.22, 1, 0.36, 1]
 export function Navbar() {
   const { lang, toggleLang, activeSection, scrollToSection } = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [scrolled, setScrolled] = useState(false)
 
   const handleNav = (id: SectionId) => {
     setMenuOpen(false)
     scrollToSection(id)
   }
 
-  // Close mobile drawer on Escape
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 18)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
+
   useEffect(() => {
     if (!menuOpen) return
     const onKeyDown = (e: KeyboardEvent) => {
@@ -34,25 +41,19 @@ export function Navbar() {
   }, [menuOpen])
 
   return (
-    <header
-      className="sticky top-0 z-40 border-b backdrop-blur-2xl"
-      style={{
-        backgroundColor: 'rgba(5, 5, 7, 0.88)',
-        borderColor: 'rgba(200, 174, 116, 0.2)',
-      }}
-    >
-      {/* Subtle Top Champagne-Gold Specular Hairline */}
+    <header className={`nav-glass sticky top-0 z-40 ${scrolled ? 'nav-glass-scrolled' : ''}`}>
+      {/* Specular Glass Top Refraction Edge */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-px"
         style={{
           background:
-            'linear-gradient(90deg, transparent 8%, rgba(230, 209, 158, 0.26) 50%, transparent 92%)',
+            'linear-gradient(90deg, transparent 6%, rgba(255, 245, 218, 0.42) 50%, transparent 94%)',
         }}
       />
 
       <div className="mx-auto flex h-[64px] max-w-[1380px] items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-10 lg:px-14">
-        {/* Left: Machined VERDAMT / ZERTA Brand Lockup */}
+        {/* Left: Glassmorphic VERDAMT / ZERTA Brand Lockup */}
         <div className="flex min-w-0 shrink-0 items-center gap-2.5 sm:gap-3">
           <a
             href="#top"
@@ -61,11 +62,9 @@ export function Navbar() {
               setMenuOpen(false)
               window.scrollTo({ top: 0, behavior: 'smooth' })
             }}
-            className="group relative flex h-8.5 w-8.5 shrink-0 items-center justify-center overflow-hidden rounded-lg border p-0.5 transition-colors hover:border-[var(--gold-bright)] sm:h-9 sm:w-9"
+            className="nav-glass-control group relative flex h-8.5 w-8.5 shrink-0 items-center justify-center overflow-hidden rounded-lg p-0.5 transition-all hover:border-[var(--gold-bright)] sm:h-9 sm:w-9"
             style={{
-              backgroundColor: '#09090b',
-              borderColor: 'var(--gold-ring)',
-              boxShadow: '0 0 18px -8px rgba(200, 174, 116, 0.45)',
+              boxShadow: 'inset 0 1px 0 rgba(255, 250, 236, 0.2), 0 0 20px -8px rgba(200, 174, 116, 0.5)',
             }}
           >
             <img
@@ -81,7 +80,7 @@ export function Navbar() {
             <a
               href={PORTAL_URL}
               className="font-mono text-[11.5px] font-semibold tracking-[0.2em] transition-colors hover:text-[var(--gold-bright)] sm:text-[12.5px] sm:tracking-[0.22em]"
-              style={{ color: 'var(--muted)' }}
+              style={{ color: 'var(--ink-2)' }}
               title="VERDAMT Open-Source Labs Portal"
             >
               VERDAMT
@@ -108,8 +107,8 @@ export function Navbar() {
             <span
               className="ml-1 hidden rounded border px-1.5 py-0.5 font-mono text-[9.5px] tracking-[0.1em] xl:inline-block"
               style={{
-                backgroundColor: 'rgba(200, 174, 116, 0.08)',
-                borderColor: 'rgba(200, 174, 116, 0.24)',
+                backgroundColor: 'rgba(230, 209, 158, 0.1)',
+                borderColor: 'rgba(230, 209, 158, 0.3)',
                 color: 'var(--gold-bright)',
               }}
             >
@@ -118,14 +117,9 @@ export function Navbar() {
           </div>
         </div>
 
-        {/* Center: Machined Obsidian & Gold Roman-Numeral Navigation Rail (Desktop) */}
+        {/* Center: Frosted Obsidian-Gold Roman-Numeral Glass Rail (Desktop) */}
         <nav
-          className="hidden items-center rounded-lg border p-1 md:flex"
-          style={{
-            backgroundColor: 'rgba(10, 10, 12, 0.92)',
-            borderColor: 'rgba(200, 174, 116, 0.2)',
-            boxShadow: '0 1px 0 rgba(230, 209, 158, 0.07) inset',
-          }}
+          className="nav-glass-rail hidden items-center rounded-lg p-1 md:flex"
           aria-label="Main navigation"
         >
           {SECTION_ORDER.map((id) => {
@@ -149,18 +143,14 @@ export function Navbar() {
                   <motion.span
                     layoutId="zerta-nav-capsule"
                     transition={{ type: 'spring', stiffness: 400, damping: 34 }}
-                    className="pointer-events-none absolute inset-0 -z-10 rounded-md border"
-                    style={{
-                      backgroundColor: 'rgba(200, 174, 116, 0.12)',
-                      borderColor: 'rgba(200, 174, 116, 0.36)',
-                    }}
+                    className="nav-glass-active pointer-events-none absolute inset-0 -z-10 rounded-md"
                   >
                     <span
                       aria-hidden="true"
                       className="absolute top-[-1px] right-3 left-3 h-[1.5px]"
                       style={{
                         background:
-                          'linear-gradient(90deg, transparent, var(--gold-bright), transparent)',
+                          'linear-gradient(90deg, transparent, rgba(255, 245, 214, 0.9), transparent)',
                       }}
                     />
                   </motion.span>
@@ -179,22 +169,18 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* Right: Segmented EN / ID Switch + GitHub + Mobile Menu Trigger */}
+        {/* Right: Frosted Glass Segmented EN | ID + GitHub + Mobile Menu */}
         <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={toggleLang}
             aria-label="Toggle Language EN / ID"
-            className="inline-flex items-center rounded-md border p-0.5 font-mono text-[10.5px] transition-colors hover:border-[var(--gold)] cursor-pointer"
-            style={{
-              backgroundColor: '#09090b',
-              borderColor: 'rgba(200, 174, 116, 0.22)',
-            }}
+            className="nav-glass-control inline-flex items-center rounded-md p-0.5 font-mono text-[10.5px] transition-colors hover:border-[var(--gold-bright)] cursor-pointer"
           >
             <span
               className="rounded-[4px] px-2 py-1 transition-colors"
               style={{
-                backgroundColor: lang === 'en' ? 'rgba(200, 174, 116, 0.16)' : 'transparent',
+                backgroundColor: lang === 'en' ? 'rgba(230, 209, 158, 0.2)' : 'transparent',
                 color: lang === 'en' ? 'var(--gold-bright)' : 'var(--muted)',
                 fontWeight: lang === 'en' ? 600 : 400,
               }}
@@ -204,7 +190,7 @@ export function Navbar() {
             <span
               className="rounded-[4px] px-2 py-1 transition-colors"
               style={{
-                backgroundColor: lang === 'id' ? 'rgba(200, 174, 116, 0.16)' : 'transparent',
+                backgroundColor: lang === 'id' ? 'rgba(230, 209, 158, 0.2)' : 'transparent',
                 color: lang === 'id' ? 'var(--gold-bright)' : 'var(--muted)',
                 fontWeight: lang === 'id' ? 600 : 400,
               }}
@@ -217,12 +203,8 @@ export function Navbar() {
             href={REPO_URL}
             target="_blank"
             rel="noreferrer"
-            className="hidden items-center gap-1.5 rounded-md border px-3.5 py-1.5 text-xs font-medium transition-colors hover:border-[var(--gold-bright)] hover:bg-[var(--gold-soft)] sm:inline-flex"
-            style={{
-              backgroundColor: '#09090b',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--ink)',
-            }}
+            className="nav-glass-control hidden items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition-all hover:border-[var(--gold-bright)] hover:bg-[rgba(230,209,158,0.12)] sm:inline-flex"
+            style={{ color: 'var(--ink)' }}
           >
             <span>GitHub</span>
             <ArrowUpRight className="h-3.5 w-3.5" style={{ color: 'var(--gold-bright)' }} />
@@ -233,10 +215,10 @@ export function Navbar() {
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="Toggle menu"
             aria-expanded={menuOpen}
-            className="flex h-9 w-9 items-center justify-center rounded-md border transition-colors hover:border-[var(--gold)] md:hidden cursor-pointer"
+            className={`flex h-9 w-9 items-center justify-center rounded-md transition-all hover:border-[var(--gold-bright)] md:hidden cursor-pointer ${
+              menuOpen ? 'nav-glass-active' : 'nav-glass-control'
+            }`}
             style={{
-              backgroundColor: menuOpen ? 'rgba(200, 174, 116, 0.12)' : '#09090b',
-              borderColor: menuOpen ? 'var(--gold-ring)' : 'rgba(200, 174, 116, 0.24)',
               color: menuOpen ? 'var(--gold-bright)' : 'var(--ink)',
             }}
           >
@@ -245,7 +227,7 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Structured Obsidian & Gold Mobile Drawer + Dim Backdrop */}
+      {/* Smoked Glassmorphic Mobile Drawer + Frosted Backdrop */}
       <AnimatePresence>
         {menuOpen && (
           <>
@@ -255,7 +237,7 @@ export function Navbar() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               onClick={() => setMenuOpen(false)}
-              className="fixed inset-0 top-[64px] z-30 bg-black/70 backdrop-blur-xs md:hidden"
+              className="fixed inset-0 top-[64px] z-30 bg-black/55 backdrop-blur-sm md:hidden"
               aria-hidden="true"
             />
             <motion.div
@@ -263,16 +245,11 @@ export function Navbar() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.22, ease: EASE_NAV }}
-              className="relative z-40 border-t px-4 pt-4 pb-5 md:hidden"
-              style={{
-                backgroundColor: 'rgba(7, 7, 9, 0.98)',
-                borderColor: 'rgba(200, 174, 116, 0.22)',
-                boxShadow: '0 24px 54px -16px rgba(0, 0, 0, 0.96)',
-              }}
+              className="nav-glass-drawer relative z-40 px-4 pt-4 pb-5 md:hidden"
             >
               {/* Drawer Status Strip */}
               <div className="mb-3 flex items-center justify-between font-mono text-[10px] tracking-[0.16em] uppercase">
-                <span style={{ color: 'var(--muted)' }}>
+                <span style={{ color: 'var(--ink-2)' }}>
                   ZERTA v{WORKSPACE_VERSION} · NAVIGATION
                 </span>
                 <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--gold-bright)' }}>
@@ -281,7 +258,7 @@ export function Navbar() {
                 </span>
               </div>
 
-              {/* 2x2 Architectural Section Plate Grid */}
+              {/* 2x2 Glassmorphic Section Plate Grid */}
               <div className="grid grid-cols-2 gap-2">
                 {SECTION_ORDER.map((id) => {
                   const active = activeSection === id
@@ -293,11 +270,9 @@ export function Navbar() {
                         e.preventDefault()
                         handleNav(id)
                       }}
-                      className="flex flex-col justify-between rounded-lg border p-3 transition-colors"
-                      style={{
-                        backgroundColor: active ? 'rgba(200, 174, 116, 0.11)' : '#0b0b0d',
-                        borderColor: active ? 'var(--gold-ring)' : 'rgba(200, 174, 116, 0.16)',
-                      }}
+                      className={`flex flex-col justify-between rounded-lg p-3 transition-all ${
+                        active ? 'nav-glass-active' : 'nav-glass-tile'
+                      }`}
                     >
                       <div className="flex items-center justify-between">
                         <span
@@ -311,7 +286,7 @@ export function Navbar() {
                           className="h-1.5 w-1.5 rotate-45 border"
                           style={{
                             backgroundColor: active ? 'var(--gold-bright)' : 'transparent',
-                            borderColor: active ? 'var(--gold-bright)' : 'rgba(200, 174, 116, 0.35)',
+                            borderColor: active ? 'var(--gold-bright)' : 'rgba(230, 209, 158, 0.42)',
                           }}
                         />
                       </div>
@@ -326,10 +301,10 @@ export function Navbar() {
                 })}
               </div>
 
-              {/* Symmetrical Bottom Action Bar */}
+              {/* Symmetrical Glass Bottom Action Bar */}
               <div
                 className="mt-3.5 grid grid-cols-2 gap-2 border-t pt-3.5"
-                style={{ borderColor: 'rgba(200, 174, 116, 0.16)' }}
+                style={{ borderColor: 'rgba(230, 209, 158, 0.18)' }}
               >
                 <button
                   type="button"
@@ -347,28 +322,20 @@ export function Navbar() {
                   href={REPO_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 font-mono text-[11px]"
-                  style={{
-                    backgroundColor: '#0b0b0d',
-                    borderColor: 'var(--border-strong)',
-                    color: 'var(--ink)',
-                  }}
+                  className="nav-glass-control inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-2 font-mono text-[11px]"
+                  style={{ color: 'var(--ink)' }}
                 >
                   <span>GitHub</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" style={{ color: 'var(--gold)' }} />
+                  <ArrowUpRight className="h-3.5 w-3.5" style={{ color: 'var(--gold-bright)' }} />
                 </a>
 
                 <a
                   href={PORTAL_URL}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 font-mono text-[11px]"
-                  style={{
-                    backgroundColor: '#0b0b0d',
-                    borderColor: 'var(--border)',
-                    color: 'var(--ink-2)',
-                  }}
+                  className="nav-glass-control inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-2 font-mono text-[11px]"
+                  style={{ color: 'var(--ink-2)' }}
                 >
                   <span>VERDAMT Portal</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" style={{ color: 'var(--gold)' }} />
+                  <ArrowUpRight className="h-3.5 w-3.5" style={{ color: 'var(--gold-bright)' }} />
                 </a>
               </div>
             </motion.div>

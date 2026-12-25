@@ -27,7 +27,6 @@ pub struct ResolvedVisualTheme {
     pub globe_marker: Color32,
     pub globe_pin: Color32,
     pub globe_satellite: Color32,
-    pub is_light_surface: bool,
 }
 
 impl ResolvedVisualTheme {
@@ -72,10 +71,6 @@ impl ResolvedVisualTheme {
         let globe_pin = rgba_to_c32(Rgba::parse(&theme.globe.pin)?);
         let globe_satellite = rgba_to_c32(Rgba::parse(&theme.globe.satellite)?);
 
-        let luminance = 0.299 * f32::from(light_black_rgba.r)
-            + 0.587 * f32::from(light_black_rgba.g)
-            + 0.114 * f32::from(light_black_rgba.b);
-
         Ok(Self {
             name: theme.name.clone(),
             layout_preset: theme.layout_preset,
@@ -100,7 +95,6 @@ impl ResolvedVisualTheme {
             globe_marker,
             globe_pin,
             globe_satellite,
-            is_light_surface: luminance > 140.0,
         })
     }
 
@@ -150,13 +144,9 @@ impl ResolvedVisualTheme {
         self.ansi_16[2]
     }
 
-    /// Applies this VERDAMT Obsidian theme to `egui::Context` global visuals.
+    /// Applies this VERDAMT Obsidian dark theme to `egui::Context` global visuals.
     pub fn apply_to_egui(&self, ctx: &egui::Context) {
-        let mut visuals = if self.is_light_surface {
-            Visuals::light()
-        } else {
-            Visuals::dark()
-        };
+        let mut visuals = Visuals::dark();
 
         let surface = self.panel_surface();
         let elevated = self.panel_elevated();
@@ -232,6 +222,25 @@ mod tests {
     use super::*;
     use zerta_configuration::{list_builtin_themes, load_builtin_theme};
 
+    fn relative_luminance(c: Color32) -> f64 {
+        let linear = |channel: u8| -> f64 {
+            let s = f64::from(channel) / 255.0;
+            if s <= 0.03928 {
+                s / 12.92
+            } else {
+                ((s + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
+    }
+
+    fn contrast_ratio(a: Color32, b: Color32) -> f64 {
+        let la = relative_luminance(a);
+        let lb = relative_luminance(b);
+        let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
     #[test]
     fn resolves_all_5_curated_builtin_themes_to_visual_tokens() {
         let names = list_builtin_themes();
@@ -240,8 +249,20 @@ mod tests {
             let theme = load_builtin_theme(name).unwrap();
             let resolved = ResolvedVisualTheme::from_theme(&theme).unwrap();
             assert_eq!(resolved.name, *name);
-            assert!(!resolved.is_light_surface);
             assert_ne!(resolved.panel_surface(), resolved.accent);
+            // All 5 curated VERDAMT themes are dark obsidian surfaces with WCAG AAA terminal contrast
+            let bg_luma = 0.299 * f32::from(resolved.light_black.r())
+                + 0.587 * f32::from(resolved.light_black.g())
+                + 0.114 * f32::from(resolved.light_black.b());
+            assert!(
+                bg_luma < 64.0,
+                "theme {name} background luminance too high: {bg_luma}"
+            );
+            let cr = contrast_ratio(resolved.term_fg, resolved.term_bg);
+            assert!(
+                cr >= 7.0,
+                "theme {name} terminal contrast below WCAG AAA (7.0): {cr:.2}"
+            );
         }
     }
 }

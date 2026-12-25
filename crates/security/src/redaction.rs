@@ -179,6 +179,14 @@ fn redact_single_line(line: &str) -> String {
             continue;
         }
 
+        // Check known secret token prefixes/JWTs BEFORE `key=value` splitting so a secret
+        // containing `=` or `:` (e.g. base64 padding or concatenated tokens) is never treated
+        // as an unredacted key name.
+        if looks_like_secret_token(tok) {
+            out.push_str(REDACTED_PLACEHOLDER);
+            continue;
+        }
+
         if let Some((k, v)) = tok.split_once('=') {
             if is_sensitive_key(k) {
                 if v.is_empty() {
@@ -209,7 +217,16 @@ fn redact_single_line(line: &str) -> String {
             }
         }
 
-        if looks_like_secret_token(tok) {
+        // Catch known token prefixes glued directly after ANSI escapes or punctuation without spaces.
+        if let Some(prefix_pos) = SENSITIVE_TOKEN_PREFIXES
+            .iter()
+            .filter_map(|p| {
+                tok.find(p)
+                    .filter(|&pos| tok.len().saturating_sub(pos) > p.len() + 3)
+            })
+            .min()
+        {
+            out.push_str(&tok[..prefix_pos]);
             out.push_str(REDACTED_PLACEHOLDER);
             continue;
         }
@@ -312,5 +329,17 @@ mod tests {
         assert!(!scrubbed_spaced.contains("HeaderSecret456"));
         assert!(scrubbed_spaced.contains("\"password\": [REDACTED]"));
         assert!(scrubbed_spaced.contains("X-Api-Key: [REDACTED]"));
+    }
+
+    #[test]
+    fn redacts_secret_tokens_with_equals_padding_or_glued_ansi_prefixes() {
+        let with_eq = "sk-secretToken1234567890==\x1b]52;c;YQ==";
+        let scrubbed_eq = redact_text(with_eq);
+        assert_eq!(scrubbed_eq, REDACTED_PLACEHOLDER);
+
+        let glued = "\x1b[31mghp_1234567890abcdef";
+        let scrubbed_glued = redact_text(glued);
+        assert!(!scrubbed_glued.contains("ghp_1234567890abcdef"));
+        assert!(scrubbed_glued.contains(REDACTED_PLACEHOLDER));
     }
 }

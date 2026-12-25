@@ -1,0 +1,39 @@
+name: Fuzz ANSI & Terminal Security Boundaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: "Number of deterministic fuzz iterations to execute"
+        required: false
+        default: "1000000"
+        type: string
+  schedule:
+    - cron: "0 3 * * 0"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fuzz-ansi-and-input:
+    name: ANSI, Paste, Quoting & Redaction Fuzz (1M+ Iterations)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Run 1,000,000-iteration fuzz harness (`ansi_fuzz`)
+        run: |
+          ITERS="${{ inputs.iterations || '1000000' }}"
+          cargo run --release --example ansi_fuzz -- --iterations "${ITERS}"

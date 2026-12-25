@@ -560,6 +560,56 @@ fn v012_micro_hardening_invariants_hold() {
     assert!(!scrubbed.contains("eyJhbGciOiJIUzI1NiJ9"));
 }
 
+#[test]
+fn deterministic_fuzz_smoke_exercises_ansi_paste_quoting_and_redaction() {
+    let mut state: u64 = 0x5A45_5254_415F_3138;
+    let mut next_u64 = || {
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    };
+    let tokens = [
+        "\x1b[201~",
+        "\u{009B}201~",
+        "\x1b[38;2;200;175;126m",
+        "\x1b]52;c;YQ==\x1b\\",
+        "\0\x01\x03\x04\x07\x1a\x1c\x7f",
+        "$(id)`uname`'; rm -rf /",
+        "Bearer sk-secretToken1234567890",
+        "日本語🚀\u{202E}",
+        "\r\n\t",
+    ];
+
+    let mut payload = String::with_capacity(256);
+    for iter in 0..5_000_usize {
+        payload.clear();
+        let parts = 1 + ((next_u64() as usize) % 6);
+        for _ in 0..parts {
+            let idx = (next_u64() as usize) % tokens.len();
+            payload.push_str(tokens[idx]);
+        }
+
+        let paste = zerta_terminal::encode_paste(&payload, true);
+        assert!(paste.starts_with(b"\x1b[200~"));
+        assert!(paste.ends_with(b"\x1b[201~"));
+        let inner = &paste[6..paste.len() - 6];
+        assert!(!inner.contains(&0x1b), "ESC leaked at iter {iter}");
+        assert!(!inner.contains(&0x00), "NUL leaked at iter {iter}");
+
+        let has_forbidden = payload
+            .chars()
+            .any(|c| matches!(c, '\0' | '\n' | '\r' | '\x1b'));
+        if has_forbidden {
+            assert!(shell_quote_posix(&payload).is_err());
+            assert!(shell_quote_fish(&payload).is_err());
+        }
+
+        let scrubbed = redact_text(&payload);
+        assert!(!scrubbed.contains("sk-secretToken1234567890"));
+    }
+}
+
 fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {

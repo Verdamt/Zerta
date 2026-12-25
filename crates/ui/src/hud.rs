@@ -165,7 +165,7 @@ impl HudState {
 /// - Top Tactical Status Bar (emblem, 5 pill tabs, CWD breadcrumb, vitals, `Ctrl+K` / `Rail` / `Zen`, clock)
 /// - Wide full-height Precision Terminal Workspace (`~76%` width in Command, `100%` in Zen)
 /// - Collapsible Right Inspector Rail (`SYS | GLOBE | FILES | RADAR`)
-/// - Slim Bottom Tactical Status Strip (`OFFLINE SAFE · 0 SOCKETS · 0 UNSAFE`)
+/// - Slim Bottom Tactical Status Strip (`OFFLINE SAFE · 0 NET PORTS · 0 UNSAFE`)
 /// - Floating VERDAMT Obsidian modals & `Ctrl+K` Command Palette
 #[allow(clippy::too_many_arguments)]
 pub fn render_hud(
@@ -1446,7 +1446,7 @@ fn render_radar_tab(
                     (
                         "NETWORK POLICY",
                         if offline_ok {
-                            "OFFLINE-FIRST (0 SOCKETS)".to_owned()
+                            "OFFLINE-FIRST (0 NET PORTS)".to_owned()
                         } else {
                             "CUSTOM OPT-IN ACTIVE".to_owned()
                         },
@@ -1602,7 +1602,7 @@ fn render_bottom_status_bar(
 
     let left_text = if offline {
         format!(
-            "OFFLINE SAFE · 0 SOCKETS · 0 UNSAFE  |  {}",
+            "OFFLINE SAFE · 0 NET PORTS · 0 UNSAFE  |  {}",
             state.active_shell_label
         )
     } else {

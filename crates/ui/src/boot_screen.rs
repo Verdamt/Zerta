@@ -255,7 +255,7 @@ impl BootChoreography {
                 painter.text(
                     Pos2::new(center.x, viewport.bottom() - 22.0),
                     Align2::CENTER_CENTER,
-                    "OFFLINE-FIRST · 0 SOCKETS · PRESS ANY KEY TO SKIP",
+                    "OFFLINE-FIRST · 0 NET PORTS · PRESS ANY KEY TO SKIP",
                     font_light((1.15 * units.vh).clamp(9.5, 12.5)),
                     theme.text_muted(0.45),
                 );

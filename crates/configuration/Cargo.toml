@@ -7,7 +7,7 @@ authors.workspace = true
 license.workspace = true
 publish.workspace = true
 repository.workspace = true
-description = "Typed TOML configuration, shortcuts, 21 built-in themes, custom font discovery, and legacy eDEX-UI JSON theme importer for ZERTA"
+description = "Typed TOML configuration, shortcuts, 5 curated themes, custom font discovery, and legacy JSON theme importer for ZERTA"
 
 [lints]
 workspace = true

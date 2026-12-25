@@ -111,7 +111,7 @@ export const SECURITY_MITIGATIONS: SecurityMitigation[] = [
       en: 'In-process `portable-pty` + `alacritty_terminal`. Zero listening TCP or UDP network ports opened.',
       id: '`portable-pty` + `alacritty_terminal` langsung di dalam proses. Tanpa port jaringan (0 listener TCP maupun UDP).',
     },
-    verifiedBy: 'phase8_security_audit + live ss -tulnp',
+    verifiedBy: 'security_policy + live ss -tulnp',
   },
   {
     id: 'SEC-REF-02',
@@ -124,7 +124,7 @@ export const SECURITY_MITIGATIONS: SecurityMitigation[] = [
       en: 'Native `egui`/`wgpu` GPU glyph rendering. No DOM, no HTML parser, no JS runtime, no `eval`.',
       id: 'Rendering glyph GPU native `egui`/`wgpu`. Nol DOM, nol parser HTML, nol runtime JS, nol `eval`.',
     },
-    verifiedBy: 'phase8_security_audit (hostile HTML filename test)',
+    verifiedBy: 'security_policy (hostile HTML filename test)',
   },
   {
     id: 'SEC-REF-03',
@@ -176,7 +176,7 @@ export const SECURITY_MITIGATIONS: SecurityMitigation[] = [
       en: 'Strict offline-first `PrivacyPolicy`: all probes & lookups disabled by default; local-only `.mmdb` GeoIP.',
       id: '`PrivacyPolicy` offline-first ketat: seluruh probe mati secara default; GeoIP `.mmdb` hanya file lokal.',
     },
-    verifiedBy: 'phase3 + phase6 + --print-privacy-report',
+    verifiedBy: 'foundation_integration + monitoring_integration + --print-privacy-report',
   },
   {
     id: 'SEC-REF-07',
@@ -202,7 +202,7 @@ export const SECURITY_MITIGATIONS: SecurityMitigation[] = [
       en: 'Pre-read guards reject FIFOs, symlink loops, >10 MiB text, binary files, and block executable/`.desktop` external opens.',
       id: 'Guard menolak FIFO, loop symlink, teks >10 MiB, file biner, serta memblokir eksekusi script/`.desktop` eksternal.',
     },
-    verifiedBy: 'phase8_security_audit (mkfifo + loop + 10 MiB)',
+    verifiedBy: 'security_policy (mkfifo + loop + 10 MiB)',
   },
   {
     id: 'SEC-REF-09',

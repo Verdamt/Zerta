@@ -54,7 +54,7 @@ export const INSPECTOR_TABS: { name: string; title: BiText; desc: BiText }[] = [
     name: 'RADAR',
     title: { en: 'Security Cockpit Posture', id: 'Radar Postur Keamanan' },
     desc: {
-      en: 'Displays active foreground PTY process, shell quoting guard status, strict allowlist paste filter, offline-first socket posture, and quick actions.',
+      en: 'Displays active foreground PTY process, shell quoting guard status, strict allowlist paste filter, offline-first network port posture, and quick actions.',
       id: 'Menampilkan proses foreground PTY aktif, status shell quoting guard, filter paste allowlist ketat, postur offline-first, dan aksi cepat.',
     },
   },
@@ -125,7 +125,7 @@ export const SHORTCUTS_14: { keys: string; action: string; desc: BiText }[] = [
   },
   {
     keys: 'Ctrl + Shift + M',
-    action: 'PASS_AUDIO_MASK',
+    action: 'TOGGLE_PASSWORD_AUDIO_MASK',
     desc: { en: 'Toggle Password Audio Mask Mode (mutes keystroke SFX)', id: 'Aktifkan Password Audio Mask Mode (senyapkan SFX ketikan)' },
   },
   {

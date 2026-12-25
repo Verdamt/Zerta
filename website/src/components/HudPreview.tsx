@@ -20,22 +20,22 @@ const TAB_DEFS: { label: string; lines: string[] }[] = [
     label: '02 BENCH',
     lines: [
       'verdamt@zerta:~/ZERTA$ cargo run --release --example phase8_bench',
-      '  icon_match_1000_files        p50:    795.65 us   (0.796 us/file)',
-      '  terminal_parse_1mb_ansi      p50: 17,110.50 us   (58.4 MiB/s)',
-      '  ram_440_update_10k           p50:    321.87 us   (32.2 ns/update)',
-      '  globe_mesh_parse_3937_tiles  p50:  5,910.12 us   (15,745 tris)',
+      '  icon_match_1000_files        p50:    830.55 us   (0.831 us/file)',
+      '  terminal_parse_1mb_ansi      p50: 17,409.31 us   (57.4 MiB/s)',
+      '  egui_terminal_frame_120x36   p50:    210.33 us   (0.21 ms/frame)',
+      '  egui_full_hud_1080p_frame    p50:    747.83 us   (0.75 ms/frame)',
       '  Live Wayland GUI RSS: 142.8 MiB (0 kB swap) · 9 Rust Crates',
     ],
   },
   {
     label: '03 AUDIT',
     lines: [
-      'verdamt@zerta:~/ZERTA$ cargo test --test phase8_security_audit',
+      'verdamt@zerta:~/ZERTA$ cargo test --test security_policy',
       '  test shell_quoting_round_trips_through_real_posix_sh ... ok',
       '  test v012_micro_hardening_invariants_hold ... ok',
       '  test hostile_terminal_escape_stream_stays_bounded ... ok',
       '  test zero_listening_tcp_and_udp_sockets_live ... ok',
-      '  test workspace_enforces_forbid_unsafe_code ... ok  [ALL PASS]',
+      '  test workspace_enforces_forbid_unsafe_code_and_strict_zerta_branding ... ok',
     ],
   },
   {

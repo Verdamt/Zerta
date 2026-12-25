@@ -36,7 +36,7 @@ export function OverviewPage() {
       sub: lang === 'id' ? '0 port TCP/UDP, PTY in-process, offline-first' : '0 TCP/UDP ports, in-process PTY, offline-first',
     },
     {
-      value: '126 / 126',
+      value: '130 / 130',
       label: lang === 'id' ? 'Tes & Audit Lulus' : 'Tests & Security Gates',
       sub: lang === 'id' ? '0 unsafe code · 0 advisories RustSec' : '0 unsafe blocks · 0 RustSec advisories',
     },

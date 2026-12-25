@@ -267,11 +267,68 @@
   animation: bus-signal-sweep 6.8s cubic-bezier(0.4, 0, 0.2, 1) 2.2s infinite reverse;
 }
 
+/* Subtle recessed dot-matrix substrate for sponsor-style module marquee */
+.ticker-surface {
+  background-color: var(--code-bg);
+  background-image: radial-gradient(rgba(var(--accent-rgb), 0.1) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+@keyframes zerta-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.marquee-mask {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 7%,
+    #000 93%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent 0%,
+    #000 7%,
+    #000 93%,
+    transparent 100%
+  );
+}
+
+.marquee-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: zerta-marquee 44s linear infinite;
+}
+
+.marquee-mask:hover .marquee-track,
+.marquee-mask:focus-within .marquee-track {
+  animation-play-state: paused;
+}
+
+.ticker-item {
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+
+.ticker-item:hover {
+  background-color: rgba(var(--accent-rgb), 0.07);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bus-pulse-line,
   .bus-pulse-line-delayed {
     animation: none;
     opacity: 0;
+  }
+  .marquee-track {
+    animation: none;
   }
 }
 

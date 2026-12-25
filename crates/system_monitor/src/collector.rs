@@ -415,3 +415,45 @@ fn pick_cpu_temp_celsius(components: &Components) -> Option<f32> {
 
     best_preferred.or(best_any)
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn avg_pct_handles_empty_and_clamps_bounds() {
+        assert_eq!(avg_pct(&[]), 0);
+        assert_eq!(avg_pct(&[20.0, 40.0, 60.0]), 40);
+        assert_eq!(avg_pct(&[150.0, 200.0]), 100);
+        assert_eq!(avg_pct(&[-10.0, -5.0]), 0);
+    }
+
+    #[test]
+    fn collector_handle_collects_live_snapshot_toggles_flags_and_shuts_down() {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+
+        let handle = SystemMonitorHandle::spawn(rt.handle(), SystemMonitorConfig::default(), || {});
+        handle.set_active_processes_open(true);
+        handle.set_exclude_threads(false);
+        handle.set_exclude_threads(true);
+
+        let deadline = Instant::now() + Duration::from_secs(4);
+        let mut snap = handle.latest();
+        while snap.memory.total_bytes == 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(25));
+            snap = handle.latest();
+        }
+        assert!(snap.memory.total_bytes > 0);
+        assert!(snap.memory.active_bytes <= snap.memory.total_bytes);
+        assert!(!snap.cpu.per_core_load_pct.is_empty());
+
+        let mut handle = handle;
+        handle.shutdown();
+        rt.shutdown_timeout(Duration::from_millis(250));
+    }
+}

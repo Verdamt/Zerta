@@ -306,8 +306,22 @@ fn zero_listening_tcp_and_udp_sockets_with_full_live_subsystems() {
         .unwrap();
     }
 
-    // Allow telemetry actors to complete an initial poll cycle
-    std::thread::sleep(Duration::from_millis(600));
+    // Wait deterministically until both telemetry actors publish an initial sample (`L7`).
+    let poll_deadline = Instant::now() + Duration::from_secs(4);
+    while Instant::now() < poll_deadline {
+        if sys.latest().memory.total_bytes > 0 && net.latest().sample_clock_secs > 0.0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(
+        sys.latest().memory.total_bytes > 0,
+        "system telemetry collector did not emit initial snapshot within timeout"
+    );
+    assert!(
+        net.latest().sample_clock_secs > 0.0,
+        "network telemetry collector did not emit initial snapshot within timeout"
+    );
 
     let mut owned_inodes = HashSet::new();
     if let Ok(entries) = std::fs::read_dir("/proc/self/fd") {

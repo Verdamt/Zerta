@@ -428,3 +428,61 @@ fn is_loopback_or_virtual(name: &str) -> bool {
         || lower.starts_with("veth")
         || lower.starts_with("virbr")
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters_loopback_and_virtual_bridge_interfaces() {
+        assert!(is_loopback_or_virtual("lo"));
+        assert!(is_loopback_or_virtual("docker0"));
+        assert!(is_loopback_or_virtual("br-1234abcd"));
+        assert!(is_loopback_or_virtual("veth9f12a"));
+        assert!(is_loopback_or_virtual("virbr0"));
+        assert!(!is_loopback_or_virtual("wlan0"));
+        assert!(!is_loopback_or_virtual("enp3s0"));
+    }
+
+    #[test]
+    fn collector_handle_enforces_offline_first_and_caps_terminal_ips() {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+
+        let mut handle = NetworkMonitorHandle::spawn(
+            rt.handle(),
+            NetworkMonitorConfig {
+                preferred_iface: None,
+                privacy: PrivacyPolicy::offline_default(),
+                experimental_globe_features: true,
+            },
+            || {},
+        );
+
+        // Feed 80 distinct public IPv4s and confirm the temporary IP map caps at 64 entries.
+        let mut synthetic = String::new();
+        for host in 1..=80_u8 {
+            synthetic.push_str(&format!("1.1.1.{host} "));
+        }
+        handle.ingest_terminal_text(&synthetic);
+        assert!(handle.terminal_ips.lock().unwrap().len() <= 64);
+
+        let deadline = Instant::now() + Duration::from_secs(4);
+        let mut snap = handle.latest();
+        while snap.sample_clock_secs <= 0.0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(25));
+            snap = handle.latest();
+        }
+        assert!(snap.sample_clock_secs > 0.0);
+        // Strict offline-first: neither ping probe nor external IP lookup may fire.
+        assert!(snap.ping_ms.is_none());
+        assert!(snap.external_ipv4.is_none());
+
+        handle.shutdown();
+        rt.shutdown_timeout(Duration::from_millis(250));
+    }
+}

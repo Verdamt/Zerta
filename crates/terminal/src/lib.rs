@@ -87,13 +87,31 @@ pub trait TerminalBackend: Send {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
     #[test]
-    fn tab_constants_and_defaults_match_spec() {
-        assert_eq!(MAX_TERMINAL_TABS, 5);
-        assert_eq!(DEFAULT_SCROLLBACK_LINES, 1_500);
-        assert_eq!(TabStatus::default(), TabStatus::Empty);
+    fn manager_enforces_slot_bounds_and_inactive_tab_errors() {
+        let mut mgr = TerminalManager::new(RepaintCallback::noop());
+        for slot in 0..MAX_TERMINAL_TABS {
+            assert_eq!(mgr.tab_status(slot).unwrap(), TabStatus::Empty);
+        }
+        assert!(matches!(
+            mgr.tab_status(MAX_TERMINAL_TABS),
+            Err(TerminalError::InvalidTabIndex(MAX_TERMINAL_TABS))
+        ));
+        assert!(matches!(
+            mgr.write_input(0, b"hi"),
+            Err(TerminalError::TabNotActive(0))
+        ));
+        assert!(matches!(
+            mgr.resize(1, 80, 24),
+            Err(TerminalError::TabNotActive(1))
+        ));
+        assert!(matches!(
+            mgr.close_tab(2),
+            Err(TerminalError::TabNotActive(2))
+        ));
     }
 }

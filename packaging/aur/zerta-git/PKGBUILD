@@ -3,7 +3,7 @@
 # Generate `.SRCINFO` before uploading to AUR via `makepkg --printsrcinfo > .SRCINFO`.
 
 pkgname=zerta-git
-pkgver=0.1.10.r0.g0000000
+pkgver=0.1.11.r0.g0000000
 pkgrel=1
 pkgdesc='Offline-first Rust-native security cockpit terminal with VERDAMT Obsidian HUD (git main)'
 arch=('x86_64')

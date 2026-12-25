@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.11" date="2026-12-25">
+      <description>
+        <p>Terminal fidelity, concurrency, shortcut, telemetry, and atomic-write bugfix release: defers PTY query replies outside Term's mutex to prevent blocking UI stalls, answers OSC 4/10/11/12 color queries (synced with active theme) and CSI 14t pixel dimensions with real cell sizes, emits DECSET 1004 focus events, fixes bare F11 / modal shortcut leaking / shifted Alt and Ctrl punctuation / wavy undercurl rendering, bounds /proc/pid/smaps_rollup PSS walks to top candidates when the Active Processes modal is closed, gates network UI repaints when panels are hidden, caches OS root TLS certificates once off Tokio async workers with proper IPv6/port Host headers, and harmonizes create_new(0o600) + parent-dir fsync across atomic saves.</p>
+      </description>
+    </release>
     <release version="0.1.10" date="2026-12-25">
       <description>
         <p>Window management UX bugfix: changes fresh-install defaults from kiosk fullscreen to resizable windowed mode with native titlebar decorations (force_fullscreen = false, allow_windowed = true, keep_geometry = false, WindowState::default().use_fullscreen = false), unlocks F11 fullscreen toggle unconditionally even for legacy configs, and adds 1-click Minimize (_) and Fullscreen/Windowed (FS/WIN) buttons on the Top Tactical Bar and Command Palette so users are never trapped in fullscreen.</p>

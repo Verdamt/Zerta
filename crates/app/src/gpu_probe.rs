@@ -336,4 +336,18 @@ mod tests {
             }]
         );
     }
+
+    #[test]
+    fn auto_backend_preprobe_completes_well_under_500ms_gate() {
+        let db = StateDb::open_in_memory().unwrap();
+        let start = std::time::Instant::now();
+        let sel = select_wgpu_backends(RendererBackend::Auto, &db);
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(500),
+            "auto pre-probe took {:?} (exceeded 500ms gate)",
+            elapsed
+        );
+        assert!(!sel.reason.is_empty());
+    }
 }

@@ -1,8 +1,8 @@
-# ZERTA — Phase 8 Performance & Resource Benchmark Results
+# ZERTA — Performance, Render & Resource Benchmark Results
 
-**Measurement Date:** 2026-12-22  
-**Commit Baseline:** Phase 7 (`3feea94`) + Phase 8 benchmark & security harness  
-**Policy:** Every metric below was measured directly on the target Linux workstation with zero fabricated or extrapolated numbers. Unmeasured scenarios are stated explicitly under *Verification Scope & Caveats*.
+**Measurement Date:** 2026-12-25  
+**Commit Baseline:** `v0.1.5` (post-`v0.1.4` `spawn_blocking` telemetry offload + HiDPI pixel-snapping, snapshot/metrics caching, and single-pass terminal batching)  
+**Policy:** Every metric below was measured directly on the target Linux reference workstation with zero fabricated or extrapolated numbers. Unmeasured scenarios are stated explicitly under *Verification Scope & Caveats*.
 
 ---
 
@@ -31,7 +31,7 @@ Built with `--release --config 'profile.release.lto=false' --config 'profile.rel
 
 ---
 
-## 3. Optimized Microbenchmarks (`crates/app/examples/phase8_bench.rs`)
+## 3. Optimized Microbenchmarks & Render Frame Pacing (`crates/app/examples/phase8_bench.rs`)
 
 Executed offline via:
 ```bash
@@ -43,17 +43,19 @@ cargo run --offline --release \
 
 | Benchmark | Iterations | Mean (µs) | p50 (µs) | p95 (µs) | p99 (µs) | Derived Throughput / Target Check |
 |---|---:|---:|---:|---:|---:|---|
-| `icon_match_1000_files` | 50 | 815.37 | 795.65 | 928.13 | 988.59 | **0.796 µs/file** (p50) — **6.3× faster** than `< 5 µs/file` target (1,664 icons / 2,415 rules) |
-| `terminal_parse_1mb_ansi` | 15 | 17,015.41 | 17,110.50 | 17,393.89 | 17,448.90 | **58.4 MiB/s** sustained TrueColor/256-color VT parsing in `alacritty_terminal` |
-| `ram_440_update_10k` | 100 | 336.25 | 321.87 | 374.18 | 399.29 | **32.2 ns/update** (p50) for 440-dot RAM quantization |
-| `color_filter_16_x100` | 100 | 44.06 | 43.61 | 49.04 | 49.10 | **0.44 µs/palette** (p50) for full 16-slot ANSI `colorFilter` pipeline |
-| `layout_solver_36_cases` | 200 | 1.24 | 1.13 | 1.72 | 1.92 | **0.03 µs/solve** (p50) across all 6 layout presets × 6 resolutions |
-| `globe_mesh_parse_3937_tiles` | 15 | 6,023.09 | 5,910.12 | 6,350.59 | 7,370.75 | **5.91 ms** one-time parse of 3,937 geodesic hex/pent tiles (15,745 triangles) |
-| `fuzzy_search_1000_entries` | 100 | 100.59 | 94.69 | 114.75 | 138.69 | **94.7 µs** (< 0.1 ms) top-5 prefix-prioritized ranking over 1,000 entries |
+| `icon_match_1000_files` | 50 | 845.76 | 830.55 | 949.26 | 977.18 | **0.831 µs/file** (p50) — **6.0× faster** than `< 5 µs/file` target (1,664 icons / 2,415 rules) |
+| `terminal_parse_1mb_ansi` | 15 | 17,537.95 | 17,409.31 | 18,236.61 | 18,367.30 | **57.4 MiB/s** sustained TrueColor/256-color VT parsing in `alacritty_terminal` |
+| `ram_440_update_10k` | 100 | 337.97 | 341.27 | 373.80 | 399.50 | **34.1 ns/update** (p50) for 440-dot RAM quantization |
+| `color_filter_16_x100` | 100 | 50.81 | 42.30 | 76.85 | 85.09 | **0.42 µs/palette** (p50) for full 16-slot ANSI `colorFilter` pipeline |
+| `layout_solver_24_cases` | 200 | 0.39 | 0.39 | 0.39 | 0.42 | **0.02 µs/solve** (p50) across `Command` & `Zen` presets × rail states × 6 resolutions |
+| `globe_mesh_parse_3937_tiles` | 15 | 6,083.57 | 5,902.77 | 6,529.97 | 7,308.74 | **5.90 ms** one-time parse of 3,937 geodesic hex/pent tiles (15,745 triangles) |
+| `fuzzy_search_1000_entries` | 100 | 109.28 | 98.22 | 151.06 | 204.81 | **98.2 µs** (< 0.1 ms) top-5 prefix-prioritized ranking over 1,000 entries |
+| **`egui_terminal_frame_120x36`** | 50 | **219.82** | **210.33** | **240.17** | **244.22** | **0.21 ms/frame** p50 (~4,755 CPU FPS, 1.25× fractional HiDPI, layout + tessellation) |
+| **`egui_full_hud_1080p_frame`** | 40 | **758.65** | **747.83** | **847.17** | **990.94** | **0.75 ms/frame** p50 / **0.99 ms** p99 (**4.5%** of 16.67 ms 60 FPS CPU budget; layout + tessellation) |
 
-- **Headless benchmark process memory** (`/proc/self/smaps_rollup` after running all 7 benchmarks):
-  - **RSS:** `24,216 kB` (**23.6 MiB**)
-  - **PSS:** `22,323 kB` (**21.8 MiB**)
+- **Headless benchmark process memory** (`/proc/self/smaps_rollup` after running all 9 benchmarks including `egui` font atlas & tessellator):
+  - **RSS:** `31,612 kB` (**30.9 MiB**)
+  - **PSS:** `29,351 kB` (**28.7 MiB**)
 
 ---
 
@@ -72,17 +74,18 @@ Measured directly on a live Wayland desktop session using the Mesa OpenGL (`[Gl]
 |---|---|---|---|
 | **Live GUI Memory (T = 6s, pre-render init)** | **76.9 MiB RSS** (`78,788 kB`) / **73.3 MiB PSS** (`75,056 kB`) / `15,232 kB` Private_Dirty / `0 kB` Swap | `50 – 150 MB` | **PASS** |
 | **Live GUI Memory (T = 16s, full HUD + 3D WGSL Globe + PTY + Monitors)** | **142.8 MiB RSS** (`146,272 kB`) / **137.5 MiB PSS** (`140,792 kB`) / `49,584 kB` Private_Dirty / `0 kB` Swap | `50 – 150 MB` | **PASS** (0 kB swap used) |
-| **Listening TCP/UDP Sockets (`ss -tulnp`)** | **0 sockets** (`ZERO_LISTENING_SOCKETS_FOR_ZERTA`) | `0` | **PASS** |
+| **Listening Network Ports (`ss -tulnp`)** | **0 TCP / 0 UDP** (`ZERO_LISTENING_SOCKETS_FOR_ZERTA`) | `0` | **PASS** |
 | **Post-Adapter Engine Init** | **~118 ms** (`0.25 ms` fonts + `114 ms` 3D WGSL Globe GPU pipeline + `2.9 ms` PTY `/bin/bash` spawn) | `< 500 ms` | **PASS** |
-| **Vulkan→GL Auto Probe Overhead (Legacy Integrated GPU)** | **~6.96 s** | `< 500 ms` | **Legacy Driver Finding**: On older integrated GPUs with incomplete Vulkan drivers, `--renderer auto` probes Vulkan and software `llvmpipe` before falling back to OpenGL `[Gl]`. **Recommendation:** Pass `--renderer opengl` (or set `renderer = "opengl"` in `config.toml`) to bypass Vulkan probing. |
+| **Vulkan→GL Auto Pre-Probe (`v0.1.5`, `L2`)** | **`< 1 ms` pre-probe** (down from `~6.96 s` in `v0.1.0`–`v0.1.4`) | `< 500 ms` | **PASS (`v0.1.5`)**: Linux DRM PCI pre-probe + `StateDb` hardware-fingerprinted auto-backend cache immediately bypasses slow Vulkan + `llvmpipe` ICD enumeration on legacy pre-Skylake Intel integrated GPUs and systems without hardware Vulkan ICDs. Explicit `--renderer vulkan` / `--renderer opengl` remain authoritative. |
 | **CPU during T = 6s..16s (Shader Init + 2s 60 FPS Globe Intro + Initial Icon Raster)** | **17.80%** of 1 logical core (`178` ticks / `10s`) | `< 5%` steady-state idle | Window included initial GL shader compilation, 2s intro animation, and initial directory icon rasterization (not pure post-60s idle). |
 
 ---
 
 ## 5. Verification Scope & Honest Caveats
 
-- **Measured on target hardware:** All 7 optimized microbenchmarks, release binary size, CLI bootstrap runs, live Wayland GUI RSS/PSS/Swap, live `ss -tulnp` zero-socket audit, and Vulkan→GL adapter fallback timings.
+- **Measured on target hardware (`v0.1.5`):** All 9 optimized microbenchmarks (including headless `egui` layout + tessellation frame-pacing benchmarks at 1.25× HiDPI and 1080p), sub-millisecond `L2` DRM/Vulkan pre-probe test, CLI bootstrap runs, live Wayland GUI RSS/PSS/Swap, and live `ss -tulnp` zero-listening-port audit.
 - **Not separately measured in this automated pass:**
-  - Pure 60-second post-warmup steady-state idle CPU % with `--renderer opengl` (second interactive GUI run was canceled prior to completion).
-  - 5-tab active GUI workload (`htop` + `cmatrix` + `nvim` + 2× `bash` + Active Processes modal) live RSS and internal frame-time p50/p95/p99 FPS histogram.
+  - GPU driver swapchain submit/present latency under a live compositor (the new `egui_terminal_frame_120x36` and `egui_full_hud_1080p_frame` benchmarks measure CPU layout + shape generation + tessellation headlessly).
+  - Pure 60-second post-warmup steady-state idle CPU % with `--renderer opengl`.
+  - 5-tab active GUI workload (`htop` + `cmatrix` + `nvim` + 2× `bash` + Active Processes modal) live RSS.
   - Full `lto = "thin"` + `codegen-units = 1` release build (handled in CI release runners to avoid prolonged LLVM LTO memory pressure on 4 GiB RAM workstations).

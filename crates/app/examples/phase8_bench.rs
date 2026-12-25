@@ -7,21 +7,31 @@
 //! 4. `color_filter_16` — full 16-slot ANSI `colorFilter` pipeline resolution
 //! 5. `layout_solver_matrix` — solving all 6 layout presets across 6 viewport resolutions
 //! 6. `globe_mesh_parse` — parsing all 3,937 ENCOM hex/pent tiles (15,745 triangles)
-//! 7. `fuzzy_search_1000_entries` — prefix-prioritized fuzzy search over 1,000 directory entries
+//! 8. `egui_terminal_frame_120x36` — full headless `egui` terminal layout + tessellation at 1.25× HiDPI
+//! 9. `egui_full_hud_1080p_frame` — full 1920×1080 VERDAMT Obsidian `Command` HUD frame build + tessellation
 
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use egui::{CentralPanel, Frame, RawInput, Rect, Vec2};
 use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use tempfile::tempdir;
-use zerta_core::{LayoutPreset, Theme};
+use zerta_configuration::{AppConfig, ShortcutsConfig};
+use zerta_core::{CursorStyle, LayoutPreset, Theme};
 use zerta_filesystem::{fuzzy_search_entries, match_filename_icon, FsEntry, FsEntryKind};
-use zerta_system_monitor::RamDotDistribution;
+use zerta_network_monitor::NetworkSnapshot;
+use zerta_system_monitor::{
+    CpuSnapshot, HardwareInfo, MemorySnapshot, ProcessEntry, RamDotDistribution, SystemSnapshot,
+};
 use zerta_terminal::{RepaintCallback, SessionSpec, TerminalBackend, TerminalManager};
-use zerta_ui::{parse_globe_mesh, LayoutGeometry, ViewportUnits};
+use zerta_ui::{
+    build_font_definitions, parse_globe_mesh, render_hud, render_terminal_viewport,
+    BootChoreography, HudState, LayoutGeometry, ResolvedVisualTheme, TerminalViewState,
+    ViewportUnits,
+};
 
 struct BenchSummary {
     name: &'static str,
@@ -141,6 +151,7 @@ fn main() {
     });
     let mib_per_sec = (mb_bytes as f64 / (1024.0 * 1024.0)) / (term_res.p50_us / 1_000_000.0);
     term_res.extra = format!("{mib_per_sec:.1} MiB/s (p50)");
+    let bench_term_snapshot = mgr.snapshot(0, CursorStyle::Bar).unwrap();
     mgr.close_all();
     results.push(term_res);
 
@@ -242,6 +253,164 @@ fn main() {
     });
     fuzzy_res.extra = "top-5 over 1,000 entries".to_owned();
     results.push(fuzzy_res);
+
+    // 8. egui_terminal_frame_120x36 (headless CPU render + tessellation at 1.25× fractional HiDPI)
+    let visual_theme = ResolvedVisualTheme::from_theme(&obsidian).unwrap();
+    let (font_defs, _) = build_font_definitions(&obsidian, None);
+    let egui_ctx = egui::Context::default();
+    egui_ctx.set_fonts(font_defs);
+    visual_theme.apply_to_egui(&egui_ctx);
+    let shortcuts = ShortcutsConfig::default();
+    let mut term_view = TerminalViewState::default();
+    let mut frame_clock = 1.0_f64;
+
+    let mut term_render_res = measure("egui_terminal_frame_120x36", 5, 50, || {
+        frame_clock += 1.0 / 60.0;
+        let mut raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(1440.0, 900.0),
+            )),
+            time: Some(frame_clock),
+            ..RawInput::default()
+        };
+        if let Some(vp) = raw.viewports.get_mut(&egui::ViewportId::ROOT) {
+            vp.native_pixels_per_point = Some(1.25);
+        }
+        let mut term_actions = Vec::new();
+        let output = egui_ctx.run_ui(raw, |ui| {
+            CentralPanel::default()
+                .frame(Frame::NONE.fill(visual_theme.light_black))
+                .show(ui, |ui| {
+                    let rect = ui.available_rect_before_wrap();
+                    render_terminal_viewport(
+                        ui,
+                        rect,
+                        Some(&bench_term_snapshot),
+                        &mut term_view,
+                        &visual_theme,
+                        &shortcuts,
+                        15.0,
+                        true,
+                        &mut term_actions,
+                    );
+                });
+        });
+        let meshes = egui_ctx.tessellate(output.shapes, output.pixels_per_point);
+        black_box(meshes.len());
+    });
+    let term_fps = 1_000_000.0 / term_render_res.p50_us.max(1.0);
+    term_render_res.extra = format!(
+        "{:.2} ms/frame p50 (~{term_fps:.0} CPU FPS, 1.25x HiDPI)",
+        term_render_res.p50_us / 1_000.0
+    );
+    results.push(term_render_res);
+
+    // 9. egui_full_hud_1080p_frame (full 1920×1080 VERDAMT Obsidian Command HUD + tessellation)
+    let bench_config = AppConfig::default();
+    let mut hud_state = HudState::new(
+        "Headless Benchmark [CPU]".to_owned(),
+        "UI=saira_medium / saira_light | Terminal=fira_mono".to_owned(),
+        "null".to_owned(),
+        BootChoreography::new(true, "operator".to_owned()),
+        None,
+    );
+    let bench_sys = SystemSnapshot {
+        hardware: HardwareInfo {
+            manufacturer: "Generic".to_owned(),
+            model: "Workstation".to_owned(),
+            chassis: "Laptop".to_owned(),
+            cpu_brand: "Quad-Core x86_64".to_owned(),
+            logical_cores: 4,
+            os_label: "linux".to_owned(),
+        },
+        uptime_secs: 7_260,
+        cpu: CpuSnapshot {
+            per_core_load_pct: vec![22.0, 35.0, 18.0, 29.0],
+            bank_0_avg_pct: 28,
+            bank_1_avg_pct: 23,
+            temp_celsius: Some(54.0),
+            speed_ghz: 2.1,
+            max_speed_ghz: 2.7,
+            total_tasks: 148,
+        },
+        cpu_history: (0..4)
+            .map(|c| {
+                (0..60)
+                    .map(|i| (i as f64 * 0.5, ((i * 7 + c * 13) % 75) as f32))
+                    .collect()
+            })
+            .collect(),
+        sample_clock_secs: 30.0,
+        memory: MemorySnapshot {
+            total_bytes: 4_000_000_000,
+            active_bytes: 1_500_000_000,
+            available_bytes: 2_500_000_000,
+            free_bytes: 900_000_000,
+            swap_total_bytes: 4_000_000_000,
+            swap_used_bytes: 0,
+        },
+        processes: (0..5)
+            .map(|i| ProcessEntry {
+                pid: 1000 + i,
+                name: format!("worker-{i}"),
+                user: "user".to_owned(),
+                cpu_pct: 4.5 - (i as f32 * 0.6),
+                mem_pct: 3.2 - (i as f32 * 0.3),
+                mem_is_pss: true,
+                state: "Run".to_owned(),
+                started_unix_secs: 1_700_000_000,
+                runtime_secs: 3600,
+            })
+            .collect(),
+        ..SystemSnapshot::default()
+    };
+    let bench_net = NetworkSnapshot {
+        selected_iface: Some("wlan0".to_owned()),
+        online: true,
+        traffic_history: (0..60)
+            .map(|i| (i as f64, (i % 9) as f32 * 0.4, (i % 11) as f32 * 0.8))
+            .collect(),
+        sample_clock_secs: 60.0,
+        ..NetworkSnapshot::default()
+    };
+
+    let mut hud_render_res = measure("egui_full_hud_1080p_frame", 5, 40, || {
+        frame_clock += 1.0 / 60.0;
+        let raw = RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                egui::Pos2::ZERO,
+                Vec2::new(1920.0, 1080.0),
+            )),
+            time: Some(frame_clock),
+            ..RawInput::default()
+        };
+        let output = egui_ctx.run_ui(raw, |ui| {
+            CentralPanel::default()
+                .frame(Frame::NONE.fill(visual_theme.light_black))
+                .show(ui, |ui| {
+                    let actions = render_hud(
+                        ui,
+                        &mut hud_state,
+                        &visual_theme,
+                        &bench_config,
+                        &shortcuts,
+                        Some(&bench_term_snapshot),
+                        &bench_sys,
+                        &bench_net,
+                    );
+                    black_box(actions.terminal_actions.len());
+                });
+        });
+        let meshes = egui_ctx.tessellate(output.shapes, output.pixels_per_point);
+        black_box(meshes.len());
+    });
+    let hud_fps = 1_000_000.0 / hud_render_res.p50_us.max(1.0);
+    hud_render_res.extra = format!(
+        "{:.2} ms/frame p50 (~{hud_fps:.0} CPU FPS vs 16.67ms budget)",
+        hud_render_res.p50_us / 1_000.0
+    );
+    results.push(hud_render_res);
 
     println!("ZERTA Phase 8 Microbenchmark Results");
     println!("====================================");

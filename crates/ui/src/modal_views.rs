@@ -789,6 +789,8 @@ pub(crate) fn render_settings_editor_body(
     draft: &mut AppConfig,
     status: &mut Option<String>,
     audio_backend_label: &str,
+    active_fonts_summary: &str,
+    custom_font_keys: &[String],
     actions: &mut Vec<ModalAction>,
 ) {
     let hdr = font_main((1.45 * units.vh).clamp(11.0, 16.0));
@@ -820,6 +822,52 @@ pub(crate) fn render_settings_editor_body(
 
             ui.label(egui::RichText::new("Terminal Font Size").font(lbl.clone()));
             ui.add(egui::Slider::new(&mut draft.term_font_size, 8.0..=36.0).suffix(" px"));
+            ui.end_row();
+
+            ui.label(egui::RichText::new("Terminal Font Family").font(lbl.clone()));
+            let selected_font_label = draft
+                .term_font_family
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("Theme Default")
+                .to_owned();
+            egui::ComboBox::from_id_salt("zerta_cfg_term_font")
+                .selected_text(selected_font_label)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut draft.term_font_family, None, "Theme Default");
+                    ui.selectable_value(
+                        &mut draft.term_font_family,
+                        Some("Fira Mono".to_owned()),
+                        "Fira Mono (bundled)",
+                    );
+                    ui.selectable_value(
+                        &mut draft.term_font_family,
+                        Some("Fira Code".to_owned()),
+                        "Fira Code (bundled)",
+                    );
+                    for key in custom_font_keys {
+                        ui.selectable_value(
+                            &mut draft.term_font_family,
+                            Some(key.clone()),
+                            format!("{key} (custom)"),
+                        );
+                    }
+                });
+            ui.end_row();
+
+            ui.label(egui::RichText::new("Active Typography").font(lbl.clone()));
+            ui.vertical(|ui| {
+                ui.label(
+                    egui::RichText::new(active_fonts_summary)
+                        .font(mono.clone())
+                        .color(theme.text_muted(0.75)),
+                );
+                ui.label(
+                    egui::RichText::new("Place custom .ttf / .otf fonts in ~/.config/zerta/fonts/")
+                        .font(lbl.clone())
+                        .color(theme.text_muted(0.55)),
+                );
+            });
             ui.end_row();
 
             ui.label(egui::RichText::new("Clock Format").font(lbl.clone()));

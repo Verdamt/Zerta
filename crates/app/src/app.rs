@@ -32,9 +32,9 @@ use zerta_terminal::{
     MAX_TERMINAL_TABS,
 };
 use zerta_ui::{
-    build_font_definitions, clamp_16x9_window_size, init_globe_gpu_resources, render_hud,
-    shortcut_key_to_egui, BootChoreography, FilesystemAction, HudActions, HudState, ModalAction,
-    ModalContent, ResolvedVisualTheme, TerminalAction,
+    build_font_definitions_with_override, clamp_16x9_window_size, init_globe_gpu_resources,
+    render_hud, shortcut_key_to_egui, BootChoreography, FilesystemAction, HudActions, HudState,
+    ModalAction, ModalContent, ResolvedVisualTheme, TerminalAction,
 };
 
 /// Startup dependencies handed into [`ZertaApp::new`] inside `eframe`'s `CreationContext`.
@@ -184,7 +184,11 @@ impl ZertaApp {
         );
         tracing::info!(renderer = %renderer_label, "Active wgpu graphics adapter initialized");
 
-        let (font_defs, font_report) = build_font_definitions(&theme, Some(&paths.fonts_dir));
+        let (font_defs, font_report) = build_font_definitions_with_override(
+            &theme,
+            config.term_font_family.as_deref(),
+            Some(&paths.fonts_dir),
+        );
         cc.egui_ctx.set_fonts(font_defs);
         visual_theme.apply_to_egui(&cc.egui_ctx);
 
@@ -196,6 +200,7 @@ impl ZertaApp {
             font_report.custom_fonts_loaded.len()
         );
         tracing::info!(fonts = %fonts_summary, "Registered ZERTA SIL OFL-1.1 typography");
+        let custom_font_keys = font_report.custom_fonts_loaded;
 
         let audio = AudioService::default_for_build(config.audio.clone());
         let audio_backend_label = audio.backend_name().to_owned();
@@ -219,6 +224,7 @@ impl ZertaApp {
             boot,
             emblem_texture,
         );
+        hud.custom_font_keys = custom_font_keys;
 
         // Initialize native 3D WGSL ENCOM Globe GPU pipeline once in CallbackResources
         hud.globe_gpu_ready = cc
@@ -391,6 +397,23 @@ impl ZertaApp {
         }
     }
 
+    fn reload_active_fonts(&mut self, ctx: &egui::Context, theme: &Theme) {
+        let (font_defs, report) = build_font_definitions_with_override(
+            theme,
+            self.config.term_font_family.as_deref(),
+            Some(&self.paths.fonts_dir),
+        );
+        ctx.set_fonts(font_defs);
+        self.hud.active_fonts_summary = format!(
+            "UI={} / {}  |  Terminal={}  (custom={})",
+            report.active_ui_main,
+            report.active_ui_light,
+            report.active_terminal_mono,
+            report.custom_fonts_loaded.len()
+        );
+        self.hud.custom_font_keys = report.custom_fonts_loaded;
+    }
+
     /// Hot-switches the active theme in memory without restarting sessions or recreating the window.
     fn apply_theme_by_name(&mut self, ctx: &egui::Context, name: &str) {
         match load_theme(name, Some(&self.paths.themes_dir)) {
@@ -400,16 +423,7 @@ impl ZertaApp {
                         || new_theme.terminal.font_family != self.active_theme.terminal.font_family;
 
                     if fonts_changed {
-                        let (font_defs, report) =
-                            build_font_definitions(&new_theme, Some(&self.paths.fonts_dir));
-                        ctx.set_fonts(font_defs);
-                        self.hud.active_fonts_summary = format!(
-                            "UI={} / {}  |  Terminal={}  (custom={})",
-                            report.active_ui_main,
-                            report.active_ui_light,
-                            report.active_terminal_mono,
-                            report.custom_fonts_loaded.len()
-                        );
+                        self.reload_active_fonts(ctx, &new_theme);
                     }
 
                     new_visual.apply_to_egui(ctx);
@@ -940,6 +954,8 @@ impl ZertaApp {
                     return;
                 }
                 let theme_changed = new_cfg.theme != self.config.theme;
+                let font_override_changed =
+                    new_cfg.term_font_family != self.config.term_font_family;
                 let net_changed = new_cfg.privacy != self.config.privacy
                     || new_cfg.iface != self.config.iface
                     || new_cfg.experimental_globe_features
@@ -971,6 +987,9 @@ impl ZertaApp {
                 if theme_changed {
                     let t = self.config.theme.clone();
                     self.apply_theme_by_name(ctx, &t);
+                } else if font_override_changed {
+                    let active_theme = self.active_theme.clone();
+                    self.reload_active_fonts(ctx, &active_theme);
                 }
                 let _ = self.audio.trigger(AudioCue::Granted, false, now_ms);
             }

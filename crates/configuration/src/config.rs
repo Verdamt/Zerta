@@ -74,6 +74,8 @@ pub struct AppConfig {
     pub theme: String,
     /// Terminal font size in logical pixels (default: `15.0`).
     pub term_font_size: f32,
+    /// Optional terminal monospace font override (e.g. `"Fira Code"` or a custom font in `~/.config/zerta/fonts/`).
+    pub term_font_family: Option<String>,
     /// Sound effect settings (native audio output requires `--features audio`).
     pub audio: AudioConfig,
     /// Clock 12h/24h format.
@@ -122,6 +124,7 @@ impl Default for AppConfig {
             username: None,
             theme: crate::theme_loader::DEFAULT_THEME_NAME.to_owned(),
             term_font_size: 15.0,
+            term_font_family: None,
             audio: AudioConfig::default(),
             clock_hours: ClockFormat::H24,
             monitor: None,
@@ -154,6 +157,14 @@ impl AppConfig {
             return Err(ConfigError::InvalidValue(
                 "term_font_size must be between 6.0 and 72.0".to_owned(),
             ));
+        }
+        if let Some(ref fam) = self.term_font_family {
+            if fam.len() > 128 || fam.chars().any(char::is_control) {
+                return Err(ConfigError::InvalidValue(
+                    "term_font_family must not contain control characters or exceed 128 bytes"
+                        .to_owned(),
+                ));
+            }
         }
         if !self.audio.volume.is_finite() || !(0.0..=1.0).contains(&self.audio.volume) {
             return Err(ConfigError::InvalidValue(

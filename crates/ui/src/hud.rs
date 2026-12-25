@@ -70,6 +70,7 @@ pub struct HudState {
     pub solid_background: bool,
     pub renderer_label: String,
     pub active_fonts_summary: String,
+    pub custom_font_keys: Vec<String>,
     pub audio_backend_label: String,
     pub modals: ModalManager,
     pub terminal_view: TerminalViewState,
@@ -138,6 +139,7 @@ impl HudState {
             solid_background: false,
             renderer_label,
             active_fonts_summary,
+            custom_font_keys: Vec::new(),
             audio_backend_label,
             modals: ModalManager::default(),
             terminal_view: TerminalViewState::default(),
@@ -275,6 +277,8 @@ pub fn render_hud(
             exclude_threads_from_toplist: config.exclude_threads_from_toplist,
             fs_entries: &state.filesystem.snapshot.entries,
             audio_backend_label: &state.audio_backend_label,
+            active_fonts_summary: &state.active_fonts_summary,
+            custom_font_keys: &state.custom_font_keys,
         },
     ));
 

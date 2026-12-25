@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use zerta_configuration::discover_custom_fonts;
 use zerta_core::Theme;
-use zerta_security::validate_open_file;
+use zerta_security::read_validated_bytes;
 
 /// Embedded SIL OFL-1.1 Saira Medium (default ZERTA UI primary font).
 const SAIRA_MEDIUM_TTF: &[u8] = include_bytes!("../../../assets/fonts/Saira-Medium.ttf");
@@ -59,6 +59,17 @@ pub fn build_font_definitions(
     theme: &Theme,
     custom_fonts_dir: Option<&Path>,
 ) -> (FontDefinitions, LoadedFontsReport) {
+    build_font_definitions_with_override(theme, None, custom_fonts_dir)
+}
+
+/// Builds `egui::FontDefinitions` with an optional user `terminal_font_override` (e.g. from
+/// `config.toml` or Settings modal) taking precedence over the theme's terminal font family.
+#[must_use]
+pub fn build_font_definitions_with_override(
+    theme: &Theme,
+    terminal_font_override: Option<&str>,
+    custom_fonts_dir: Option<&Path>,
+) -> (FontDefinitions, LoadedFontsReport) {
     let mut defs = FontDefinitions::empty();
 
     defs.font_data.insert(
@@ -96,19 +107,28 @@ pub fn build_font_definitions(
         }
     }
 
-    let main_key = resolve_font_key(&theme.typography.font_main, "saira_medium", &defs);
-    let light_key = resolve_font_key(&theme.typography.font_main_light, "saira_light", &defs);
-    let mono_fallback = if theme
-        .terminal
-        .font_family
-        .to_ascii_lowercase()
-        .contains("code")
-    {
+    let main_key = resolve_font_key(
+        &theme.typography.font_main,
+        "saira_medium",
+        &defs,
+        &custom_loaded,
+    );
+    let light_key = resolve_font_key(
+        &theme.typography.font_main_light,
+        "saira_light",
+        &defs,
+        &custom_loaded,
+    );
+    let requested_mono = terminal_font_override
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&theme.terminal.font_family);
+    let mono_fallback = if requested_mono.to_ascii_lowercase().contains("code") {
         "fira_code"
     } else {
         "fira_mono"
     };
-    let mono_key = resolve_font_key(&theme.terminal.font_family, mono_fallback, &defs);
+    let mono_key = resolve_font_key(requested_mono, mono_fallback, &defs, &custom_loaded);
 
     let main_stack = dedup_stack(&[main_key.as_str(), "saira_medium", "fira_mono"]);
     let light_stack = dedup_stack(&[
@@ -145,24 +165,80 @@ fn normalize_font_key(raw: &str) -> String {
     raw.trim().to_ascii_lowercase().replace([' ', '-'], "_")
 }
 
-fn resolve_font_key(requested: &str, default_key: &str, defs: &FontDefinitions) -> String {
+fn compact_font_stem(raw: &str) -> String {
+    let mut tokens: Vec<&str> = raw
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect();
+    while let Some(&last) = tokens.last() {
+        if matches!(
+            last.to_ascii_lowercase().as_str(),
+            "regular" | "medium" | "book" | "normal" | "roman" | "nf" | "nerdfont"
+        ) {
+            tokens.pop();
+        } else {
+            break;
+        }
+    }
+    let mut compact = String::new();
+    for tok in tokens {
+        compact.push_str(&tok.to_ascii_lowercase());
+    }
+    if let Some(stripped) = compact.strip_suffix("nerdfont") {
+        if !stripped.is_empty() {
+            return stripped.to_owned();
+        }
+    }
+    compact
+}
+
+fn resolve_font_key(
+    requested: &str,
+    default_key: &str,
+    defs: &FontDefinitions,
+    custom_loaded: &[String],
+) -> String {
     let norm = normalize_font_key(requested);
     if defs.font_data.contains_key(&norm) {
         return norm;
     }
     // Check common aliases for bundled SIL OFL-1.1 fonts
     match norm.as_str() {
-        "saira" | "saira_medium" | "saira_regular" => "saira_medium".to_owned(),
-        "saira_light" => "saira_light".to_owned(),
-        "fira_mono" | "fira_mono_regular" | "furamono_nf" => "fira_mono".to_owned(),
-        "fira_code" | "fira_code_regular" => "fira_code".to_owned(),
-        _ => default_key.to_owned(),
+        "saira" | "saira_medium" | "saira_regular" => return "saira_medium".to_owned(),
+        "saira_light" => return "saira_light".to_owned(),
+        "fira_mono" | "fira_mono_regular" | "furamono_nf" => return "fira_mono".to_owned(),
+        "fira_code" | "fira_code_regular" => return "fira_code".to_owned(),
+        _ => {}
     }
+
+    // Match user-installed custom fonts tolerating style suffixes (e.g. "JetBrains Mono" -> "jetbrainsmono_regular")
+    let req_compact = compact_font_stem(requested);
+    if !req_compact.is_empty() {
+        if let Some(hit) = custom_loaded
+            .iter()
+            .find(|k| compact_font_stem(k) == req_compact)
+        {
+            return hit.clone();
+        }
+        let mut prefix_matches = custom_loaded
+            .iter()
+            .filter(|k| compact_font_stem(k).starts_with(&req_compact));
+        if let (Some(first), None) = (prefix_matches.next(), prefix_matches.next()) {
+            return first.clone();
+        }
+    }
+
+    default_key.to_owned()
 }
 
 fn load_custom_font_bytes(path: &Path) -> Option<(String, Vec<u8>)> {
-    let validated = validate_open_file(path, MAX_CUSTOM_FONT_BYTES).ok()?;
-    let bytes = std::fs::read(&validated.canonical_path).ok()?;
+    let (_, bytes) = match read_validated_bytes(path, MAX_CUSTOM_FONT_BYTES) {
+        Ok(res) => res,
+        Err(err) => {
+            tracing::warn!(path = %path.display(), error = %err, "Skipping custom font file");
+            return None;
+        }
+    };
     // Minimal OpenType/TrueType magic validation (`\0\x01\0\0`, `OTTO`, `true`, `ttcf`)
     if bytes.len() < 12 {
         return None;
@@ -226,5 +302,17 @@ mod tests {
         assert_eq!(report.active_ui_main, "my_custom_sans");
         assert_eq!(report.custom_fonts_loaded, vec!["my_custom_sans"]);
         assert_eq!(report.skipped_custom_fonts.len(), 1);
+    }
+
+    #[test]
+    fn matches_custom_font_with_style_suffix_and_terminal_override() {
+        let dir = tempdir().unwrap();
+        std::fs::write(dir.path().join("JetBrainsMono-Regular.ttf"), FIRA_MONO_TTF).unwrap();
+
+        let theme = Theme::default_verdamt_obsidian();
+        let (_, report) =
+            build_font_definitions_with_override(&theme, Some("JetBrains Mono"), Some(dir.path()));
+        assert_eq!(report.active_terminal_mono, "jetbrainsmono_regular");
+        assert_eq!(report.custom_fonts_loaded, vec!["jetbrainsmono_regular"]);
     }
 }

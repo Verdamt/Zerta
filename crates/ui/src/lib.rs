@@ -31,8 +31,8 @@ pub use chrome::{
 };
 pub use filesystem_view::{render_filesystem_panel, FilesystemAction, FilesystemViewState};
 pub use fonts::{
-    build_font_definitions, font_light, font_main, font_mono, LoadedFontsReport, FAMILY_LIGHT,
-    FAMILY_MAIN, FAMILY_MONO,
+    build_font_definitions, build_font_definitions_with_override, font_light, font_main, font_mono,
+    LoadedFontsReport, FAMILY_LIGHT, FAMILY_MAIN, FAMILY_MONO,
 };
 pub use globe::{
     init_globe_gpu_resources, map_lat_lon_to_xyz, paint_globe_wgpu, parse_globe_mesh,

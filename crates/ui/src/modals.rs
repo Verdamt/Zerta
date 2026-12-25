@@ -37,6 +37,8 @@ pub struct ModalRenderContext<'a> {
     pub exclude_threads_from_toplist: bool,
     pub fs_entries: &'a [FsEntry],
     pub audio_backend_label: &'a str,
+    pub active_fonts_summary: &'a str,
+    pub custom_font_keys: &'a [String],
 }
 
 /// Duration of the modal close blink animation (`100ms`).
@@ -824,6 +826,8 @@ impl ModalManager {
                                         draft,
                                         status,
                                         rctx.audio_backend_label,
+                                        rctx.active_fonts_summary,
+                                        rctx.custom_font_keys,
                                         &mut actions,
                                     );
                                 }

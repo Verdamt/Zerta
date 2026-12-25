@@ -112,7 +112,71 @@ pub(crate) fn write_atomic(target: &Path, content: &str) -> Result<(), ConfigErr
         }
     })?;
 
+    // Sync parent directory entry so rename durability survives sudden power loss (`M3`).
+    #[cfg(unix)]
+    if let Some(parent) = target.parent() {
+        if let Ok(dir_handle) = std::fs::File::open(parent) {
+            let _ = dir_handle.sync_all();
+        }
+    }
+
     Ok(())
+}
+
+/// Removes orphaned atomic-write `.tmp.<pid>` files left behind by crashed ZERTA processes (`L3`).
+///
+/// Only deletes hidden `*.tmp.<pid>` files in ZERTA's managed directories whose trailing PID
+/// is not the current process and (on Linux) no longer exists in `/proc/<pid>`.
+#[must_use]
+pub fn cleanup_orphan_temp_files(paths: &AppPaths) -> usize {
+    let mut removed = 0usize;
+    let current_pid = std::process::id();
+
+    for dir in [&paths.config_dir, &paths.themes_dir, &paths.data_dir] {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if !meta.file_type().is_file() {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if !name.starts_with('.') {
+                continue;
+            }
+            let Some((_, pid_str)) = name.rsplit_once(".tmp.") else {
+                continue;
+            };
+            let Ok(pid) = pid_str.parse::<u32>() else {
+                continue;
+            };
+            if pid == 0 || pid == current_pid || is_pid_alive(pid) {
+                continue;
+            }
+            if std::fs::remove_file(&path).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+
+    removed
+}
+
+#[cfg(target_os = "linux")]
+fn is_pid_alive(pid: u32) -> bool {
+    Path::new(&format!("/proc/{pid}")).exists()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn is_pid_alive(_pid: u32) -> bool {
+    // Conservative fallback on non-Linux hosts: never delete unless PID status is known.
+    true
 }
 
 #[cfg(test)]
@@ -139,7 +203,32 @@ mod tests {
         assert!(paths.logs_dir.is_dir());
 
         write_atomic(&paths.config_file, "theme = \"verdamt-obsidian\"\n").unwrap();
-        let loaded = std::fs::read_to_string(&paths.config_file).unwrap();
-        assert_eq!(loaded, "theme = \"verdamt-obsidian\"\n");
+        assert_eq!(
+            std::fs::read_to_string(&paths.config_file).unwrap(),
+            "theme = \"verdamt-obsidian\"\n"
+        );
+    }
+
+    #[test]
+    fn cleans_dead_pid_orphan_temp_files_and_preserves_live_pid_and_regular_files() {
+        let dir = tempdir().unwrap();
+        let paths = AppPaths::from_root(dir.path());
+        paths.ensure_directories().unwrap();
+
+        let dead_orphan = paths.config_dir.join(".config.toml.tmp.4194303");
+        let live_temp = paths
+            .config_dir
+            .join(format!(".shortcuts.toml.tmp.{}", std::process::id()));
+        let regular = paths.config_file.clone();
+
+        std::fs::write(&dead_orphan, "stale").unwrap();
+        std::fs::write(&live_temp, "in-flight").unwrap();
+        std::fs::write(&regular, "real").unwrap();
+
+        let removed = cleanup_orphan_temp_files(&paths);
+        assert_eq!(removed, 1);
+        assert!(!dead_orphan.exists());
+        assert!(live_temp.exists());
+        assert!(regular.exists());
     }
 }

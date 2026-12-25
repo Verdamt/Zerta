@@ -25,8 +25,8 @@ use std::sync::Arc;
 use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::EnvFilter;
 use zerta_configuration::{
-    discover_custom_fonts, load_theme_with_fallback, AppConfig, AppPaths, RendererBackend,
-    ShortcutsConfig,
+    cleanup_orphan_temp_files, discover_custom_fonts, load_theme_with_fallback, AppConfig,
+    AppPaths, RendererBackend, ShortcutsConfig,
 };
 use zerta_core::{
     audio::is_audio_feature_compiled, StateDb, BINARY_NAME, PRODUCT_NAME, VERSION, WINDOW_TITLE,
@@ -216,6 +216,14 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Some(root) => AppPaths::from_root(&root),
         None => AppPaths::resolve()?,
     };
+
+    let cleaned_orphans = cleanup_orphan_temp_files(&paths);
+    if cleaned_orphans > 0 {
+        tracing::info!(
+            cleaned_orphans,
+            "Cleaned up orphaned atomic-write temporary files"
+        );
+    }
 
     let mut config = AppConfig::load_or_create(&paths)?;
     if cli.nointro {

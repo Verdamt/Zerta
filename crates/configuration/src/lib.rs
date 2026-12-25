@@ -13,7 +13,7 @@ pub mod theme_loader;
 pub use config::{AppConfig, ClockFormat, MediaConfig, RendererBackend};
 pub use error::ConfigError;
 pub use legacy_import::{import_legacy_theme_json, ImportedTheme};
-pub use paths::AppPaths;
+pub use paths::{cleanup_orphan_temp_files, AppPaths};
 pub use shortcuts::{
     parse_trigger, parse_trigger_key, ParsedTrigger, ShortcutEntry, ShortcutKey, ShortcutKind,
     ShortcutModifiers, ShortcutsConfig, ShortcutsMigrationReport,

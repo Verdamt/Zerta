@@ -1,4 +1,12 @@
-import type { Lang, PageRoute } from '../context/AppContext'
+export type Lang = 'en' | 'id'
+
+export type SectionId =
+  | 'cockpit'
+  | 'subsystems'
+  | 'security'
+  | 'benchmarks'
+  | 'roadmap'
+  | 'download'
 
 export interface BiText {
   en: string
@@ -9,18 +17,20 @@ export function pick(text: BiText, lang: Lang): string {
   return lang === 'id' ? text.id : text.en
 }
 
-export const NAV_COPY: Record<PageRoute, BiText> = {
-  overview: { en: 'Overview', id: 'Ringkasan' },
-  architecture: { en: 'Architecture', id: 'Arsitektur' },
-  features: { en: 'Features', id: 'Fitur' },
-  benchmarks: { en: 'Benchmarks', id: 'Benchmark' },
-  download: { en: 'Download', id: 'Unduh' },
-}
-
-export const PAGE_ORDER: PageRoute[] = [
-  'overview',
-  'architecture',
-  'features',
+export const SECTION_ORDER: SectionId[] = [
+  'cockpit',
+  'subsystems',
+  'security',
   'benchmarks',
+  'roadmap',
   'download',
 ]
+
+export const SECTION_NAV: Record<SectionId, { label: BiText; bus: string }> = {
+  cockpit: { label: { en: 'Cockpit', id: 'Kokpit' }, bus: '00' },
+  subsystems: { label: { en: 'Subsystems', id: 'Subsistem' }, bus: '01' },
+  security: { label: { en: 'Security', id: 'Keamanan' }, bus: '02' },
+  benchmarks: { label: { en: 'Benchmarks', id: 'Benchmark' }, bus: '03' },
+  roadmap: { label: { en: 'Roadmap', id: 'Roadmap' }, bus: '04' },
+  download: { label: { en: 'Download', id: 'Unduh' }, bus: '05' },
+}

@@ -1,6 +1,7 @@
 import type { BiText } from '../i18n/translations'
 
 export interface WorkspaceCrate {
+  code: string
   dir: string
   pkg: string
   role: BiText
@@ -9,85 +10,94 @@ export interface WorkspaceCrate {
 
 export const WORKSPACE_CRATES: WorkspaceCrate[] = [
   {
+    code: 'DIE-01',
     dir: 'crates/app',
     pkg: 'zerta-app',
     role: {
-      en: 'Binary entrypoint (`zerta`), CLI flags, single-instance lock, runtime orchestration, and adversarial integration test suite.',
-      id: 'Entrypoint binary (`zerta`), flag CLI, single-instance lock, orkestrasi runtime, dan suite test integrasi keamanan.',
+      en: 'Binary entrypoint (`zerta`), CLI flags, redacted global panic hook, <1ms DRM/Vulkan pre-probe, single-instance lock, and 1M-iter ANSI fuzz harness.',
+      id: 'Entrypoint binary (`zerta`), flag CLI, panic hook teredaksi, pra-probe DRM/Vulkan <1ms, single-instance lock, dan harness fuzz ANSI 1M iterasi.',
     },
-    highlights: ['clap 4.5', 'eframe 0.38.1', 'flock single-instance'],
+    highlights: ['clap 4.5', 'eframe / wgpu', 'DRM pre-probe'],
   },
   {
+    code: 'DIE-02',
     dir: 'crates/core',
     pkg: 'zerta-core',
     role: {
-      en: 'Shared domain types, 12-op ANSI colorFilter math, RingSeries buffers, SQLite StateDb, and 13-cue AudioService (`--features audio`).',
-      id: 'Tipe domain inti, matematika colorFilter 12-op, RingSeries, SQLite StateDb, dan AudioService 13 cue (`--features audio`).',
+      en: 'Shared domain types, 12-op ANSI colorFilter math, RingSeries buffers, bundled SQLite StateDb (auto-GPU cache & window state), and 13-cue AudioService.',
+      id: 'Tipe domain inti, colorFilter ANSI 12-op, RingSeries, SQLite StateDb bundled (cache auto-GPU & state window), dan AudioService 13 cue.',
     },
-    highlights: ['rusqlite 0.44 bundled', 'rodio 0.23 optional', 'jiff 1.0'],
+    highlights: ['rusqlite bundled', 'rodio optional', 'zero unsafe'],
   },
   {
+    code: 'DIE-03',
     dir: 'crates/security',
     pkg: 'zerta-security',
     role: {
-      en: 'POSIX shell quoting (`cd --`), file/symlink/FIFO/size guards, strict offline-first PrivacyPolicy, URL allowlist, and secret redaction.',
-      id: 'Quoting POSIX (`cd --`), proteksi file/symlink/FIFO/ukuran, PrivacyPolicy offline-first, validasi URL, dan redaksi log.',
+      en: 'POSIX & fish shell quoting (`cd --`), TOCTOU-bounded `read_validated_bytes`, symlink/FIFO guards, strict offline-first `PrivacyPolicy`, and best-effort log redaction.',
+      id: 'Quoting shell POSIX & fish (`cd --`), `read_validated_bytes` anti-TOCTOU, guard symlink/FIFO, `PrivacyPolicy` offline-first, dan redaksi log best-effort.',
     },
-    highlights: ['0 unsafe', 'offline-first policy', 'POSIX round-trip tested'],
+    highlights: ['TOCTOU .take()', 'offline-first', 'fuzz-tested'],
   },
   {
+    code: 'DIE-04',
     dir: 'crates/configuration',
     pkg: 'zerta-configuration',
     role: {
-      en: 'Typed TOML config & 17 terminal-safe shortcuts, 5 curated themes, safe legacy JSON importer, custom font discovery, and atomic writes.',
-      id: 'Konfigurasi TOML & 17 shortcut aman-terminal, 5 tema terkurasi, importer JSON legacy aman, font kustom, dan penyimpanan atomik.',
+      en: 'Typed TOML config & UI-agnostic shortcut parser, conflict-safe legacy migration, 5 curated themes, strict ASCII identifiers, and `0600` fsync atomic writes.',
+      id: 'Konfigurasi TOML & parser shortcut bebas-UI, migrasi legacy anti-konflik, 5 tema terkurasi, validasi identifier ketat, dan tulis atomik `0600` + fsync.',
     },
-    highlights: ['5 curated themes', 'Command & Zen layouts', 'atomic save'],
+    highlights: ['5 curated themes', '0600 atomic + fsync', 'conflict-safe'],
   },
   {
+    code: 'DIE-05',
     dir: 'crates/ui',
     pkg: 'zerta-ui',
     role: {
-      en: 'VERDAMT Obsidian egui/wgpu HUD, collapsible Inspector Rail, Ctrl+Shift+P Command Palette, on-demand 3D WGSL Globe, and <1s boot intro.',
-      id: 'HUD VERDAMT Obsidian egui/wgpu, Inspector Rail lipat, Command Palette Ctrl+Shift+P, Globe 3D WGSL on-demand, dan boot intro <1d.',
+      en: 'VERDAMT Obsidian HUD, fractional HiDPI pixel snapping, wavy undercurl renderer, collapsible Inspector Rail, Command Palette, HUD notice queue, and on-demand 3D WGSL Globe.',
+      id: 'HUD VERDAMT Obsidian, pixel-snapping HiDPI fraksional, render undercurl bergelombang, Inspector Rail lipat, Command Palette, antrean notice HUD, dan Globe 3D WGSL on-demand.',
     },
-    highlights: ['wgpu 30.0', 'on-demand 3D globe', 'Command Palette'],
+    highlights: ['wgpu 3D globe', 'HiDPI snap', 'undercurl'],
   },
   {
+    code: 'DIE-06',
     dir: 'crates/terminal',
     pkg: 'zerta-terminal',
     role: {
-      en: 'In-process 5-tab PTY pool with zero listening network ports, 1,500-line scrollback, SGR/X10 mouse reporting, and direct `/proc` tracking.',
-      id: 'Pool PTY 5 tab in-process tanpa port jaringan (0 TCP/UDP), 1.500 baris scrollback, mouse SGR/X10, dan pelacak `/proc` langsung.',
+      en: 'In-process 5-tab PTY pool (`portable-pty` + `alacritty_terminal`), lock-safe deferred replies, OSC 4/10/11/12 & CSI 14t queries, DECSET 1004 focus, and process-group teardown.',
+      id: 'Pool PTY 5-tab in-process (`portable-pty` + `alacritty_terminal`), balasan PTY bebas-lock, query OSC 4/10/11/12 & CSI 14t, fokus DECSET 1004, dan teardown process-group.',
     },
-    highlights: ['portable-pty 0.9', 'alacritty_terminal 0.26', 'zero ws:// sockets'],
+    highlights: ['0 net ports', 'OSC 4/10/11/12', 'pgrp teardown'],
   },
   {
+    code: 'DIE-07',
     dir: 'crates/system_monitor',
     pkg: 'zerta-system-monitor',
     role: {
-      en: 'Unified Tokio telemetry actor: dual-bank CPU, 440-dot RAM matrix, Swap, DMI hardware, battery, optional DRM/hwmon GPU, and processes.',
-      id: 'Actor telemetri Tokio terpadu: CPU 2-bank, matriks RAM 440-dot, Swap, DMI hardware, baterai, GPU DRM/hwmon, dan proses.',
+      en: 'Non-blocking (`spawn_blocking`) Tokio telemetry actor: dual-bank CPU, 440-dot RAM matrix, Swap, DMI hardware, optional DRM/hwmon GPU, and selective Linux PSS process scans.',
+      id: 'Actor telemetri Tokio non-blocking (`spawn_blocking`): CPU 2-bank, matriks RAM 440-dot, Swap, hardware DMI, GPU DRM/hwmon, dan scan PSS proses Linux selektif.',
     },
-    highlights: ['sysinfo 0.40', '440-dot safe quantizer', '8-col sortable modal'],
+    highlights: ['spawn_blocking', 'Linux PSS / RSS*', '440-dot RAM'],
   },
   {
+    code: 'DIE-08',
     dir: 'crates/network_monitor',
     pkg: 'zerta-network-monitor',
     role: {
-      en: 'Offline-first interface stats, mirrored RX/TX graphs, `/proc/net/tcp*` peer scanner, local `.mmdb` GeoIP, and opt-in rustls/TCP probes.',
-      id: 'Statistik interface offline-first, grafik RX/TX cermin, scanner `/proc/net/tcp*`, GeoIP `.mmdb` lokal, dan probe rustls opsional.',
+      en: 'Offline-first interface stats, visibility-gated `/proc/net/tcp*` peer scanner, local `.mmdb` GeoIP, and opt-in cached-root `rustls` HTTPS / TCP probes.',
+      id: 'Statistik interface offline-first, scanner peer `/proc/net/tcp*` berbasis visibilitas, GeoIP `.mmdb` lokal, dan probe `rustls` HTTPS/TCP opt-in dengan cache root TLS.',
     },
-    highlights: ['rustls 0.23', 'maxminddb 0.34', 'strictly opt-in'],
+    highlights: ['rustls cached roots', 'local .mmdb', 'strictly opt-in'],
   },
   {
+    code: 'DIE-09',
     dir: 'crates/filesystem',
     pkg: 'zerta-filesystem',
     role: {
-      en: 'CWD-synced `notify` watcher, 1,664 SVG icon `resvg` cache, Grid/List/Disks views, FuzzyFinder, hardened Text/Image/SVG/PDF (`hayro`) viewers.',
-      id: 'Watcher `notify` sinkron CWD, cache 1.664 ikon SVG `resvg`, Grid/List/Disks, FuzzyFinder, viewer Text/Image/SVG/PDF (`hayro`) diperkeras.',
+      en: 'CWD-synced `notify` watcher, 10,000-entry bounded directory scans, 1,664 SVG icon `resvg` cache, FuzzyFinder, dirty-confirm Text Editor, 64 MiB Image/SVG & `hayro` PDF viewers.',
+      id: 'Watcher `notify` sinkron CWD, scan direktori berbatas 10.000 entri, cache 1.664 ikon SVG `resvg`, FuzzyFinder, Text Editor berkonfirmasi, serta viewer Image/SVG 64 MiB & PDF `hayro`.',
     },
-    highlights: ['notify 9.0', '64 MiB anti-bomb', 'hayro 0.10 PDF'],
+    highlights: ['10k cap', '64 MiB anti-bomb', 'hayro pure-Rust PDF'],
   },
 ]
 
@@ -104,130 +114,104 @@ export const SECURITY_MITIGATIONS: SecurityMitigation[] = [
     id: 'SEC-REF-01',
     severity: 'Critical',
     legacyIssue: {
-      en: 'Unauthenticated PTY WebSocket bound to `0.0.0.0:3000..3005` with broken `Set.length` check.',
-      id: 'WebSocket PTY tanpa autentikasi di `0.0.0.0:3000..3005` dengan bug cek `Set.length`.',
+      en: 'Unauthenticated PTY WebSocket bound to `0.0.0.0:3000..3005` exposing host shells to LAN peers.',
+      id: 'WebSocket PTY tanpa autentikasi di `0.0.0.0:3000..3005` yang membuka shell host ke jaringan.',
     },
     zertaControl: {
-      en: 'In-process `portable-pty` + `alacritty_terminal`. Zero listening TCP or UDP network ports opened.',
-      id: '`portable-pty` + `alacritty_terminal` langsung di dalam proses. Tanpa port jaringan (0 listener TCP maupun UDP).',
+      en: 'In-process `portable-pty` + `alacritty_terminal` with lock-safe deferred replies and zero listening TCP/UDP network ports.',
+      id: '`portable-pty` + `alacritty_terminal` in-process dengan antrean balasan bebas-lock dan 0 port jaringan (TCP/UDP) yang listening.',
     },
-    verifiedBy: 'security_policy + live ss -tulnp',
+    verifiedBy: 'security_policy + ss -tulnp',
   },
   {
     id: 'SEC-REF-02',
     severity: 'Critical',
     legacyIssue: {
-      en: 'Electron `nodeIntegration: true` + unescaped `innerHTML` & inline `onclick` XSS across file editor & toplist.',
-      id: 'Electron `nodeIntegration: true` + `innerHTML` & `onclick` XSS tanpa sanitasi di editor file & toplist.',
+      en: 'Electron `nodeIntegration: true` + unescaped `innerHTML` & inline `onclick` XSS in file views & toplist.',
+      id: 'Electron `nodeIntegration: true` + `innerHTML` & `onclick` XSS tanpa sanitasi di viewer & toplist.',
     },
     zertaControl: {
-      en: 'Native `egui`/`wgpu` GPU glyph rendering. No DOM, no HTML parser, no JS runtime, no `eval`.',
-      id: 'Rendering glyph GPU native `egui`/`wgpu`. Nol DOM, nol parser HTML, nol runtime JS, nol `eval`.',
+      en: 'Native `egui`/`wgpu` GPU glyph rendering — zero DOM, zero HTML parser, zero JS runtime, and `#![forbid(unsafe_code)]` across all 9 crates.',
+      id: 'Rendering glyph GPU native `egui`/`wgpu` — nol DOM, nol parser HTML, nol runtime JS, dan `#![forbid(unsafe_code)]` di 9/9 crate.',
     },
-    verifiedBy: 'security_policy (hostile HTML filename test)',
+    verifiedBy: 'forbid(unsafe_code) + hostile HTML test',
   },
   {
     id: 'SEC-REF-03',
     severity: 'High',
     legacyIssue: {
-      en: 'Double-quoted shell interpolation `cd "${name}"` enabling `$(...)` and backtick command injection.',
-      id: 'Interpolasi shell kutip ganda `cd "${name}"` yang rentan injeksi `$(...)` dan backtick.',
+      en: 'Double-quoted shell interpolation `cd "${name}"` enabling `$(...)` injection and unsolicited command execution.',
+      id: 'Interpolasi kutip ganda `cd "${name}"` yang rentan injeksi `$(...)` dan eksekusi perintah setengah ketik.',
     },
     zertaControl: {
-      en: 'Strict POSIX single-quoting (`shell_quote_posix`) + `cd --` separator + rejection of `\\n`/`\\r`/`\\0`/`ESC`.',
-      id: 'Single-quoting POSIX ketat (`shell_quote_posix`) + pemisah `cd --` + penolakan `\\n`/`\\r`/`\\0`/`ESC`.',
+      en: 'Strict POSIX/fish single-quoting (`cd --`), control-char rejection, plus fail-closed PTY cursor guard opening detached explorer if shell input is dirty.',
+      id: 'Single-quoting POSIX/fish ketat (`cd --`), tolak karakter kontrol, ditambah fail-closed guard baris PTY agar klik folder tak memicu perintah setengah diketik.',
     },
-    verifiedBy: 'Real `/bin/sh` byte-for-byte round-trip test',
+    verifiedBy: 'Real /bin/sh round-trip + fail-closed matrix',
   },
   {
     id: 'SEC-REF-04',
     severity: 'High',
     legacyIssue: {
-      en: 'End-of-life Electron 12 / Chromium 89 / Node 14 / `pdfjs-dist` with unpatched CVEs.',
-      id: 'Runtime EOL Electron 12 / Chromium 89 / Node 14 / `pdfjs-dist` penuh CVE tidak ditambal.',
+      en: 'End-of-life Electron 12 / Chromium 89 / Node 14 / `pdfjs-dist` carrying unpatched CVEs.',
+      id: 'Runtime EOL Electron 12 / Chromium 89 / Node 14 / `pdfjs-dist` dengan CVE terbuka.',
     },
     zertaControl: {
-      en: 'Current Rust 1.100 ecosystem (`wgpu 30`, `hayro 0.10`, `rusqlite 0.44` bundled SQLite) with automated RustSec audits.',
-      id: 'Ekosistem Rust 1.100 modern (`wgpu 30`, `hayro 0.10`, `rusqlite 0.44` SQLite bundled) + audit RustSec otomatis.',
+      en: 'Modern Rust 1.95+ native toolchain with bundled SQLite, pure-Rust `hayro` PDF, automated `cargo audit` & `cargo deny`, plus 1M-iteration CI ANSI fuzzing.',
+      id: 'Toolchain Rust 1.95+ modern dengan SQLite bundled, PDF pure-Rust `hayro`, `cargo audit` & `cargo deny` otomatis, plus fuzzing ANSI 1 juta iterasi di CI.',
     },
-    verifiedBy: 'cargo audit (0 advisories) + cargo deny',
+    verifiedBy: 'cargo audit (0) + ansi_fuzz CI',
   },
   {
     id: 'SEC-REF-05',
     severity: 'Medium',
     legacyIssue: {
-      en: 'Repeated `/bin/sh` spawning of `ps` and `lsof` every second for CWD and foreground process tracking.',
-      id: 'Spawning `/bin/sh` untuk `ps` dan `lsof` tiap detik demi melacak CWD dan proses foreground.',
+      en: 'TOCTOU file size checks and unbounded `read_dir` / `fs.readFile` hangs on FIFOs, huge dirs, or symlink loops.',
+      id: 'Cek ukuran file TOCTOU serta `read_dir` / `fs.readFile` tanpa batas pada FIFO, folder raksasa, atau loop symlink.',
     },
     zertaControl: {
-      en: 'Direct Linux `/proc/<pid>/cwd`, `/proc/<pid>/stat` (`tpgid`), and `/proc/<tpgid>/comm` readers.',
-      id: 'Pembaca langsung Linux `/proc/<pid>/cwd`, `/proc/<pid>/stat` (`tpgid`), dan `/proc/<tpgid>/comm`.',
+      en: '`read_validated_bytes()` (`File::metadata` + `.take(max + 1)`), 10,000-entry directory cap with truncation banner, 64 MiB anti-bomb cap, and blocked `.desktop`/executable opens.',
+      id: '`read_validated_bytes()` (`File::metadata` + `.take(max + 1)`), batas 10.000 entri direktori + banner jujur, cap gambar 64 MiB, dan blokir eksekusi `.desktop`.',
     },
-    verifiedBy: 'zerta-terminal proc_tracker unit tests',
+    verifiedBy: 'security_policy + TOCTOU swap tests',
   },
   {
     id: 'SEC-REF-06',
     severity: 'Medium',
     legacyIssue: {
-      en: 'Unsolicited external IP calls, TCP pings, GitHub checks, and auto-downloaded GeoLite2 databases.',
-      id: 'Panggilan IP eksternal, TCP ping, cek GitHub, dan auto-download GeoLite2 tanpa izin pengguna.',
+      en: 'Unsolicited external IP calls, TCP pings, update checks, and automatic GeoLite2 downloads on boot.',
+      id: 'Panggilan IP eksternal, TCP ping, cek update, dan unduhan GeoLite2 otomatis saat boot.',
     },
     zertaControl: {
-      en: 'Strict offline-first `PrivacyPolicy`: all probes & lookups disabled by default; local-only `.mmdb` GeoIP.',
-      id: '`PrivacyPolicy` offline-first ketat: seluruh probe mati secara default; GeoIP `.mmdb` hanya file lokal.',
+      en: 'Strict offline-first `PrivacyPolicy` (all outbound probes disabled by default), cached-root opt-in `rustls`, and local-only `.mmdb` GeoIP.',
+      id: '`PrivacyPolicy` offline-first ketat (seluruh probe keluar mati default), `rustls` opt-in ber-cache, dan GeoIP `.mmdb` lokal saja.',
     },
-    verifiedBy: 'foundation_integration + monitoring_integration + --print-privacy-report',
+    verifiedBy: 'monitoring_integration + --print-privacy-report',
   },
   {
     id: 'SEC-REF-07',
     severity: 'Medium',
     legacyIssue: {
-      en: 'Incomplete `_purifyCSS` sanitizer and Node `require()` on user-writable JSON themes.',
-      id: 'Sanitizer `_purifyCSS` tidak lengkap dan pemanggilan `require()` pada JSON tema yang bisa diubah user.',
+      en: 'Repeated `/bin/sh` spawning of `ps`/`lsof`, orphaned PTY grandchild processes, and blocking `Drop` teardown.',
+      id: 'Spawn `/bin/sh` berulang untuk `ps`/`lsof`, proses cucu PTY yatim, dan shutdown blocking.',
     },
     zertaControl: {
-      en: 'Typed TOML themes + 2 declarative `LayoutPreset`s (`Command`, `Zen`); legacy importer strips arbitrary CSS & `@import`.',
-      id: 'Tema TOML bertipe + 2 `LayoutPreset` deklaratif (`Command`, `Zen`); importer legacy membuang CSS & `@import` berbahaya.',
+      en: 'Direct Linux `/proc` tracking, zero-unsafe `rustix` process-group teardown (`SIGHUP`/`SIGTERM`/`SIGKILL`), and parallel `<= 120 ms` multi-tab `close_all()`.',
+      id: 'Pembaca `/proc` langsung, teardown process-group `rustix` bebas-unsafe (`SIGHUP`/`SIGTERM`/`SIGKILL`), dan penutupan paralel 5 tab `<= 120 ms`.',
     },
-    verifiedBy: '5 curated themes + hostile CSS importer test',
+    verifiedBy: 'terminal_lifecycle + pgrp tests',
   },
   {
     id: 'SEC-REF-08',
-    severity: 'Medium',
-    legacyIssue: {
-      en: 'Unbounded `fs.readFile` vulnerable to OOM crashes or UI hangs on FIFOs, circular symlinks, and huge logs.',
-      id: '`fs.readFile` tanpa batas yang rawan OOM atau freeze pada FIFO, symlink melingkar, dan file raksasa.',
-    },
-    zertaControl: {
-      en: 'Pre-read guards reject FIFOs, symlink loops, >10 MiB text, binary files, and block executable/`.desktop` external opens.',
-      id: 'Guard menolak FIFO, loop symlink, teks >10 MiB, file biner, serta memblokir eksekusi script/`.desktop` eksternal.',
-    },
-    verifiedBy: 'security_policy (mkfifo + loop + 10 MiB)',
-  },
-  {
-    id: 'SEC-REF-09',
     severity: 'Low',
     legacyIssue: {
-      en: 'Unconditional overwrite of user themes/keyboards/fonts directories on every boot.',
-      id: 'Menimpa folder tema/keyboard/font pengguna secara paksa pada setiap startup.',
+      en: 'Non-durable config overwrites, raw unredacted crash panics, and permissive identifier strings.',
+      id: 'Penulisan config tidak atomik, crash panic mentah tanpa redaksi, dan validasi identifier longgar.',
     },
     zertaControl: {
-      en: 'Atomic temp-file + rename persistence preserving all user customizations under `~/.config/zerta/`.',
-      id: 'Penyimpanan atomik temp+rename yang menjaga seluruh kustomisasi pengguna di `~/.config/zerta/`.',
+      en: 'Exclusive `0600` temp+rename + parent-dir `fsync` + dead-PID temp cleanup, best-effort redacted panic hook (`LogRedactor`), and strict ASCII identifier validation rejecting bidi overrides.',
+      id: 'Temp eksklusif `0600` + rename + `fsync` direktori + bersih orphan, panic hook teredaksi best-effort (`LogRedactor`), dan validasi identifier ASCII tolak Unicode bidi.',
     },
-    verifiedBy: 'zerta-configuration atomic write tests',
-  },
-  {
-    id: 'SEC-REF-10',
-    severity: 'Low',
-    legacyIssue: {
-      en: 'Missing log secret redaction and weak random IDs.',
-      id: 'Tidak ada redaksi secret pada log dan ID acak lemah.',
-    },
-    zertaControl: {
-      en: 'Structured `tracing` with `LogRedactor` masking tokens, credentials, and sensitive env values.',
-      id: 'Logging terstruktur `tracing` + `LogRedactor` menyamarkan token, kredensial, dan env sensitif.',
-    },
-    verifiedBy: 'zerta-security redaction tests',
+    verifiedBy: 'zerta-configuration + redaction fuzz tests',
   },
 ]

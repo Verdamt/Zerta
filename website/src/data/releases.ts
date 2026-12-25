@@ -1,6 +1,6 @@
 export interface ReleaseAssetInfo {
   name: string
-  sizeBytes: number
+  sizeBytes?: number
   downloadUrl: string
   downloads: number
 }
@@ -17,44 +17,39 @@ export interface ReleaseInfo {
   live: boolean
 }
 
+export const WORKSPACE_VERSION = '0.1.11'
 export const REPO_URL = 'https://github.com/Verdamt/Zerta'
 export const PORTAL_URL = 'https://verdamt.github.io/'
+export const RELEASES_URL = 'https://github.com/Verdamt/Zerta/releases/latest'
 export const RELEASES_API = 'https://api.github.com/repos/Verdamt/Zerta/releases/latest'
-
-export const FALLBACK_SHA256 = {
-  deb: 'b3ad99c8f81afb24674e461e10ae686463edc05f360ce40e3d94c2cca46670e1',
-  tarball: '5483bba6aad6e1ce3153b503d7b9d07f1c368977b050152b87d7247346509979',
-  appimage: 'c60f0ccf41c370fdb9b2140618a5aae940b98c7040f264acce539b4753e776bc',
-}
+export const AUR_DOCS_URL = 'https://github.com/Verdamt/Zerta/tree/main/packaging/aur'
 
 export const FALLBACK_RELEASE: ReleaseInfo = {
-  tag: 'v0.1.3',
-  title: 'ZERTA v0.1.3',
-  releaseUrl: 'https://github.com/Verdamt/Zerta/releases/tag/v0.1.3',
-  publishedAt: '2026-12-23',
+  tag: `v${WORKSPACE_VERSION}`,
+  title: `ZERTA v${WORKSPACE_VERSION}`,
+  releaseUrl: RELEASES_URL,
+  publishedAt: '2026-12-25',
   deb: {
-    name: 'zerta_0.1.3_amd64.deb',
-    sizeBytes: 15_709_166,
-    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.3/zerta_0.1.3_amd64.deb',
+    name: `zerta_${WORKSPACE_VERSION}_amd64.deb`,
+    downloadUrl: `${REPO_URL}/releases/download/v${WORKSPACE_VERSION}/zerta_${WORKSPACE_VERSION}_amd64.deb`,
     downloads: 0,
   },
   tarball: {
-    name: 'zerta-0.1.3-linux-x86_64.tar.gz',
-    sizeBytes: 19_282_793,
-    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.3/zerta-0.1.3-linux-x86_64.tar.gz',
+    name: `zerta-${WORKSPACE_VERSION}-linux-x86_64.tar.gz`,
+    downloadUrl: `${REPO_URL}/releases/download/v${WORKSPACE_VERSION}/zerta-${WORKSPACE_VERSION}-linux-x86_64.tar.gz`,
     downloads: 0,
   },
   appimage: {
-    name: 'zerta-0.1.3-x86_64.AppImage',
-    sizeBytes: 18_856_440,
-    downloadUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.3/zerta-0.1.3-x86_64.AppImage',
+    name: `zerta-${WORKSPACE_VERSION}-x86_64.AppImage`,
+    downloadUrl: `${REPO_URL}/releases/download/v${WORKSPACE_VERSION}/zerta-${WORKSPACE_VERSION}-x86_64.AppImage`,
     downloads: 0,
   },
-  checksumsUrl: 'https://github.com/Verdamt/Zerta/releases/download/v0.1.3/SHA256SUMS.txt',
+  checksumsUrl: `${REPO_URL}/releases/download/v${WORKSPACE_VERSION}/SHA256SUMS.txt`,
   live: false,
 }
 
-export function formatMiB(bytes: number): string {
+export function formatMiB(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '~15–19 MB'
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 

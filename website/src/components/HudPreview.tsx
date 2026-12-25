@@ -1,71 +1,105 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Monitor, ShieldCheck, Terminal } from 'lucide-react'
+import {
+  Command,
+  Maximize2,
+  Minimize2,
+  PanelRightClose,
+  PanelRightOpen,
+  Search,
+  ShieldCheck,
+  Terminal,
+  X,
+} from 'lucide-react'
 import { useApp, ZERTA_THEMES, type ZertaThemeId } from '../context/AppContext'
+import { WORKSPACE_VERSION } from '../data/releases'
 
-type HudTab = 0 | 1 | 2 | 3
+type HudTab = 0 | 1 | 2 | 3 | 4
+type RailTab = 'SYS' | 'GLOBE' | 'FILES' | 'RADAR'
 
-const TAB_DEFS: { label: string; lines: string[] }[] = [
+interface TermLine {
+  text: string
+  tone?: 'prompt' | 'ok' | 'accent' | 'muted' | 'warn' | 'undercurl'
+}
+
+const TAB_DEFS: { label: string; fgProc: string; cwd: string; lines: TermLine[] }[] = [
   {
     label: '01 MAIN',
+    fgProc: 'bash',
+    cwd: '~/.config/zerta',
     lines: [
-      'Welcome to ZERTA v0.1.3 - Rust Native',
-      'verdamt@zerta:~$ zerta --check-config',
-      '  product="ZERTA" version="0.1.3" offline_first=true audio_feature=true',
-      '  theme=verdamt-obsidian layout=Command fonts="Saira Medium / Fira Mono" shortcuts=17',
-      'verdamt@zerta:~$ ss -tulnp | grep zerta',
-      '  (0 listening TCP/UDP network ports — in-process PTY verified)',
+      { text: `ZERTA v${WORKSPACE_VERSION} · VERDAMT Obsidian · 9 Rust Crates · 0 unsafe`, tone: 'accent' },
+      { text: 'user@linux:~$ zerta --check-config', tone: 'prompt' },
+      { text: '  layout=Command  windowed=true  theme=verdamt-obsidian  shortcuts=17', tone: 'muted' },
+      { text: '  drm_preprobe=0.4ms (cached GL)  osc_color_sync=OSC4/10/11/12  decset_1004=on', tone: 'muted' },
+      { text: 'user@linux:~$ ss -tulnp | grep zerta', tone: 'prompt' },
+      { text: '  (0 listening TCP/UDP network ports — in-process PTY verified)', tone: 'ok' },
+      { text: '  diag: wavy undercurl + shifted Alt/Ctrl punctuation active in PTY', tone: 'undercurl' },
     ],
   },
   {
     label: '02 BENCH',
+    fgProc: 'phase8_bench',
+    cwd: '~/Zerta',
     lines: [
-      'verdamt@zerta:~/ZERTA$ cargo run --release --example phase8_bench',
-      '  icon_match_1000_files        p50:    830.55 us   (0.831 us/file)',
-      '  terminal_parse_1mb_ansi      p50: 17,409.31 us   (57.4 MiB/s)',
-      '  egui_terminal_frame_120x36   p50:    210.33 us   (0.21 ms/frame)',
-      '  egui_full_hud_1080p_frame    p50:    747.83 us   (0.75 ms/frame)',
-      '  Live Wayland GUI RSS: 142.8 MiB (0 kB swap) · 9 Rust Crates',
+      { text: 'user@linux:~/Zerta$ cargo run --release --example phase8_bench', tone: 'prompt' },
+      { text: '  egui_terminal_frame_120x36   p50:    210.33 us   (0.21 ms / 1.25x HiDPI)', tone: 'accent' },
+      { text: '  egui_full_hud_1080p_frame    p50:    747.83 us   (0.75 ms / 4.5% 60FPS)', tone: 'accent' },
+      { text: '  terminal_parse_1mb_ansi      p50: 17,409.31 us   (57.4 MiB/s TrueColor)', tone: 'muted' },
+      { text: '  icon_match_1000_files        p50:    830.55 us   (0.831 us/file · 1,664 SVGs)', tone: 'muted' },
+      { text: '  ram_440_update_10k           p50:    341.27 us   (34.1 ns/update)', tone: 'muted' },
+      { text: '  Live Wayland GUI: 142.8 MiB RSS · 137.2 MiB PSS · 0 kB Swap', tone: 'ok' },
     ],
   },
   {
     label: '03 AUDIT',
+    fgProc: 'cargo-test',
+    cwd: '~/Zerta',
     lines: [
-      'verdamt@zerta:~/ZERTA$ cargo test --test security_policy',
-      '  test shell_quoting_round_trips_through_real_posix_sh ... ok',
-      '  test v012_micro_hardening_invariants_hold ... ok',
-      '  test hostile_terminal_escape_stream_stays_bounded ... ok',
-      '  test zero_listening_tcp_and_udp_sockets_live ... ok',
-      '  test workspace_enforces_forbid_unsafe_code_and_strict_zerta_branding ... ok',
+      { text: 'user@linux:~/Zerta$ cargo test --workspace && cargo audit', tone: 'prompt' },
+      { text: '  test workspace_enforces_forbid_unsafe_code ... ok (9/9 crates)', tone: 'ok' },
+      { text: '  test shell_quoting_round_trips_through_posix_sh ... ok', tone: 'ok' },
+      { text: '  test fail_closed_dirty_cursor_opens_detached_explorer ... ok', tone: 'ok' },
+      { text: '  test read_validated_bytes_blocks_toctou_growth ... ok', tone: 'ok' },
+      { text: '  test ansi_fuzz_5k_smoke (CI: 1,000,000 iters) ... ok', tone: 'ok' },
+      { text: '  Result: 149/149 workspace tests (+12 audio) · 0 RustSec advisories', tone: 'accent' },
     ],
   },
   {
-    label: '04 INSTALL',
+    label: '04 PRIVACY',
+    fgProc: 'zerta',
+    cwd: '~',
     lines: [
-      'verdamt@zerta:~$ sudo apt install ./zerta_0.1.3_amd64.deb',
-      '  Setting up zerta (0.1.3) ...',
-      '  Installed /usr/bin/zerta + Hicolor icons (16..512px) + .desktop',
-      'verdamt@zerta:~$ zerta --renderer opengl --windowed',
-      '  Active wgpu adapter: Integrated Mesa OpenGL 4.6 [Gl]',
-      '  Initialized VERDAMT Obsidian HUD + on-demand 3D WGSL Globe',
+      { text: 'user@linux:~$ zerta --print-privacy-report', tone: 'prompt' },
+      { text: '  network_posture          = strict offline-first (0 listening net ports)', tone: 'ok' },
+      { text: '  allow_ping_probe         = false (opt-in TCP 1.1.1.1:80)', tone: 'muted' },
+      { text: '  allow_external_ip_lookup = false (opt-in cached-root rustls HTTPS)', tone: 'muted' },
+      { text: '  allow_update_check       = false (zero boot-time GitHub pings)', tone: 'muted' },
+      { text: '  geoip_db_path            = None  (local user .mmdb only)', tone: 'muted' },
+      { text: '  panic_and_log_redaction  = best-effort LogRedactor enabled', tone: 'accent' },
+    ],
+  },
+  {
+    label: '05 v0.2 SPEC',
+    fgProc: 'less',
+    cwd: '~/Zerta/docs',
+    lines: [
+      { text: 'user@linux:~/Zerta/docs$ ls -1 provenance-model.md policy-format.md attribution.md', tone: 'prompt' },
+      { text: '  [BLUEPRINT ONLY — NOT YET IN v0.1.11 BINARY]', tone: 'warn' },
+      { text: '  v0.2.0: $XDG_RUNTIME_DIR/zerta/ 0600 Unix socket (SO_PEERCRED + HMAC nonce)', tone: 'muted' },
+      { text: '  v0.2.0: Claude Code PreToolUse hook gate (fail-closed in ZERTA, pass-through outside)', tone: 'muted' },
+      { text: '  v0.2.1: 3-signal attribution (PTY + OSC 133 + cgroup v2) + risk-category TOML', tone: 'muted' },
+      { text: '  v0.3.0: Gurita causal provenance graph + unique-file recorder', tone: 'muted' },
+      { text: '  v0.4.0: ADR-001 separate zerta-sensor helper (9 core crates stay 0-unsafe)', tone: 'accent' },
     ],
   },
 ]
 
-const PALETTE_ACTIONS = [
-  { label: 'SYS', hint: 'Telemetry' },
-  { label: 'GLOBE', hint: '3D WGSL' },
-  { label: 'FILES', hint: 'CWD' },
-  { label: 'RADAR', hint: 'Posture' },
-  { label: 'ZEN', hint: 'Ctrl+Shift+Z' },
-  { label: 'RAIL', hint: 'Ctrl+Shift+B' },
-]
-
-const THEME_FILES: { name: string; themeId: ZertaThemeId }[] = [
-  { name: 'verdamt-obsidian.toml', themeId: 'verdamt-obsidian' },
-  { name: 'nord-slate.toml', themeId: 'nord-slate' },
-  { name: 'midnight-amber.toml', themeId: 'midnight-amber' },
-  { name: 'stealth-mono.toml', themeId: 'stealth-mono' },
-  { name: 'crimson-watch.toml', themeId: 'crimson-watch' },
+const THEME_FILES: { name: string; themeId: ZertaThemeId; size: string }[] = [
+  { name: 'verdamt-obsidian.toml', themeId: 'verdamt-obsidian', size: '1.8K' },
+  { name: 'nord-slate.toml', themeId: 'nord-slate', size: '1.7K' },
+  { name: 'midnight-amber.toml', themeId: 'midnight-amber', size: '1.7K' },
+  { name: 'stealth-mono.toml', themeId: 'stealth-mono', size: '1.6K' },
+  { name: 'crimson-watch.toml', themeId: 'crimson-watch', size: '1.8K' },
 ]
 
 function useClockString() {
@@ -79,45 +113,77 @@ function useClockString() {
   return clock
 }
 
-function GlobeCanvas({ accentHex }: { accentHex: string }) {
+function ObsidianGlobeCanvas({
+  accentHex,
+  brightHex,
+  active,
+}: {
+  accentHex: string
+  brightHex: string
+  active: boolean
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
+    if (!active) return
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
-    // Precompute deterministic Fibonacci sphere points (~240 geodesic tiles)
-    const pts: { x: number; y: number; z: number }[] = []
-    const count = 240
+    // Deterministic Fibonacci geodesic sphere echoing ZERTA's 3,937-tile Obsidian Globe
+    const pts: { x: number; y: number; z: number; land: boolean }[] = []
+    const count = 280
     const golden = Math.PI * (3 - Math.sqrt(5))
     for (let i = 0; i < count; i++) {
       const y = 1 - (i / (count - 1)) * 2
       const r = Math.sqrt(Math.max(0, 1 - y * y))
       const theta = golden * i
-      pts.push({ x: Math.cos(theta) * r, y, z: Math.sin(theta) * r })
+      const x = Math.cos(theta) * r
+      const z = Math.sin(theta) * r
+      // Deterministic continent-like density band for crisp visual silhouette
+      const band = Math.sin(theta * 2.1 + y * 3.2) + Math.cos(y * 4.4 - theta * 1.3)
+      pts.push({ x, y, z, land: band > -0.18 })
     }
 
     let raf = 0
-    let angle = 0
+    let angle = 0.4
+    let lastDraw = 0
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    const draw = () => {
+    const draw = (now: number) => {
+      if (document.hidden) {
+        raf = window.requestAnimationFrame(draw)
+        return
+      }
+      if (!reduced && now - lastDraw < 33) {
+        raf = window.requestAnimationFrame(draw)
+        return
+      }
+      lastDraw = now
+
       const w = canvas.width
       const h = canvas.height
       const cx = w / 2
       const cy = h / 2
-      const rad = Math.min(w, h) * 0.4
+      const rad = Math.min(w, h) * 0.41
 
       ctx.clearRect(0, 0, w, h)
 
-      // Subtle latitude ring
+      // Outer rim & spherical graticule rings (v0.1.8 high-contrast globe styling)
       ctx.strokeStyle = accentHex
-      ctx.globalAlpha = 0.16
+      ctx.globalAlpha = 0.22
       ctx.lineWidth = 1
       ctx.beginPath()
       ctx.arc(cx, cy, rad, 0, Math.PI * 2)
+      ctx.stroke()
+
+      ctx.globalAlpha = 0.12
+      ctx.beginPath()
+      ctx.ellipse(cx, cy, rad, rad * 0.34, 0, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.ellipse(cx, cy, rad * 0.45, rad, 0, 0, Math.PI * 2)
       ctx.stroke()
 
       const cosA = Math.cos(angle)
@@ -126,350 +192,833 @@ function GlobeCanvas({ accentHex }: { accentHex: string }) {
       const cosT = Math.cos(tilt)
       const sinT = Math.sin(tilt)
 
-      ctx.fillStyle = accentHex
       for (const p of pts) {
         const rx = p.x * cosA - p.z * sinA
         const rz0 = p.x * sinA + p.z * cosA
         const ry = p.y * cosT - rz0 * sinT
         const rz = p.y * sinT + rz0 * cosT
         const depth = (rz + 1) * 0.5
-        ctx.globalAlpha = 0.1 + depth * 0.72
+        if (!p.land && depth < 0.5) continue
+
+        ctx.fillStyle = depth > 0.72 && p.land ? brightHex : accentHex
+        ctx.globalAlpha = p.land ? 0.16 + depth * 0.72 : 0.08 + depth * 0.14
         const sx = cx + rx * rad
         const sy = cy + ry * rad
-        const size = depth > 0.62 ? 2.1 : 1.35
+        const size = p.land ? (depth > 0.62 ? 2.4 : 1.55) : 1.0
         ctx.fillRect(sx - size * 0.5, sy - size * 0.5, size, size)
       }
 
-      // Orbiting satellite marker
-      const satX = cx + Math.cos(angle * 2.1) * rad * 1.12
-      const satY = cy + Math.sin(angle * 2.1) * rad * 0.42
-      ctx.globalAlpha = 0.9
-      ctx.beginPath()
-      ctx.arc(satX, satY, 2.2, 0, Math.PI * 2)
-      ctx.fill()
+      // 2 Orbiting satellite telemetry pins
+      for (const sat of [
+        { speed: 1.9, tiltMul: 0.4, rMul: 1.13, phase: 0 },
+        { speed: -1.35, tiltMul: -0.58, rMul: 1.09, phase: 2.1 },
+      ]) {
+        const a = angle * sat.speed + sat.phase
+        const sx = cx + Math.cos(a) * rad * sat.rMul
+        const sy = cy + Math.sin(a) * rad * sat.tiltMul
+        ctx.globalAlpha = 0.92
+        ctx.fillStyle = brightHex
+        ctx.beginPath()
+        ctx.arc(sx, sy, 2.2, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.globalAlpha = 1
 
       if (!reduced) {
-        angle += 0.009
+        angle += 0.011
         raf = window.requestAnimationFrame(draw)
       }
     }
 
-    draw()
+    raf = window.requestAnimationFrame(draw)
     return () => window.cancelAnimationFrame(raf)
-  }, [accentHex])
+  }, [accentHex, brightHex, active])
 
-  return <canvas ref={canvasRef} width={180} height={132} className="mx-auto block h-[110px] w-[150px]" />
+  return <canvas ref={canvasRef} width={220} height={156} className="mx-auto block h-[130px] w-[184px]" />
 }
 
 export function HudPreview() {
-  const { lang, theme, setTheme } = useApp()
+  const { lang, theme, themeMeta, setTheme, scrollToSection } = useApp()
   const [activeTab, setActiveTab] = useState<HudTab>(0)
-  const [typed, setTyped] = useState('zerta --renderer opengl')
-  const [blinkKey, setBlinkKey] = useState<string | null>(null)
+  const [railTab, setRailTab] = useState<RailTab>('SYS')
+  const [railOpen, setRailOpen] = useState(true)
+  const [zenMode, setZenMode] = useState(false)
+  const [isFullscreenSim, setIsFullscreenSim] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [paletteQuery, setPaletteQuery] = useState('')
+  const [fsListMode, setFsListMode] = useState(false)
+  const [notice, setNotice] = useState<string | null>(
+    'Auto-GPU cache hit (<1ms DRM pre-probe) · 0 listening net ports',
+  )
   const clock = useClockString()
 
-  const activeHex = useMemo(
-    () => ZERTA_THEMES.find((t) => t.id === theme)?.hex ?? '#c8af7e',
-    [theme],
-  )
+  const showRail = railOpen && !zenMode
+  const activeTabDef = TAB_DEFS[activeTab]
 
-  // Deterministic 440-dot RAM matrix layout (matches ZERTA's 40x11 RAMwatcher)
+  // Deterministic 220-cell (20x11) visual slice of ZERTA's 440-dot RAM matrix
   const ramDots = useMemo(() => {
     const arr: number[] = []
     let seed = 0x5a455254
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 220; i++) {
       seed = (seed * 1664525 + 1013904223) >>> 0
       const v = seed % 100
-      arr.push(v < 36 ? 0.95 : v < 62 ? 0.34 : 0.1)
+      arr.push(v < 34 ? 0.92 : v < 60 ? 0.34 : 0.09)
     }
     return arr
   }, [])
 
-  const handlePaletteClick = (label: string) => {
-    setBlinkKey(label)
-    window.setTimeout(() => setBlinkKey((cur) => (cur === label ? null : cur)), 200)
-    setTyped(`zerta --inspector ${label.toLowerCase()}`)
-    setActiveTab((prev) => (((prev + 1) % 4) as HudTab))
+  const toggleZen = () => {
+    setZenMode((prev) => {
+      const next = !prev
+      setNotice(
+        next
+          ? 'Layout -> Zen (100% terminal · 3D Globe GPU & PSS scans paused)'
+          : 'Layout -> Zerta Command (Inspector Rail active)',
+      )
+      return next
+    })
+  }
+
+  const toggleRail = () => {
+    if (zenMode) {
+      setZenMode(false)
+      setRailOpen(true)
+      setNotice('Exited Zen -> Inspector Rail expanded')
+      return
+    }
+    setRailOpen((prev) => {
+      const next = !prev
+      setNotice(next ? `Inspector Rail opened (${railTab})` : 'Inspector Rail collapsed (terminal expanded)')
+      return next
+    })
+  }
+
+  const toggleFullscreenSim = () => {
+    setIsFullscreenSim((prev) => {
+      const next = !prev
+      setNotice(
+        next
+          ? 'F11 -> Fullscreen mode active (press F11 or WIN anytime)'
+          : 'F11 -> Resizable Windowed mode with native OS titlebar',
+      )
+      return next
+    })
+  }
+
+  const paletteCommands = useMemo(() => {
+    const base = [
+      {
+        id: 'zen',
+        label: zenMode ? 'Layout: Switch to Zerta Command' : 'Layout: Switch to Zen Focus',
+        hint: 'Ctrl+Shift+Z',
+        run: toggleZen,
+      },
+      {
+        id: 'rail',
+        label: showRail ? 'Inspector Rail: Collapse' : 'Inspector Rail: Expand',
+        hint: 'Ctrl+Shift+B',
+        run: toggleRail,
+      },
+      {
+        id: 'rail-sys',
+        label: 'Inspector Tab: SYS (CPU / 440-dot RAM / PSS)',
+        hint: 'Rail',
+        run: () => {
+          setZenMode(false)
+          setRailOpen(true)
+          setRailTab('SYS')
+        },
+      },
+      {
+        id: 'rail-globe',
+        label: 'Inspector Tab: GLOBE (3D WGSL + /proc/net/tcp)',
+        hint: 'Rail',
+        run: () => {
+          setZenMode(false)
+          setRailOpen(true)
+          setRailTab('GLOBE')
+        },
+      },
+      {
+        id: 'rail-files',
+        label: 'Inspector Tab: FILES (CWD + Theme Switcher)',
+        hint: 'Rail',
+        run: () => {
+          setZenMode(false)
+          setRailOpen(true)
+          setRailTab('FILES')
+        },
+      },
+      {
+        id: 'rail-radar',
+        label: 'Inspector Tab: RADAR (Security Cockpit Posture)',
+        hint: 'Rail',
+        run: () => {
+          setZenMode(false)
+          setRailOpen(true)
+          setRailTab('RADAR')
+        },
+      },
+      {
+        id: 'fs',
+        label: 'Window: Toggle Fullscreen / Windowed',
+        hint: 'F11',
+        run: toggleFullscreenSim,
+      },
+      ...ZERTA_THEMES.map((t) => ({
+        id: `theme-${t.id}`,
+        label: `Theme: ${t.label} (${t.id}.toml)`,
+        hint: 'Ctrl+Shift+T',
+        run: () => {
+          setTheme(t.id)
+          setNotice(`Live theme switched -> ${t.id}.toml (zero restart)`)
+        },
+      })),
+      {
+        id: 'download',
+        label: `Jump to Download ZERTA v${WORKSPACE_VERSION}`,
+        hint: '#download',
+        run: () => scrollToSection('download'),
+      },
+    ]
+
+    const q = paletteQuery.trim().toLowerCase()
+    if (!q) return base
+    return base.filter(
+      (c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q),
+    )
+  }, [zenMode, showRail, paletteQuery, setTheme, scrollToSection])
+
+  const lineColor = (tone?: TermLine['tone']) => {
+    switch (tone) {
+      case 'prompt':
+        return 'var(--accent-bright)'
+      case 'accent':
+        return 'var(--accent)'
+      case 'ok':
+        return 'var(--ok)'
+      case 'warn':
+        return 'var(--warn)'
+      case 'undercurl':
+        return 'var(--ink)'
+      default:
+        return 'var(--ink-2)'
+    }
   }
 
   return (
     <div
-      className="overflow-hidden rounded-2xl border"
+      className="relative overflow-hidden rounded-2xl border"
       style={{
         borderColor: 'var(--border-strong)',
-        boxShadow: 'var(--shadow-frame)',
-        backgroundColor: '#06090e',
+        boxShadow: 'var(--shadow-cockpit)',
+        backgroundColor: '#05070b',
       }}
     >
-      {/* Clean Window Title Strip */}
+      {/* Top Metallic IC Pin Strip */}
+      <div className="ic-pin-border-top w-full" />
+
+      {/* Top Tactical Bar (Mirrors real ZERTA v0.1.11 Top Bar) */}
       <div
-        className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 text-[11px]"
-        style={{ backgroundColor: '#0c1015', borderColor: 'var(--border)' }}
+        className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-[11px]"
+        style={{ backgroundColor: '#090c12', borderColor: 'var(--border)' }}
       >
-        <div className="flex items-center gap-2.5">
-          <Monitor className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-          <span className="font-display font-medium tracking-[0.12em]" style={{ color: 'var(--ink)' }}>
-            ZERTA v0.1.3
-          </span>
-          <span className="font-mono text-[10px]" style={{ color: 'var(--muted)' }}>
-            · {theme.toUpperCase()} · 16:9
-          </span>
+        {/* Left: Emblem + 5 Clickable PTY Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="mr-1.5 flex items-center gap-2">
+            <img
+              src="./assets/zerta-emblem-32.png"
+              alt="ZERTA"
+              width={20}
+              height={20}
+              className="h-5 w-5 rounded-[4px] object-contain"
+            />
+            <span
+              className="font-display text-xs font-medium tracking-[0.14em]"
+              style={{ color: 'var(--ink)' }}
+            >
+              ZERTA
+            </span>
+            <span className="hidden font-mono text-[10px] sm:inline" style={{ color: 'var(--muted)' }}>
+              v{WORKSPACE_VERSION}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="PTY Tabs">
+            {TAB_DEFS.map((t, idx) => {
+              const active = activeTab === idx
+              return (
+                <button
+                  key={t.label}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(idx as HudTab)}
+                  className="rounded border px-2 py-0.5 font-mono text-[10px] tracking-[0.06em] transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: active ? 'var(--accent)' : 'rgba(255,255,255,0.02)',
+                    color: active ? '#050609' : 'var(--ink-2)',
+                    borderColor: active ? 'var(--accent)' : 'var(--border)',
+                    fontWeight: active ? 700 : 400,
+                  }}
+                >
+                  {t.label}
+                </button>
+              )
+            })}
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 font-mono text-[10.5px]" style={{ color: 'var(--muted)' }}>
-          <ShieldCheck className="h-3.5 w-3.5" style={{ color: 'var(--ok)' }} />
-          <span>
-            {lang === 'id'
-              ? 'Preview Interaktif Web · Unduh App Native untuk PTY & WGSL Asli'
-              : 'Interactive Web Preview · Download Native App for Real PTY & WGSL'}
+        {/* Right: Clock, 0 Ports, Interactive Command/Rail/Zen/FS/Min Controls */}
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+          <span className="hidden items-center gap-1 rounded border px-2 py-0.5 xl:inline-flex" style={{ borderColor: 'rgba(111, 195, 154, 0.28)', backgroundColor: 'var(--ok-soft)', color: 'var(--ok)' }}>
+            <ShieldCheck className="h-3 w-3" />
+            <span>0 NET PORTS</span>
           </span>
+
+          <span className="tabular hidden px-1.5 sm:inline" style={{ color: 'var(--accent)' }}>
+            {clock}
+          </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPaletteQuery('')
+              setPaletteOpen((v) => !v)
+            }}
+            title="Open Command Palette (Ctrl+Shift+P)"
+            className="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors hover:bg-[var(--subtle)] cursor-pointer"
+            style={{
+              backgroundColor: paletteOpen ? 'var(--accent-soft)' : 'var(--code-bg)',
+              borderColor: paletteOpen ? 'var(--accent)' : 'var(--border)',
+              color: paletteOpen ? 'var(--accent-bright)' : 'var(--ink-2)',
+            }}
+          >
+            <Command className="h-3 w-3" />
+            <span>CMD</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleRail}
+            title="Toggle Inspector Rail (Ctrl+Shift+B)"
+            className="inline-flex items-center gap-1 rounded border px-2 py-0.5 transition-colors hover:bg-[var(--subtle)] cursor-pointer"
+            style={{
+              backgroundColor: showRail ? 'var(--accent-soft)' : 'var(--code-bg)',
+              borderColor: showRail ? 'var(--accent-ring)' : 'var(--border)',
+              color: showRail ? 'var(--accent)' : 'var(--muted)',
+            }}
+          >
+            {showRail ? <PanelRightClose className="h-3 w-3" /> : <PanelRightOpen className="h-3 w-3" />}
+            <span>RAIL</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleZen}
+            title="Toggle Zen Focus Mode (Ctrl+Shift+Z)"
+            className="rounded border px-2 py-0.5 transition-colors hover:bg-[var(--subtle)] cursor-pointer"
+            style={{
+              backgroundColor: zenMode ? 'var(--accent)' : 'var(--code-bg)',
+              borderColor: zenMode ? 'var(--accent)' : 'var(--border)',
+              color: zenMode ? '#050609' : 'var(--ink-2)',
+              fontWeight: zenMode ? 700 : 400,
+            }}
+          >
+            ZEN
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFullscreenSim}
+            title="Toggle Fullscreen / Windowed (F11)"
+            className="hidden items-center gap-1 rounded border px-1.5 py-0.5 transition-colors hover:bg-[var(--subtle)] sm:inline-flex cursor-pointer"
+            style={{
+              backgroundColor: 'var(--code-bg)',
+              borderColor: 'var(--border)',
+              color: 'var(--muted)',
+            }}
+          >
+            {isFullscreenSim ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
+            <span>{isFullscreenSim ? 'FS' : 'WIN'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setNotice('Minimize exits fullscreen cleanly first so Wayland/X11 compositors honor it.')
+            }
+            title="Minimize Window"
+            aria-label="Minimize preview indicator"
+            className="hidden rounded border px-1.5 py-0.5 transition-colors hover:bg-[var(--subtle)] sm:inline-block cursor-pointer"
+            style={{
+              backgroundColor: 'var(--code-bg)',
+              borderColor: 'var(--border)',
+              color: 'var(--muted)',
+            }}
+          >
+            _
+          </button>
         </div>
       </div>
 
-      {/* Main HUD Grid */}
-      <div className="hud-dot-bg p-3 sm:p-4">
-        <div className="grid gap-3 lg:grid-cols-[190px_1fr_190px]">
-          {/* Left Column: SYSTEM */}
+      {/* Main Split Cockpit Workspace (74% Terminal + Collapsible Right Inspector Rail) */}
+      <div className="hud-dot-bg relative p-3 sm:p-4">
+        <div
+          className={`grid min-w-0 gap-3 transition-all ${
+            showRail ? 'lg:grid-cols-[minmax(0,1fr)_310px]' : 'grid-cols-1'
+          }`}
+        >
+          {/* Wide Terminal Viewport with Antique-Gold Corner Brackets */}
           <div
-            className="flex flex-col justify-between gap-3 rounded-lg border p-3"
-            style={{ backgroundColor: 'rgba(10, 14, 19, 0.82)', borderColor: 'rgba(var(--accent-rgb), 0.22)' }}
+            className="hud-corner-frame flex min-h-[290px] min-w-0 flex-col justify-between overflow-hidden rounded-lg border p-3 sm:min-h-[330px] sm:p-4"
+            style={{
+              backgroundColor: 'rgba(6, 8, 13, 0.94)',
+              borderColor: 'rgba(var(--accent-rgb), 0.28)',
+            }}
           >
-            <div>
-              <div className="flex items-center justify-between border-b pb-1 font-display text-[10px] tracking-[0.14em]" style={{ borderColor: 'rgba(var(--accent-rgb), 0.2)', color: 'var(--accent)' }}>
-                <span>PANEL</span>
-                <span>SYSTEM</span>
-              </div>
-              <div className="mt-2.5 text-center font-display text-2xl font-light tracking-[0.12em]" style={{ color: 'var(--accent)' }}>
-                {clock}
-              </div>
-              <div className="mt-2 grid grid-cols-3 gap-1 border-t pt-2 text-center font-mono text-[9.5px]" style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)' }}>
-                <div>
-                  <div style={{ color: 'var(--muted)' }}>TYPE</div>
-                  <div style={{ color: 'var(--ink)' }}>linux</div>
+            <div className="min-w-0">
+              {/* Sub-header inside PTY pane */}
+              <div
+                className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-2 font-mono text-[10px]"
+                style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--muted)' }}
+              >
+                <div className="flex items-center gap-2">
+                  <Terminal className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                  <span style={{ color: 'var(--ink-2)' }}>{activeTabDef.label}</span>
+                  <span>·</span>
+                  <span>cwd: {activeTabDef.cwd}</span>
                 </div>
-                <div>
-                  <div style={{ color: 'var(--muted)' }}>RSS</div>
-                  <div style={{ color: 'var(--ink)' }}>142M</div>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--muted)' }}>SWAP</div>
-                  <div style={{ color: 'var(--ok)' }}>0 kB</div>
+                <div className="flex items-center gap-2">
+                  <span>fg: {activeTabDef.fgProc}</span>
+                  <span style={{ color: 'var(--accent)' }}>
+                    {zenMode ? 'ZEN 100%' : showRail ? 'COMMAND ~74%' : 'EXPANDED 100%'}
+                  </span>
                 </div>
               </div>
-            </div>
 
-            {/* Mini RAM Dot Matrix */}
-            <div>
-              <div className="mb-1.5 flex items-center justify-between font-mono text-[9.5px]" style={{ color: 'var(--muted)' }}>
-                <span>MEMORY MATRIX</span>
-                <span style={{ color: 'var(--accent)' }}>440 DOTS</span>
-              </div>
-              <div className="grid grid-cols-20 gap-[2px]">
-                {ramDots.map((alpha, idx) => (
-                  <span
-                    key={idx}
-                    className="block h-[3.5px] w-[3.5px] rounded-[0.5px]"
-                    style={{ backgroundColor: activeHex, opacity: alpha }}
-                  />
-                ))}
-              </div>
-            </div>
-
-            <div className="border-t pt-2 font-mono text-[9.5px]" style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--ink-2)' }}>
-              <div className="mb-1 flex justify-between" style={{ color: 'var(--muted)' }}>
-                <span>TOP PROCS</span>
-                <span>CPU</span>
-              </div>
-              <div className="flex justify-between">
-                <span>zerta</span>
-                <span style={{ color: 'var(--accent)' }}>1.8%</span>
-              </div>
-              <div className="flex justify-between">
-                <span>bash</span>
-                <span>0.2%</span>
-              </div>
-              <div className="flex justify-between">
-                <span>wgpu-gl</span>
-                <span>0.9%</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Center Column: TERMINAL + MINI KEYBOARD */}
-          <div className="flex flex-col gap-3">
-            <div
-              className="hud-chamfer border p-3"
-              style={{
-                backgroundColor: 'rgba(7, 10, 15, 0.92)',
-                borderColor: 'rgba(var(--accent-rgb), 0.35)',
-              }}
-            >
-              {/* 4 Clickable Tabs */}
-              <div className="mb-2.5 flex flex-wrap gap-1.5 border-b pb-2" style={{ borderColor: 'rgba(var(--accent-rgb), 0.18)' }}>
-                {TAB_DEFS.map((t, i) => {
-                  const isActive = activeTab === i
-                  return (
-                    <button
-                      key={t.label}
-                      type="button"
-                      onClick={() => setActiveTab(i as HudTab)}
-                      className="rounded-sm border px-2.5 py-1 font-display text-[10px] tracking-[0.1em] transition-colors cursor-pointer"
-                      style={{
-                        backgroundColor: isActive ? activeHex : 'transparent',
-                        color: isActive ? '#06090e' : 'var(--accent)',
-                        borderColor: 'rgba(var(--accent-rgb), 0.32)',
-                        fontWeight: isActive ? 600 : 400,
-                      }}
-                    >
-                      {t.label}
-                    </button>
-                  )
-                })}
-              </div>
-
-              {/* Simulated Terminal Lines */}
-              <div className="min-h-[146px] space-y-1 font-mono text-[11px] leading-relaxed sm:text-[11.5px]">
-                {TAB_DEFS[activeTab].lines.map((line, i) => (
+              {/* Terminal Lines */}
+              <div className="max-w-full space-y-1.5 overflow-x-auto pb-1 font-mono text-[10.5px] leading-relaxed sm:text-[12px]">
+                {activeTabDef.lines.map((line, idx) => (
                   <div
-                    key={i}
-                    className="truncate"
-                    style={{
-                      color:
-                        i === 0 || line.includes('verdamt@zerta')
-                          ? 'var(--accent)'
-                          : line.includes('PASS') || line.includes('0 listening')
-                            ? 'var(--ok)'
-                            : 'var(--ink-2)',
-                    }}
+                    key={idx}
+                    className="whitespace-pre"
+                    style={{ color: lineColor(line.tone) }}
                   >
-                    {line}
+                    {line.tone === 'undercurl' ? (
+                      <span>
+                        {'  diag: '}
+                        <span className="term-undercurl">wavy undercurl</span>
+                        {' + shifted Alt/Ctrl punctuation active in PTY'}
+                      </span>
+                    ) : (
+                      line.text
+                    )}
                   </div>
                 ))}
-                <div className="flex items-center gap-1 pt-1" style={{ color: 'var(--accent)' }}>
-                  <Terminal className="h-3 w-3 shrink-0" />
-                  <span>verdamt@zerta:~$</span>
-                  <span style={{ color: 'var(--ink)' }}>{typed}</span>
+
+                <div className="flex items-center gap-1.5 pt-2" style={{ color: 'var(--accent-bright)' }}>
+                  <span>user@linux:{activeTabDef.cwd}$</span>
                   <span
-                    className="inline-block h-3.5 w-1.5 animate-pulse"
-                    style={{ backgroundColor: activeHex }}
+                    className="inline-block h-3.5 w-2 animate-pulse"
+                    style={{ backgroundColor: themeMeta.hex }}
                   />
                 </div>
               </div>
             </div>
 
-            {/* Bottom Interactive Strip: Theme Filesystem + Mini Command Palette */}
-            <div className="grid gap-3 sm:grid-cols-[1fr_1.45fr]">
-              {/* Mini Filesystem Theme Switcher */}
-              <div
-                className="rounded-lg border p-2.5"
-                style={{ backgroundColor: 'rgba(10, 14, 19, 0.82)', borderColor: 'rgba(var(--accent-rgb), 0.2)' }}
-              >
-                <div className="mb-2 flex items-center justify-between font-display text-[9.5px] tracking-[0.12em]" style={{ color: 'var(--muted)' }}>
-                  <span>FILESYSTEM · ~/.config/zerta/themes</span>
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {THEME_FILES.map((tf) => {
-                    const active = theme === tf.themeId
+            {/* Interactive Quick Action Bar inside Terminal */}
+            <div
+              className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 font-mono text-[10px]"
+              style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)' }}
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span style={{ color: 'var(--muted)' }}>
+                  {lang === 'id' ? 'Coba:' : 'Try:'}
+                </span>
+                {[
+                  { label: '--check-config', tab: 0 as HudTab },
+                  { label: 'phase8_bench', tab: 1 as HudTab },
+                  { label: 'cargo test', tab: 2 as HudTab },
+                  { label: 'privacy-report', tab: 3 as HudTab },
+                ].map((cmd) => (
+                  <button
+                    key={cmd.label}
+                    type="button"
+                    onClick={() => setActiveTab(cmd.tab)}
+                    className="rounded border px-2 py-0.5 transition-colors hover:bg-[var(--subtle)] cursor-pointer"
+                    style={{
+                      backgroundColor: activeTab === cmd.tab ? 'var(--accent-soft)' : 'transparent',
+                      borderColor: activeTab === cmd.tab ? 'var(--accent-ring)' : 'var(--border)',
+                      color: activeTab === cmd.tab ? 'var(--accent-bright)' : 'var(--ink-2)',
+                    }}
+                  >
+                    {cmd.label}
+                  </button>
+                ))}
+              </div>
+              <span style={{ color: 'var(--muted)' }}>
+                {lang === 'id' ? 'Preview Web Interaktif · Unduh Native untuk PTY Asli' : 'Interactive Web Preview · Download Native for Real PTY'}
+              </span>
+            </div>
+          </div>
+
+          {/* Collapsible Right Inspector Rail (SYS | GLOBE | FILES | RADAR) */}
+          {showRail && (
+            <div
+              className="flex min-w-0 flex-col justify-between overflow-hidden rounded-lg border p-3"
+              style={{
+                backgroundColor: 'rgba(9, 12, 18, 0.92)',
+                borderColor: 'rgba(var(--accent-rgb), 0.24)',
+              }}
+            >
+              <div>
+                {/* 4 Inspector Rail Tabs */}
+                <div
+                  className="grid grid-cols-4 gap-1 border-b pb-2"
+                  style={{ borderColor: 'rgba(var(--accent-rgb), 0.16)' }}
+                  role="tablist"
+                  aria-label="Inspector Rail Tabs"
+                >
+                  {(['SYS', 'GLOBE', 'FILES', 'RADAR'] as RailTab[]).map((tabName) => {
+                    const selected = railTab === tabName
                     return (
                       <button
-                        key={tf.name}
+                        key={tabName}
                         type="button"
-                        onClick={() => setTheme(tf.themeId)}
-                        className="truncate rounded border px-2 py-1 text-left font-mono text-[10px] transition-colors cursor-pointer"
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => setRailTab(tabName)}
+                        className="rounded border py-1 font-display text-[10px] font-medium tracking-[0.1em] transition-colors cursor-pointer"
                         style={{
-                          backgroundColor: active ? 'var(--accent-soft)' : 'transparent',
-                          borderColor: active ? activeHex : 'rgba(var(--accent-rgb), 0.16)',
-                          color: active ? 'var(--ink)' : 'var(--ink-2)',
+                          backgroundColor: selected ? 'var(--accent-soft)' : 'transparent',
+                          borderColor: selected ? 'var(--accent)' : 'transparent',
+                          color: selected ? 'var(--accent-bright)' : 'var(--muted)',
                         }}
                       >
-                        {tf.name}
+                        {tabName}
                       </button>
                     )
                   })}
                 </div>
-              </div>
 
-              {/* Mini Command Palette Preview */}
-              <div
-                className="rounded-lg border p-2.5"
-                style={{ backgroundColor: 'rgba(10, 14, 19, 0.82)', borderColor: 'rgba(var(--accent-rgb), 0.2)' }}
-              >
-                <div className="mb-2 flex items-center justify-between font-display text-[9.5px] tracking-[0.12em]" style={{ color: 'var(--muted)' }}>
-                  <span>COMMAND PALETTE · Ctrl+Shift+P</span>
-                  <span>ZERTA COMMAND</span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {PALETTE_ACTIONS.map((item) => {
-                    const lit = blinkKey === item.label
-                    return (
+                {/* Rail Content */}
+                <div className="mt-3">
+                  {railTab === 'SYS' && (
+                    <div className="space-y-3 font-mono text-[10px]">
+                      {/* Dual-bank CPU bars */}
+                      <div>
+                        <div className="mb-1 flex justify-between" style={{ color: 'var(--muted)' }}>
+                          <span>CPU DUAL-BANK</span>
+                          <span style={{ color: 'var(--accent)' }}>4.5% BUDGET</span>
+                        </div>
+                        <div className="space-y-1.5">
+                          {[
+                            { name: 'C0', pct: 18 },
+                            { name: 'C1', pct: 12 },
+                          ].map((c) => (
+                            <div key={c.name} className="flex items-center gap-2">
+                              <span className="w-5" style={{ color: 'var(--muted)' }}>{c.name}</span>
+                              <div className="h-1.5 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--subtle)' }}>
+                                <div className="h-full rounded-full" style={{ width: `${c.pct}%`, backgroundColor: 'var(--accent)' }} />
+                              </div>
+                              <span className="tabular w-7 text-right" style={{ color: 'var(--ink-2)' }}>{c.pct}%</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* 440-dot RAM Matrix */}
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between" style={{ color: 'var(--muted)' }}>
+                          <span>RAM MATRIX (440 DOTS)</span>
+                          <span style={{ color: 'var(--ok)' }}>SWAP 0 kB</span>
+                        </div>
+                        <div className="grid grid-cols-20 gap-[2px] rounded border p-1.5" style={{ backgroundColor: '#05070b', borderColor: 'var(--border)' }}>
+                          {ramDots.map((alpha, i) => (
+                            <span
+                              key={i}
+                              className="block h-[3.5px] w-full rounded-[0.5px]"
+                              style={{ backgroundColor: themeMeta.hex, opacity: alpha }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Selective Linux PSS Process Toplist */}
+                      <div className="border-t pt-2" style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)' }}>
+                        <div className="mb-1 flex justify-between" style={{ color: 'var(--muted)' }}>
+                          <span>TOP PROCS (SELECTIVE PSS)</span>
+                          <span>MEM</span>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex justify-between">
+                            <span style={{ color: 'var(--ink)' }}>zerta</span>
+                            <span className="tabular" style={{ color: 'var(--accent)' }}>137.2M PSS</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span style={{ color: 'var(--ink-2)' }}>bash</span>
+                            <span className="tabular" style={{ color: 'var(--ink-2)' }}>4.1M PSS</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span style={{ color: 'var(--ink-2)' }}>wayland-comp</span>
+                            <span className="tabular" style={{ color: 'var(--muted)' }}>38.4M*</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {railTab === 'GLOBE' && (
+                    <div className="space-y-2.5 font-mono text-[10px]">
+                      <div className="flex items-center justify-between" style={{ color: 'var(--muted)' }}>
+                        <span>3D WGSL OBSIDIAN</span>
+                        <span style={{ color: 'var(--accent)' }}>3,937 TILES</span>
+                      </div>
+
+                      <div className="rounded border py-1" style={{ backgroundColor: '#05070b', borderColor: 'var(--border)' }}>
+                        <ObsidianGlobeCanvas
+                          accentHex={themeMeta.hex}
+                          brightHex={themeMeta.brightHex}
+                          active={showRail && railTab === 'GLOBE'}
+                        />
+                      </div>
+
+                      <div className="border-t pt-2" style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)' }}>
+                        <div className="mb-1 flex justify-between" style={{ color: 'var(--muted)' }}>
+                          <span>ACTIVE TCP PEERS (/proc)</span>
+                          <span style={{ color: 'var(--ok)' }}>OFFLINE</span>
+                        </div>
+                        <div className="flex justify-between" style={{ color: 'var(--ink-2)' }}>
+                          <span>127.0.0.1:0</span>
+                          <span style={{ color: 'var(--muted)' }}>LOCAL ONLY</span>
+                        </div>
+                        <div className="mt-0.5 flex justify-between" style={{ color: 'var(--muted)' }}>
+                          <span>GEOIP DB</span>
+                          <span style={{ color: 'var(--accent)' }}>LOCAL .MMDB</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {railTab === 'FILES' && (
+                    <div className="space-y-2.5 font-mono text-[10px]">
+                      <div className="flex items-center justify-between" style={{ color: 'var(--muted)' }}>
+                        <span>~/.config/zerta/themes</span>
+                        <button
+                          type="button"
+                          onClick={() => setFsListMode((v) => !v)}
+                          className="rounded border px-1.5 py-0.5 cursor-pointer"
+                          style={{ borderColor: 'var(--border)', color: 'var(--accent)' }}
+                        >
+                          {fsListMode ? 'LIST' : 'GRID'}
+                        </button>
+                      </div>
+
+                      <div className={fsListMode ? 'space-y-1' : 'grid grid-cols-2 gap-1.5'}>
+                        {THEME_FILES.map((tf) => {
+                          const selected = theme === tf.themeId
+                          return (
+                            <button
+                              key={tf.name}
+                              type="button"
+                              onClick={() => {
+                                setTheme(tf.themeId)
+                                setNotice(`Live theme switched -> ${tf.name}`)
+                              }}
+                              className="flex items-center justify-between gap-1.5 truncate rounded border px-2 py-1.5 text-left transition-colors cursor-pointer"
+                              style={{
+                                backgroundColor: selected ? 'var(--accent-soft)' : '#05070b',
+                                borderColor: selected ? 'var(--accent)' : 'var(--border)',
+                                color: selected ? 'var(--ink)' : 'var(--ink-2)',
+                              }}
+                            >
+                              <span className="truncate">{tf.name}</span>
+                              {fsListMode && <span style={{ color: 'var(--muted)' }}>{tf.size}</span>}
+                            </button>
+                          )
+                        })}
+                      </div>
+
+                      <div className="border-t pt-2 text-[9.5px]" style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--muted)' }}>
+                        <div>{lang === 'id' ? 'Klik file tema untuk ganti aksen live.' : 'Click any theme file to hot-switch accent.'}</div>
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {['1,664 SVGs', '64MiB Img', 'hayro PDF'].map((badge) => (
+                            <span
+                              key={badge}
+                              className="rounded border px-1.5 py-0.5"
+                              style={{ borderColor: 'var(--border)', color: 'var(--ink-2)' }}
+                            >
+                              {badge}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {railTab === 'RADAR' && (
+                    <div className="space-y-2 font-mono text-[10px]">
+                      <div className="mb-1 flex justify-between" style={{ color: 'var(--muted)' }}>
+                        <span>SECURITY COCKPIT POSTURE</span>
+                        <span style={{ color: 'var(--ok)' }}>NOMINAL</span>
+                      </div>
+
+                      {[
+                        { k: 'FG PTY PROCESS', v: activeTabDef.fgProc, c: 'var(--ink)' },
+                        { k: 'SHELL CD GUARD', v: 'FAIL-CLOSED', c: 'var(--ok)' },
+                        { k: 'PASTE FILTER', v: 'ALLOWLIST', c: 'var(--ok)' },
+                        { k: 'LISTENING PORTS', v: '0 TCP / 0 UDP', c: 'var(--ok)' },
+                        { k: 'UNSAFE RUST', v: '0 (9/9 CRATES)', c: 'var(--accent)' },
+                        { k: 'LOG REDACTION', v: 'BEST-EFFORT', c: 'var(--ink-2)' },
+                      ].map((row) => (
+                        <div
+                          key={row.k}
+                          className="flex items-center justify-between rounded border px-2 py-1"
+                          style={{ backgroundColor: '#05070b', borderColor: 'var(--border)' }}
+                        >
+                          <span style={{ color: 'var(--muted)' }}>{row.k}</span>
+                          <span style={{ color: row.c }}>{row.v}</span>
+                        </div>
+                      ))}
+
                       <button
-                        key={item.label}
                         type="button"
-                        onClick={() => handlePaletteClick(item.label)}
-                        className="rounded-[4px] border px-2 py-1.5 text-left font-mono text-[9.5px] transition-colors cursor-pointer"
-                        style={{
-                          backgroundColor: lit ? activeHex : 'rgba(var(--accent-rgb), 0.05)',
-                          color: lit ? '#080b12' : 'var(--accent)',
-                          borderColor: 'rgba(var(--accent-rgb), 0.25)',
+                        onClick={() => {
+                          setPaletteQuery('')
+                          setPaletteOpen(true)
                         }}
+                        className="mt-1 w-full rounded border py-1.5 text-center transition-colors hover:bg-[var(--subtle)] cursor-pointer"
+                        style={{ borderColor: 'var(--accent-ring)', color: 'var(--accent)' }}
                       >
-                        <div className="font-semibold">{item.label}</div>
-                        <div className="text-[8.5px] opacity-75">{item.hint}</div>
+                        Open Command Palette (Ctrl+Shift+P)
                       </button>
-                    )
-                  })}
+                    </div>
+                  )}
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* Right Column: NETWORK & 3D GLOBE */}
-          <div
-            className="flex flex-col justify-between gap-3 rounded-lg border p-3"
-            style={{ backgroundColor: 'rgba(10, 14, 19, 0.82)', borderColor: 'rgba(var(--accent-rgb), 0.22)' }}
-          >
-            <div>
-              <div className="flex items-center justify-between border-b pb-1 font-display text-[10px] tracking-[0.14em]" style={{ borderColor: 'rgba(var(--accent-rgb), 0.2)', color: 'var(--accent)' }}>
-                <span>PANEL</span>
-                <span>NETWORK</span>
-              </div>
-              <div className="mt-2.5 grid grid-cols-2 gap-1.5 font-mono text-[9.5px]">
-                <div>
-                  <div style={{ color: 'var(--muted)' }}>PRIVACY</div>
-                  <div style={{ color: 'var(--ok)' }}>OFFLINE-1ST</div>
-                </div>
-                <div>
-                  <div style={{ color: 'var(--muted)' }}>NET PORTS</div>
-                  <div style={{ color: 'var(--ink)' }}>0 LISTEN</div>
-                </div>
+              <div className="mt-3 border-t pt-2 font-mono text-[9.5px]" style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--muted)' }}>
+                {railTab === 'GLOBE'
+                  ? 'GPU redraws active only on GLOBE tab'
+                  : 'Ctrl+Shift+B toggles Inspector Rail'}
               </div>
             </div>
-
-            <div>
-              <div className="mb-1 flex items-center justify-between font-mono text-[9px]" style={{ color: 'var(--muted)' }}>
-                <span>WORLD VIEW</span>
-                <span>3,937 TILES</span>
-              </div>
-              <GlobeCanvas accentHex={activeHex} />
-            </div>
-
-            <div className="border-t pt-2 font-mono text-[9.5px]" style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)' }}>
-              <div className="flex justify-between" style={{ color: 'var(--muted)' }}>
-                <span>PING PROBE</span>
-                <span>DISABLED</span>
-              </div>
-              <div className="mt-0.5 flex justify-between" style={{ color: 'var(--muted)' }}>
-                <span>EXT IP</span>
-                <span>OPT-IN</span>
-              </div>
-              <div className="mt-0.5 flex justify-between" style={{ color: 'var(--muted)' }}>
-                <span>GEOIP DB</span>
-                <span style={{ color: 'var(--accent)' }}>LOCAL .MMDB</span>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
+
+        {/* Interactive Command Palette Modal Overlay (Ctrl+Shift+P) */}
+        {paletteOpen && (
+          <div
+            className="absolute inset-0 z-20 flex items-start justify-center p-4 pt-8 backdrop-blur-xs"
+            style={{ backgroundColor: 'rgba(4, 6, 10, 0.72)' }}
+            onClick={() => setPaletteOpen(false)}
+          >
+            <div
+              className="w-full max-w-md overflow-hidden rounded-xl border shadow-2xl"
+              style={{
+                backgroundColor: '#0a0d14',
+                borderColor: 'var(--accent-ring)',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-2 border-b px-3.5 py-2.5" style={{ borderColor: 'var(--border)' }}>
+                <Search className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+                <input
+                  type="text"
+                  value={paletteQuery}
+                  onChange={(e) => setPaletteQuery(e.target.value)}
+                  placeholder={lang === 'id' ? 'Ketik perintah, tema, atau tab rail...' : 'Type a command, theme, or rail tab...'}
+                  autoFocus
+                  className="flex-1 bg-transparent font-mono text-xs outline-none"
+                  style={{ color: 'var(--ink)' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setPaletteOpen(false)}
+                  aria-label="Close Command Palette"
+                  className="rounded p-0.5 hover:bg-[var(--subtle)] cursor-pointer"
+                  style={{ color: 'var(--muted)' }}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="max-h-60 overflow-y-auto p-1.5">
+                {paletteCommands.map((cmd) => (
+                  <button
+                    key={cmd.id}
+                    type="button"
+                    onClick={() => {
+                      cmd.run()
+                      setPaletteOpen(false)
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left font-mono text-[11px] transition-colors hover:bg-[var(--subtle)] cursor-pointer"
+                    style={{ color: 'var(--ink)' }}
+                  >
+                    <span>{cmd.label}</span>
+                    <span className="text-[10px]" style={{ color: 'var(--accent)' }}>
+                      {cmd.hint}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Slim Bottom Status Strip (Command) or Compact Floating Pill (Zen) */}
+      {!zenMode ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2 font-mono text-[10px]"
+          style={{ backgroundColor: '#090c12', borderColor: 'var(--border)' }}
+        >
+          <div className="flex flex-wrap items-center gap-3" style={{ color: 'var(--muted)' }}>
+            <span>
+              THEME: <strong style={{ color: 'var(--accent)' }}>{theme}</strong>
+            </span>
+            <span className="hidden sm:inline">9 CRATES · 0 UNSAFE · 149/149 TESTS</span>
+          </div>
+
+          {notice && (
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              title="Click to dismiss notice"
+              className="inline-flex max-w-full items-center gap-1.5 truncate rounded border px-2 py-0.5 transition-colors hover:bg-[var(--subtle)] cursor-pointer"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'var(--accent-ring)',
+                color: 'var(--ink)',
+              }}
+            >
+              <span className="truncate">{notice}</span>
+              <X className="h-3 w-3 shrink-0" style={{ color: 'var(--muted)' }} />
+            </button>
+          )}
+        </div>
+      ) : (
+        notice && (
+          <div
+            className="flex items-center justify-end border-t px-3 py-1.5 font-mono text-[10px]"
+            style={{ backgroundColor: '#07090e', borderColor: 'var(--border)' }}
+          >
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'var(--accent-ring)',
+                color: 'var(--ink)',
+              }}
+            >
+              <span>ZEN · {notice}</span>
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        )
+      )}
     </div>
   )
 }

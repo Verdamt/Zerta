@@ -1,37 +1,43 @@
-import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { MotionConfig } from 'motion/react'
+import { ChipDieBackground } from './components/ChipDieBackground'
 import { Footer } from './components/Footer'
 import { Navbar } from './components/Navbar'
-import { PageFlowNav } from './components/PageFlowNav'
-import { AppProvider, useApp } from './context/AppContext'
-import { ArchitecturePage } from './pages/ArchitecturePage'
-import { BenchmarksPage } from './pages/BenchmarksPage'
-import { DownloadPage } from './pages/DownloadPage'
-import { FeaturesPage } from './pages/FeaturesPage'
-import { OverviewPage } from './pages/OverviewPage'
+import { SiliconBusDivider } from './components/SiliconPrimitives'
+import { AppProvider } from './context/AppContext'
+import { BenchmarksSection } from './sections/BenchmarksSection'
+import { DownloadSection } from './sections/DownloadSection'
+import { HeroCockpitSection } from './sections/HeroCockpitSection'
+import { RoadmapSection } from './sections/RoadmapSection'
+import { SecuritySection } from './sections/SecuritySection'
+import { SubsystemsSection } from './sections/SubsystemsSection'
 
-function PageRouter() {
-  const { page } = useApp()
-
+function FlagshipLayout() {
   return (
     <div className="relative flex min-h-screen flex-col">
+      {/* Persistent Living Silicon Processor Die Background */}
+      <ChipDieBackground />
+
       <Navbar />
-      <AnimatePresence mode="wait">
-        <motion.main
-          key={page}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-          className="flex-1"
-        >
-          {page === 'overview' && <OverviewPage />}
-          {page === 'architecture' && <ArchitecturePage />}
-          {page === 'features' && <FeaturesPage />}
-          {page === 'benchmarks' && <BenchmarksPage />}
-          {page === 'download' && <DownloadPage />}
-          <PageFlowNav />
-        </motion.main>
-      </AnimatePresence>
+
+      <main className="relative z-10 flex-1">
+        <HeroCockpitSection />
+        <SiliconBusDivider busLabel="CLK // SUBSYSTEM BUS" />
+
+        <SubsystemsSection />
+        <SiliconBusDivider busLabel="MEM // SECURITY ISOLATION BUS" />
+
+        <SecuritySection />
+        <SiliconBusDivider busLabel="PERF // TELEMETRY BUS" />
+
+        <BenchmarksSection />
+        <SiliconBusDivider busLabel="NEXT // PROVENANCE HORIZON" />
+
+        <RoadmapSection />
+        <SiliconBusDivider busLabel="PKG // DISTRIBUTION BUS" compact />
+
+        <DownloadSection />
+      </main>
+
       <Footer />
     </div>
   )
@@ -41,7 +47,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <AppProvider>
-        <PageRouter />
+        <FlagshipLayout />
       </AppProvider>
     </MotionConfig>
   )

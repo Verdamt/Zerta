@@ -35,8 +35,9 @@ pub use fonts::{
     LoadedFontsReport, FAMILY_LIGHT, FAMILY_MAIN, FAMILY_MONO,
 };
 pub use globe::{
-    init_globe_gpu_resources, map_lat_lon_to_xyz, paint_globe_wgpu, parse_globe_mesh,
-    resolve_globe_tile_rgb, GlobeFrameParams, GlobeGpuResources, ParsedGlobeMesh, GLOBE_RADIUS,
+    clamp_scissor_rect, init_globe_gpu_resources, map_lat_lon_to_xyz, paint_globe_wgpu,
+    parse_globe_mesh, resolve_globe_tile_rgb, GlobeFrameParams, GlobeGpuResources, ParsedGlobeMesh,
+    GLOBE_RADIUS,
 };
 pub use hud::{render_hud, HudActions, HudNotice, HudNoticeSeverity, HudState, InspectorTab};
 pub use layout::{clamp_16x9_window_size, AspectClass, LayoutGeometry, PanelRect, ViewportUnits};

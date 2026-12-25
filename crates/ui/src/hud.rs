@@ -1451,25 +1451,13 @@ fn render_globe_tab(
                 }
 
                 ui.add_space(6.0);
-                ui.label(
-                    egui::RichText::new(format!("PLOTTED PEERS ({})", net.active_peers.len()))
-                        .font(f_hdr)
-                        .color(theme.accent),
-                );
-                ui.add_space(4.0);
-
-                if net.active_peers.is_empty() {
-                    let note = if config.privacy.is_strictly_offline() {
-                        "Strict offline-first mode active (0 outbound sockets). Load a local GeoIP .mmdb in Settings to plot peer coordinates."
-                    } else {
-                        "No active geolocated peer pins yet."
-                    };
+                if !net.active_peers.is_empty() {
                     ui.label(
-                        egui::RichText::new(note)
-                            .font(f_sub)
-                            .color(theme.text_muted(0.65)),
+                        egui::RichText::new(format!("PLOTTED PEERS ({})", net.active_peers.len()))
+                            .font(f_hdr)
+                            .color(theme.accent),
                     );
-                } else {
+                    ui.add_space(4.0);
                     for peer in net.active_peers.iter().take(24) {
                         ui.horizontal(|ui| {
                             ui.label(
@@ -1492,6 +1480,60 @@ fn render_globe_tab(
                             );
                         });
                     }
+                } else if !net.established_remote_ips.is_empty() {
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "ACTIVE TCP PEERS ({})",
+                            net.established_remote_ips.len()
+                        ))
+                        .font(f_hdr)
+                        .color(theme.accent),
+                    );
+                    ui.add_space(2.0);
+                    ui.label(
+                        egui::RichText::new(
+                            "Detected offline via /proc/net/tcp* · Load local GeoIP .mmdb in Settings to plot globe pins.",
+                        )
+                        .font(f_sub.clone())
+                        .color(theme.text_muted(0.65)),
+                    );
+                    ui.add_space(4.0);
+                    for ip in net.established_remote_ips.iter().take(24) {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new(ip.to_string())
+                                    .font(f_mono.clone())
+                                    .color(theme.text_primary()),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(
+                                        egui::RichText::new("NO .MMDB")
+                                            .font(f_mono.clone())
+                                            .color(theme.text_muted(0.55)),
+                                    );
+                                },
+                            );
+                        });
+                    }
+                } else {
+                    ui.label(
+                        egui::RichText::new("PLOTTED PEERS (0)")
+                            .font(f_hdr)
+                            .color(theme.accent),
+                    );
+                    ui.add_space(4.0);
+                    let note = if config.privacy.is_strictly_offline() {
+                        "Strict offline-first mode active (0 outbound network requests). Load a local GeoIP .mmdb in Settings to plot peer coordinates."
+                    } else {
+                        "No active public ESTABLISHED TCP peers or geolocated pins yet."
+                    };
+                    ui.label(
+                        egui::RichText::new(note)
+                            .font(f_sub)
+                            .color(theme.text_muted(0.65)),
+                    );
                 }
 
                 ui.add_space(8.0);

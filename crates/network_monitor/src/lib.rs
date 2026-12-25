@@ -52,6 +52,9 @@ pub struct NetworkSnapshot {
     pub ping_ms: Option<f32>,
     pub endpoint_geo: Option<GeoCoord>,
     pub active_peers: Vec<PeerGeo>,
+    /// Public `ESTABLISHED` remote peer IPs observed locally via `/proc/net/tcp*` (offline, zero probes).
+    #[serde(default)]
+    pub established_remote_ips: Vec<IpAddr>,
     pub tx_bytes_total: u64,
     pub rx_bytes_total: u64,
     pub tx_mbps: f32,

@@ -257,6 +257,7 @@ async fn run_network_loop(
     let mut cached_external_ip: Option<IpAddr> = None;
     let mut cached_endpoint_geo: Option<GeoCoord> = None;
     let mut cached_peers: Vec<PeerGeo> = Vec::new();
+    let mut cached_remote_ips: Vec<IpAddr> = Vec::new();
     let mut tick: u64 = 0;
 
     let mut interval = tokio::time::interval(Duration::from_secs(1));
@@ -338,6 +339,8 @@ async fn run_network_loop(
                     }
                 }
             }
+            peer_ips.truncate(64);
+            cached_remote_ips = peer_ips.clone();
             cached_peers = if let Some(ref db) = geoip {
                 peer_ips
                     .into_iter()
@@ -357,6 +360,7 @@ async fn run_network_loop(
             ping_ms: cached_ping_ms,
             endpoint_geo: cached_endpoint_geo,
             active_peers: cached_peers.clone(),
+            established_remote_ips: cached_remote_ips.clone(),
             tx_bytes_total: tx_total,
             rx_bytes_total: rx_total,
             tx_mbps,

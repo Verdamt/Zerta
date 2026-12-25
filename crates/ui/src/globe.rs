@@ -488,7 +488,7 @@ impl GlobePaintCallback {
         let proj = wgpu_perspective(50.0_f32.to_radians(), self.aspect.max(0.25), 50.0, 4000.0);
         let mvp = proj * view;
 
-        let global_alpha = if self.params.online { 1.0 } else { 0.30 };
+        let global_alpha = if self.params.online { 1.0 } else { 0.52 };
         let time_ms = self.params.elapsed_secs * 1000.0;
 
         let mut raw = [0.0_f32; 44];
@@ -608,18 +608,42 @@ impl GlobePaintCallback {
             push_seg(tip - u * cap_r, tip + u * cap_r, self.params.pin_rgb, 0.9);
         }
 
-        // Subtle equator reference ring so dark themes retain crisp spherical silhouette
-        let eq_segs = 48;
-        for i in 0..eq_segs {
-            let a0 = (i as f32 / eq_segs as f32) * TAU;
-            let a1 = ((i + 1) as f32 / eq_segs as f32) * TAU;
-            let r = GLOBE_RADIUS * 1.004;
-            push_seg(
-                Vec3::new(r * a0.cos(), 0.0, r * a0.sin()),
-                Vec3::new(r * a1.cos(), 0.0, r * a1.sin()),
-                self.params.tile_base_rgb,
-                0.18,
-            );
+        // Subtle spherical graticule (equator, +/-40° parallels, and 0°/90° meridians)
+        // so dark obsidian themes retain a crisp 3D silhouette and visible orbital motion.
+        let graticule_segs = 48;
+        for &(lat_deg, alpha) in &[(0.0_f32, 0.34_f32), (40.0, 0.18), (-40.0, 0.18)] {
+            let lat_rad = lat_deg.to_radians();
+            let ring_r = GLOBE_RADIUS * 1.005 * lat_rad.cos();
+            let ring_y = GLOBE_RADIUS * 1.005 * lat_rad.sin();
+            for i in 0..graticule_segs {
+                let a0 = (i as f32 / graticule_segs as f32) * TAU;
+                let a1 = ((i + 1) as f32 / graticule_segs as f32) * TAU;
+                push_seg(
+                    Vec3::new(ring_r * a0.cos(), ring_y, ring_r * a0.sin()),
+                    Vec3::new(ring_r * a1.cos(), ring_y, ring_r * a1.sin()),
+                    self.params.tile_base_rgb,
+                    alpha,
+                );
+            }
+        }
+        for &meridian_deg in &[0.0_f32, 90.0_f32] {
+            let lon_rad = meridian_deg.to_radians();
+            let r = GLOBE_RADIUS * 1.005;
+            for i in 0..graticule_segs {
+                let a0 = (i as f32 / graticule_segs as f32) * TAU;
+                let a1 = ((i + 1) as f32 / graticule_segs as f32) * TAU;
+                let p0 = Vec3::new(
+                    r * a0.cos() * lon_rad.cos(),
+                    r * a0.sin(),
+                    r * a0.cos() * lon_rad.sin(),
+                );
+                let p1 = Vec3::new(
+                    r * a1.cos() * lon_rad.cos(),
+                    r * a1.sin(),
+                    r * a1.cos() * lon_rad.sin(),
+                );
+                push_seg(p0, p1, self.params.tile_base_rgb, 0.18);
+            }
         }
 
         verts
@@ -670,20 +694,25 @@ impl CallbackTrait for GlobePaintCallback {
             return;
         }
 
-        render_pass.set_viewport(
-            vp.left_px as f32,
-            vp.top_px as f32,
-            vp.width_px as f32,
-            vp.height_px as f32,
-            0.0,
-            1.0,
-        );
-        render_pass.set_scissor_rect(
-            clip.left_px.max(0) as u32,
-            clip.top_px.max(0) as u32,
-            clip.width_px.max(1) as u32,
-            clip.height_px.max(1) as u32,
-        );
+        let Some((sx, sy, sw, sh)) =
+            clamp_scissor_rect(clip.left_px, clip.top_px, clip.width_px, clip.height_px, info.screen_size_px)
+        else {
+            return;
+        };
+
+        // Clamp viewport inside render target bounds to avoid wgpu OpenGL/Vulkan validation drops
+        let max_w = info.screen_size_px[0] as f32;
+        let max_h = info.screen_size_px[1] as f32;
+        let vx = (vp.left_px as f32).clamp(0.0, (max_w - 1.0).max(0.0));
+        let vy = (vp.top_px as f32).clamp(0.0, (max_h - 1.0).max(0.0));
+        let vw = (vp.width_px as f32).min(max_w - vx);
+        let vh = (vp.height_px as f32).min(max_h - vy);
+        if vw < 1.0 || vh < 1.0 {
+            return;
+        }
+
+        render_pass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+        render_pass.set_scissor_rect(sx, sy, sw, sh);
 
         // Pass 1: 3,937 hex/pent land tiles
         render_pass.set_pipeline(&res.tile_pipeline);
@@ -701,16 +730,47 @@ impl CallbackTrait for GlobePaintCallback {
     }
 }
 
-/// Resolves theme tile color cleanly: when `theme.globe_base` is pure black,
-/// blends toward `theme.accent` for crisp wireframe-tile contrast.
+/// Clamps a pixel-space scissor rectangle strictly inside `screen_size_px` so fractional HiDPI
+/// rounding can never overflow the render target and cause `wgpu` validation to drop the draw pass.
+#[must_use]
+pub fn clamp_scissor_rect(
+    left_px: i32,
+    top_px: i32,
+    width_px: i32,
+    height_px: i32,
+    screen_size_px: [u32; 2],
+) -> Option<(u32, u32, u32, u32)> {
+    if width_px <= 0 || height_px <= 0 || screen_size_px[0] == 0 || screen_size_px[1] == 0 {
+        return None;
+    }
+    let max_x = i64::from(screen_size_px[0]);
+    let max_y = i64::from(screen_size_px[1]);
+    let x0 = i64::from(left_px).clamp(0, max_x);
+    let y0 = i64::from(top_px).clamp(0, max_y);
+    let x1 = (i64::from(left_px) + i64::from(width_px)).clamp(0, max_x);
+    let y1 = (i64::from(top_px) + i64::from(height_px)).clamp(0, max_y);
+    let w = x1 - x0;
+    let h = y1 - y0;
+    if w <= 0 || h <= 0 {
+        return None;
+    }
+    Some((x0 as u32, y0 as u32, w as u32, h as u32))
+}
+
+/// Resolves theme tile color cleanly: whenever `theme.globe_base` is dark (such as all
+/// VERDAMT Obsidian dark themes whose base luma sits around `0.08–0.13` near the panel surface),
+/// blends strongly toward `theme.accent` so the 3,937 land tiles remain unmistakably legible.
 #[must_use]
 pub fn resolve_globe_tile_rgb(theme: &ResolvedVisualTheme) -> [f32; 3] {
     let base = c32_to_rgb_f32(theme.globe_base);
     let accent = c32_to_rgb_f32(theme.accent);
     let luma = base[0] * 0.299 + base[1] * 0.587 + base[2] * 0.114;
-    if luma < 0.08 {
-        // Pure-black dark-base themes: soft accent-tinted wireframe-tile fill
-        [accent[0] * 0.58, accent[1] * 0.58, accent[2] * 0.58]
+    if luma < 0.28 {
+        [
+            (base[0] * 0.22 + accent[0] * 0.72).min(1.0),
+            (base[1] * 0.22 + accent[1] * 0.72).min(1.0),
+            (base[2] * 0.22 + accent[2] * 0.72).min(1.0),
+        ]
     } else {
         base
     }
@@ -788,5 +848,47 @@ mod tests {
         let eq = map_lat_lon_to_xyz(0.0, 0.0, GLOBE_RADIUS);
         assert!((eq.length() - GLOBE_RADIUS).abs() < 1e-2);
         assert!(eq.y.abs() < 1e-2);
+    }
+
+    #[test]
+    fn resolve_globe_tile_rgb_guarantees_visible_contrast_across_all_curated_themes() {
+        for name in zerta_configuration::list_builtin_themes() {
+            let theme = zerta_configuration::load_builtin_theme(name).unwrap();
+            let resolved = ResolvedVisualTheme::from_theme(&theme).unwrap();
+            let tile = resolve_globe_tile_rgb(&resolved);
+            let bg = c32_to_rgb_f32(resolved.light_black);
+            let tile_luma = tile[0] * 0.299 + tile[1] * 0.587 + tile[2] * 0.114;
+            let bg_luma = bg[0] * 0.299 + bg[1] * 0.587 + bg[2] * 0.114;
+            assert!(
+                tile_luma >= 0.30,
+                "theme `{name}` globe tiles too dim to see (luma={tile_luma:.3})"
+            );
+            assert!(
+                tile_luma - bg_luma >= 0.25,
+                "theme `{name}` globe tiles lack separation from panel surface (delta={:.3})",
+                tile_luma - bg_luma
+            );
+        }
+    }
+
+    #[test]
+    fn clamps_scissor_rect_within_screen_bounds_for_hidpi_safety() {
+        assert_eq!(
+            clamp_scissor_rect(100, 50, 300, 200, [1920, 1080]),
+            Some((100, 50, 300, 200))
+        );
+        // Fractional HiDPI rounding 1px past right/bottom edge must clamp cleanly
+        assert_eq!(
+            clamp_scissor_rect(1800, 1000, 125, 85, [1920, 1080]),
+            Some((1800, 1000, 120, 80))
+        );
+        // Negative origin clamps to 0 and trims width
+        assert_eq!(
+            clamp_scissor_rect(-10, -5, 50, 30, [1920, 1080]),
+            Some((0, 0, 40, 25))
+        );
+        // Fully out of bounds returns None
+        assert_eq!(clamp_scissor_rect(2000, 0, 100, 100, [1920, 1080]), None);
+        assert_eq!(clamp_scissor_rect(0, 0, 0, 100, [1920, 1080]), None);
     }
 }

@@ -1,36 +1,43 @@
 @import "tailwindcss";
 
 /* ============================================================================
-   ZERTA · VERDAMT Obsidian Silicon Processor Design System
-   Harmonized with verdamt.github.io (Obsidian & Antique Gold) + 5 Live Themes
-   Living silicon die substrate, precision PCB micro-traces, matte ceramic IC
-   plates, and zero neon slop.
+   ZERTA · VERDAMT Editorial Obsidian & Antique Gold Design System
+   Unified with verdamt.github.io portal DNA (Instrument Serif + Inter + Mono,
+   champagne hairlines, chiaroscuro observatory canvas, machined studio plates,
+   sponsor-style tickers, swipe deck) + ZERTA living silicon processor traces
+   and 5 curated live themes.
    ============================================================================ */
 
 :root {
-  --bg: #050609;
-  --bg-deep: #030407;
-  --surface: #0b0e14;
-  --surface-2: #10141d;
-  --surface-glass: rgba(11, 14, 20, 0.86);
-  --subtle: #151a25;
-  --code-bg: #07090e;
+  --bg: #07080b;
+  --surface: #0d0f14;
+  --surface-2: #12151d;
+  --subtle: #151922;
+  --recessed: #090b0f;
+  --code-bg: #080a10;
 
-  --border: rgba(200, 174, 116, 0.16);
-  --border-strong: rgba(200, 174, 116, 0.36);
-  --border-subtle: rgba(255, 255, 255, 0.065);
+  /* Warm champagne hairlines harmonized with the VERDAMT portal */
+  --border: rgba(200, 174, 116, 0.15);
+  --border-strong: rgba(200, 174, 116, 0.34);
+  --border-subtle: rgba(255, 255, 255, 0.07);
 
-  /* Warm archival ivory & brushed titanium ink */
+  /* Warm archival ivory & limestone ink */
   --ink: #f2efe9;
-  --ink-2: #a9abb0;
-  --muted: #6f7480;
+  --ink-2: #a9a59c;
+  --muted: #706d66;
 
   /* Default VERDAMT Obsidian accent (Antique Gold) */
   --accent: #c8ae74;
-  --accent-bright: #e4ce9c;
+  --accent-bright: #e3ce9d;
   --accent-rgb: 200, 174, 116;
-  --accent-soft: rgba(200, 174, 116, 0.11);
-  --accent-ring: rgba(200, 174, 116, 0.34);
+  --accent-soft: rgba(200, 174, 116, 0.1);
+  --accent-ring: rgba(200, 174, 116, 0.36);
+
+  /* Alias tokens matching VERDAMT portal */
+  --gold: var(--accent);
+  --gold-bright: var(--accent-bright);
+  --gold-soft: var(--accent-soft);
+  --gold-ring: var(--accent-ring);
 
   --ok: #6fc39a;
   --ok-soft: rgba(111, 195, 154, 0.12);
@@ -40,28 +47,27 @@
   --danger-soft: rgba(224, 88, 88, 0.12);
 
   --btn-bg: #f2efe9;
-  --btn-fg: #050609;
+  --btn-fg: #07080b;
 
-  --shadow-ic:
+  --shadow-plate:
     0 1px 0 rgba(255, 248, 232, 0.045) inset,
-    0 20px 44px -26px rgba(0, 0, 0, 0.9);
-  --shadow-ic-hover:
-    0 1px 0 rgba(var(--accent-rgb), 0.22) inset,
-    0 24px 54px -22px rgba(0, 0, 0, 0.95);
-  --shadow-cockpit:
-    0 34px 90px -28px rgba(0, 0, 0, 0.96),
-    0 0 0 1px rgba(var(--accent-rgb), 0.2),
-    0 0 60px -30px rgba(var(--accent-rgb), 0.22);
+    0 24px 52px -28px rgba(0, 0, 0, 0.88);
+  --shadow-plate-hover:
+    0 1px 0 rgba(var(--accent-rgb), 0.18) inset,
+    0 30px 62px -24px rgba(0, 0, 0, 0.94);
+  --shadow-frame:
+    0 34px 84px -26px rgba(0, 0, 0, 0.96),
+    0 0 0 1px rgba(var(--accent-rgb), 0.16);
 }
 
 :root[data-theme="nord-slate"] {
   --accent: #88c0d0;
-  --accent-bright: #b2dce7;
+  --accent-bright: #b5dfea;
   --accent-rgb: 136, 192, 208;
   --accent-soft: rgba(136, 192, 208, 0.11);
-  --accent-ring: rgba(136, 192, 208, 0.34);
+  --accent-ring: rgba(136, 192, 208, 0.36);
   --border: rgba(136, 192, 208, 0.16);
-  --border-strong: rgba(136, 192, 208, 0.36);
+  --border-strong: rgba(136, 192, 208, 0.34);
 }
 
 :root[data-theme="midnight-amber"] {
@@ -69,19 +75,19 @@
   --accent-bright: #f2c484;
   --accent-rgb: 224, 164, 88;
   --accent-soft: rgba(224, 164, 88, 0.11);
-  --accent-ring: rgba(224, 164, 88, 0.34);
+  --accent-ring: rgba(224, 164, 88, 0.36);
   --border: rgba(224, 164, 88, 0.16);
-  --border-strong: rgba(224, 164, 88, 0.36);
+  --border-strong: rgba(224, 164, 88, 0.34);
 }
 
 :root[data-theme="stealth-mono"] {
-  --accent: #c4cdd6;
+  --accent: #c2cbd4;
   --accent-bright: #e5ecf2;
-  --accent-rgb: 196, 205, 214;
-  --accent-soft: rgba(196, 205, 214, 0.1);
-  --accent-ring: rgba(196, 205, 214, 0.32);
-  --border: rgba(196, 205, 214, 0.15);
-  --border-strong: rgba(196, 205, 214, 0.32);
+  --accent-rgb: 194, 203, 212;
+  --accent-soft: rgba(194, 203, 212, 0.1);
+  --accent-ring: rgba(194, 203, 212, 0.34);
+  --border: rgba(194, 203, 212, 0.15);
+  --border-strong: rgba(194, 203, 212, 0.32);
 }
 
 :root[data-theme="crimson-watch"] {
@@ -89,9 +95,9 @@
   --accent-bright: #f48989;
   --accent-rgb: 224, 88, 88;
   --accent-soft: rgba(224, 88, 88, 0.11);
-  --accent-ring: rgba(224, 88, 88, 0.35);
+  --accent-ring: rgba(224, 88, 88, 0.36);
   --border: rgba(224, 88, 88, 0.18);
-  --border-strong: rgba(224, 88, 88, 0.38);
+  --border-strong: rgba(224, 88, 88, 0.36);
 }
 
 @layer base {
@@ -124,11 +130,28 @@
     color: var(--ink);
   }
 
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--ink);
+  }
+
   code,
   pre,
   kbd,
   .font-mono {
-    font-family: "Fira Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-family: "JetBrains Mono", "Fira Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  .font-editorial {
+    font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+    letter-spacing: -0.015em;
+  }
+
+  .font-display {
+    font-family: "Saira", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: 0.02em;
   }
 
   .tabular {
@@ -141,136 +164,218 @@
   }
 }
 
-.font-display {
-  font-family: "Saira", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  letter-spacing: 0.015em;
-}
+/* ============================================================================
+   Portal-Grade Surfaces: Chiaroscuro Observatory Canvas + Silicon Plates
+   ============================================================================ */
 
-/* Matte Ceramic / Silicon IC Package Card */
-.ic-card {
+.hero-architectural {
   position: relative;
-  background-color: var(--surface-glass);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-ic);
-  transition:
-    border-color 200ms ease,
-    box-shadow 220ms ease,
-    background-color 200ms ease,
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  background-color: var(--bg);
 }
 
-.ic-card::before {
-  content: "";
+.projects-myth-section {
+  position: relative;
+  background:
+    radial-gradient(ellipse 86% 42% at 50% 0%, rgba(16, 28, 56, 0.52) 0%, transparent 62%),
+    linear-gradient(180deg, #070d1b 0%, #060a14 48%, #050811 100%);
+}
+
+.projects-blueprint-grid {
   pointer-events: none;
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.032) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 72px 72px;
+  -webkit-mask-image:
+    linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%),
+    linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, transparent 0%, #000 3%, #000 97%, transparent 100%),
+    linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-composite: intersect;
+}
+
+/* Machined Architectural Studio Plate (verbatim VERDAMT portal craft) */
+.studio-plate {
+  position: relative;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-plate);
+  transition:
+    border-color 240ms ease,
+    box-shadow 240ms ease,
+    background-color 240ms ease;
+}
+
+.studio-plate::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: 14%;
+  left: 14%;
+  height: 1px;
+  pointer-events: none;
   background: linear-gradient(
-    180deg,
-    rgba(var(--accent-rgb), 0.055) 0%,
-    transparent 34%
-  );
-  opacity: 0.8;
-}
-
-.ic-card:hover {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-ic-hover);
-}
-
-/* Subtle metallic contact-pin strip on flagship die plates */
-.ic-pin-border-top {
-  background-image: repeating-linear-gradient(
     90deg,
-    rgba(var(--accent-rgb), 0.38) 0 4px,
-    transparent 4px 12px
+    transparent 0%,
+    rgba(var(--accent-rgb), 0.42) 50%,
+    transparent 100%
   );
-  height: 2px;
-  opacity: 0.55;
+  opacity: 0.7;
+  transition: opacity 260ms ease;
 }
 
-/* Precision HUD corner bracket decoration for the active terminal viewport */
-.hud-corner-frame {
+.studio-plate:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-plate-hover);
+}
+
+.studio-plate:hover::before {
+  opacity: 1;
+}
+
+.project-showcase-plate {
+  background-color: rgba(7, 11, 21, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.12) inset,
+    0 -1px 0 rgba(2, 4, 8, 0.96) inset,
+    0 0 0 1px rgba(2, 4, 8, 0.86),
+    0 32px 68px -22px rgba(2, 4, 8, 0.98);
+}
+
+.project-showcase-plate::before {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.2) 22%,
+    rgba(255, 255, 255, 0.5) 50%,
+    rgba(255, 255, 255, 0.2) 78%,
+    transparent 100%
+  );
+  opacity: 0.78;
+}
+
+.project-showcase-plate:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+/* Pointer-reactive brushed warm sheen */
+.spotlight-surface {
   position: relative;
 }
 
-.hud-corner-frame::before,
-.hud-corner-frame::after {
+.spotlight-surface::after {
   content: "";
-  pointer-events: none;
   position: absolute;
-  width: 11px;
-  height: 11px;
-  border-color: var(--accent);
-  opacity: 0.72;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 320ms ease;
+  background: radial-gradient(
+    420px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(var(--accent-rgb), 0.065),
+    transparent 65%
+  );
 }
 
-.hud-corner-frame::before {
+.spotlight-surface:hover::after {
+  opacity: 1;
+}
+
+/* Precision Observatory Crest Frame with 4 Gold Corner Ticks */
+.crest-frame {
+  position: relative;
+  background-color: rgba(11, 13, 19, 0.9);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-frame);
+}
+
+.crest-frame::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: 18%;
+  left: 18%;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(var(--accent-rgb), 0.5) 50%,
+    transparent 100%
+  );
+}
+
+.crest-corner {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  opacity: 0.82;
+}
+
+.crest-corner-tl {
   top: -1px;
   left: -1px;
   border-top: 1.5px solid var(--accent);
   border-left: 1.5px solid var(--accent);
 }
 
-.hud-corner-frame::after {
+.crest-corner-tr {
+  top: -1px;
   right: -1px;
-  bottom: -1px;
+  border-top: 1.5px solid var(--accent);
   border-right: 1.5px solid var(--accent);
+}
+
+.crest-corner-bl {
+  bottom: -1px;
+  left: -1px;
   border-bottom: 1.5px solid var(--accent);
+  border-left: 1.5px solid var(--accent);
 }
 
-/* Subtle etched dot substrate inside cockpit panels */
-.hud-dot-bg {
-  background-color: #05070b;
-  background-image:
-    radial-gradient(rgba(var(--accent-rgb), 0.13) 1px, transparent 1px),
-    linear-gradient(to right, rgba(var(--accent-rgb), 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(var(--accent-rgb), 0.03) 1px, transparent 1px);
-  background-size: 16px 16px, 48px 48px, 48px 48px;
+.crest-corner-br {
+  bottom: -1px;
+  right: -1px;
+  border-bottom: 1.5px solid var(--accent);
+  border-right: 1.5px solid var(--accent);
 }
 
-/* Wavy undercurl showcase (v0.1.11 terminal feature) */
-.term-undercurl {
-  text-decoration-line: underline;
-  text-decoration-style: wavy;
-  text-decoration-color: var(--warn);
-  text-underline-offset: 3px;
-}
-
-/* Animated signal packet shimmer on SVG bus dividers */
-@keyframes bus-signal-sweep {
-  0% {
-    stroke-dashoffset: 680;
-    opacity: 0;
+/* Ultra-slow orbital ring behind emblem */
+@keyframes orbital-spin {
+  from {
+    transform: rotate(0deg);
   }
-  12% {
-    opacity: 0.92;
-  }
-  88% {
-    opacity: 0.92;
-  }
-  100% {
-    stroke-dashoffset: -680;
-    opacity: 0;
+  to {
+    transform: rotate(360deg);
   }
 }
 
-.bus-pulse-line {
-  stroke-dasharray: 44 636;
-  animation: bus-signal-sweep 5.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+.orbital-ring {
+  animation: orbital-spin 110s linear infinite;
+  transform-origin: center;
 }
 
-.bus-pulse-line-delayed {
-  stroke-dasharray: 34 646;
-  animation: bus-signal-sweep 6.8s cubic-bezier(0.4, 0, 0.2, 1) 2.2s infinite reverse;
+/* Smooth GPU-accelerated swipe panel */
+.swipe-slide-panel {
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms ease;
+  will-change: transform, opacity;
 }
 
-/* Subtle recessed dot-matrix substrate for sponsor-style module marquee */
+/* Recessed dot-matrix sponsor ticker surface */
 .ticker-surface {
-  background-color: var(--code-bg);
-  background-image: radial-gradient(rgba(var(--accent-rgb), 0.1) 1px, transparent 1px);
+  background-color: var(--recessed);
+  background-image: radial-gradient(rgba(var(--accent-rgb), 0.085) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
@@ -305,7 +410,11 @@
   display: flex;
   width: max-content;
   will-change: transform;
-  animation: zerta-marquee 44s linear infinite;
+  animation: zerta-marquee 46s linear infinite;
+}
+
+.stack-marquee-track {
+  animation-duration: 38s;
 }
 
 .marquee-mask:hover .marquee-track,
@@ -314,21 +423,65 @@
 }
 
 .ticker-item {
-  transition: background-color 200ms ease, border-color 200ms ease;
+  transition: background-color 220ms ease;
 }
 
 .ticker-item:hover {
-  background-color: rgba(var(--accent-rgb), 0.07);
+  background-color: rgba(var(--accent-rgb), 0.06);
+}
+
+/* HUD corner bracket + subtle dot bg inside Interactive Cockpit */
+.hud-corner-frame {
+  position: relative;
+}
+
+.hud-corner-frame::before,
+.hud-corner-frame::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  opacity: 0.72;
+}
+
+.hud-corner-frame::before {
+  top: -1px;
+  left: -1px;
+  border-top: 1.5px solid var(--accent);
+  border-left: 1.5px solid var(--accent);
+}
+
+.hud-corner-frame::after {
+  right: -1px;
+  bottom: -1px;
+  border-right: 1.5px solid var(--accent);
+  border-bottom: 1.5px solid var(--accent);
+}
+
+.hud-dot-bg {
+  background-color: #05070c;
+  background-image: radial-gradient(rgba(var(--accent-rgb), 0.1) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.term-undercurl {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: var(--warn);
+  text-underline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bus-pulse-line,
-  .bus-pulse-line-delayed {
-    animation: none;
-    opacity: 0;
+  html {
+    scroll-behavior: auto;
   }
-  .marquee-track {
+  .marquee-track,
+  .orbital-ring {
     animation: none;
+  }
+  .swipe-slide-panel {
+    transition: none;
   }
 }
 
@@ -342,6 +495,6 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(var(--accent-rgb), 0.34);
+  background: rgba(var(--accent-rgb), 0.3);
   border-radius: 999px;
 }

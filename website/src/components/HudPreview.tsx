@@ -408,15 +408,15 @@ export function HudPreview() {
 
   return (
     <div
-      className="relative overflow-hidden rounded-2xl border"
+      className="crest-frame relative overflow-hidden rounded-xl"
       style={{
-        borderColor: 'var(--border-strong)',
-        boxShadow: 'var(--shadow-cockpit)',
-        backgroundColor: '#05070b',
+        backgroundColor: '#05070c',
       }}
     >
-      {/* Top Metallic IC Pin Strip */}
-      <div className="ic-pin-border-top w-full" />
+      <span aria-hidden="true" className="crest-corner crest-corner-tl z-10" />
+      <span aria-hidden="true" className="crest-corner crest-corner-tr z-10" />
+      <span aria-hidden="true" className="crest-corner crest-corner-bl z-10" />
+      <span aria-hidden="true" className="crest-corner crest-corner-br z-10" />
 
       {/* Top Tactical Bar (Mirrors real ZERTA v0.1.11 Top Bar) */}
       <div

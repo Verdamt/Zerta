@@ -18,38 +18,29 @@ interface TraceRoute {
 
 interface SignalPulse {
   routeIdx: number
-  progress: number // 0..1
+  progress: number
   speed: number
   tailFrac: number
   reverse: boolean
   intensity: number
 }
 
-interface RegisterCell {
-  x: number
-  y: number
-  w: number
-  h: number
-  phase: number
-  speed: number
-}
-
 interface ViaFlash {
   x: number
   y: number
-  life: number // 1 -> 0
+  life: number
 }
 
 /**
- * Living Obsidian Silicon Processor Die Background.
- * Renders an etched CPU substrate with 45-degree chamfered copper/gold bus traces,
- * micro-vias, peripheral cache/register arrays, and smooth traveling clock/data
- * pulses synchronized to the active ZERTA theme. Throttled to ~30 FPS, DPR-capped,
- * pauses when tab hidden, and renders statically under prefers-reduced-motion.
+ * Refined VERDAMT Obsidian Silicon Processor Die Hero Background.
+ * Anchored around the right-hand Observatory Crest Frame on desktop (and centered
+ * on mobile): etched blueprint wafer grid + 45-degree chamfered gold PCB bus traces
+ * + calm traveling clock pulses. Clean, restrained, zero clutter.
  */
 export function ChipDieBackground() {
   const { themeMeta } = useApp()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const themeRef = useRef(themeMeta)
 
   useEffect(() => {
@@ -58,7 +49,8 @@ export function ChipDieBackground() {
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    const container = containerRef.current
+    if (!canvas || !container) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
 
@@ -69,16 +61,13 @@ export function ChipDieBackground() {
     let dpr = 1
     let routes: TraceRoute[] = []
     let pulses: SignalPulse[] = []
-    let registers: RegisterCell[] = []
     let viaFlashes: ViaFlash[] = []
 
     const makeRoute = (pts: Point[], widthPx: number, alpha: number): TraceRoute => {
       const segLengths: number[] = []
       let totalLength = 0
       for (let i = 0; i < pts.length - 1; i++) {
-        const dx = pts[i + 1].x - pts[i].x
-        const dy = pts[i + 1].y - pts[i].y
-        const len = Math.hypot(dx, dy)
+        const len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y)
         segLengths.push(len)
         totalLength += len
       }
@@ -93,148 +82,105 @@ export function ChipDieBackground() {
       }
     }
 
-    const buildDieGeometry = (w: number, h: number) => {
+    const buildGeometry = (w: number, h: number) => {
       routes = []
       pulses = []
-      registers = []
       viaFlashes = []
 
-      const cx = w * 0.5
-      const cy = Math.min(h * 0.44, 420)
-      const dieHalfW = Math.min(w * 0.16, 170)
-      const dieHalfH = Math.min(h * 0.15, 118)
-      const isNarrow = w < 720
+      const isDesktop = w >= 1024
+      // Align silicon core hub behind the Observatory Crest Plate on the right (desktop) or center (mobile)
+      const cx = isDesktop ? w * 0.72 : w * 0.5
+      const cy = isDesktop ? h * 0.48 : h * 0.56
+      const dieHalfW = isDesktop ? 175 : Math.min(w * 0.32, 130)
+      const dieHalfH = isDesktop ? 175 : 120
 
-      // 1. Central Processor Core -> Left & Right Multi-Lane Bus Fan-Outs (45-deg chamfers)
-      const sideLanes = isNarrow ? 5 : 8
-      for (let i = 0; i < sideLanes; i++) {
-        const t = (i / (sideLanes - 1)) * 2 - 1 // -1..1
-        const startY = cy + t * (dieHalfH * 0.84)
-        const bend = 26 + Math.abs(t) * 58
-        const spreadY = startY + t * (isNarrow ? 65 : 155)
-        const midXOffset = dieHalfW + 38 + (i % 3) * 28
-
-        // Left bus lane
-        const leftPts: Point[] = [
+      // Left-radiating data buses across the hero editorial space
+      const westLanes = isDesktop ? 7 : 4
+      for (let i = 0; i < westLanes; i++) {
+        const t = (i / (westLanes - 1)) * 2 - 1
+        const startY = cy + t * (dieHalfH * 0.78)
+        const stepX = 76 + (i % 3) * 44
+        const bendY = startY + t * (isDesktop ? 115 : 54)
+        const pts: Point[] = [
           { x: cx - dieHalfW, y: startY },
-          { x: cx - midXOffset, y: startY },
-          { x: cx - midXOffset - bend, y: spreadY },
-          { x: Math.max(18, cx - midXOffset - bend - (w * 0.18 + (i % 2) * 54)), y: spreadY },
-          { x: 14, y: spreadY + (t >= 0 ? 22 : -22) },
+          { x: cx - dieHalfW - stepX, y: startY },
+          { x: cx - dieHalfW - stepX - Math.abs(bendY - startY) * 0.85, y: bendY },
+          { x: Math.max(16, w * 0.04 + (i % 2) * 32), y: bendY },
         ]
-        routes.push(makeRoute(leftPts, i % 3 === 0 ? 1.35 : 1.0, i % 3 === 0 ? 0.17 : 0.11))
-
-        // Right mirrored bus lane
-        const rightPts: Point[] = leftPts.map((p) => ({ x: w - p.x, y: p.y }))
-        routes.push(makeRoute(rightPts, i % 3 === 0 ? 1.35 : 1.0, i % 3 === 0 ? 0.17 : 0.11))
+        routes.push(makeRoute(pts, i % 3 === 0 ? 1.25 : 0.95, i % 3 === 0 ? 0.16 : 0.1))
       }
 
-      // 2. Vertical North & South Bus Trunks (Memory / I/O Channels running down the page)
-      const verticalLanes = isNarrow ? 4 : 6
-      for (let i = 0; i < verticalLanes; i++) {
-        const offset = (i - (verticalLanes - 1) / 2) * (isNarrow ? 30 : 38)
-        const sx = cx + offset
-        const bendX = sx + (offset < 0 ? -42 - Math.abs(offset) * 0.45 : 42 + Math.abs(offset) * 0.45)
+      // East-radiating buses to right viewport edge
+      const eastLanes = isDesktop ? 5 : 4
+      for (let i = 0; i < eastLanes; i++) {
+        const t = (i / (eastLanes - 1)) * 2 - 1
+        const startY = cy + t * (dieHalfH * 0.72)
+        const bend = 40 + (i % 2) * 28
+        const endY = startY + t * 72
+        routes.push(
+          makeRoute(
+            [
+              { x: cx + dieHalfW, y: startY },
+              { x: cx + dieHalfW + bend, y: startY },
+              { x: cx + dieHalfW + bend + Math.abs(endY - startY), y: endY },
+              { x: w - 12, y: endY },
+            ],
+            1.0,
+            0.12,
+          ),
+        )
+      }
 
-        // North channels toward top clock edge
+      // North & South vertical clock trunks
+      const vLanes = isDesktop ? 5 : 3
+      for (let i = 0; i < vLanes; i++) {
+        const off = (i - (vLanes - 1) / 2) * 44
+        const sx = cx + off
+        const bendX = sx + (off < 0 ? -44 : 44)
         routes.push(
           makeRoute(
             [
               { x: sx, y: cy - dieHalfH },
-              { x: sx, y: Math.max(46, cy - dieHalfH - 44) },
-              { x: bendX, y: Math.max(16, cy - dieHalfH - 86) },
+              { x: sx, y: Math.max(24, cy - dieHalfH - 42) },
               { x: bendX, y: 0 },
             ],
-            1.05,
-            0.12,
+            1.0,
+            0.11,
           ),
         )
-
-        // South channels routing down toward lower telemetry & peripheral blocks
-        const southY1 = cy + dieHalfH + 54 + (i % 2) * 24
-        const southY2 = southY1 + Math.abs(bendX - sx) * 0.9
         routes.push(
           makeRoute(
             [
               { x: sx, y: cy + dieHalfH },
-              { x: sx, y: southY1 },
-              { x: bendX, y: southY2 },
+              { x: sx, y: Math.min(h - 24, cy + dieHalfH + 46) },
               { x: bendX, y: h },
             ],
-            i === 2 || i === 3 ? 1.3 : 1.0,
-            i === 2 || i === 3 ? 0.16 : 0.1,
+            1.0,
+            0.11,
           ),
         )
       }
 
-      // 3. Peripheral Flank High-Speed Buses (keeps lower viewport alive while scrolling)
-      const flankCount = isNarrow ? 2 : 4
-      for (let i = 0; i < flankCount; i++) {
-        const xL = 28 + i * 24
-        const yBreak1 = h * (0.24 + i * 0.14)
-        const yBreak2 = yBreak1 + 52
-        const xIn = xL + 34 + (i % 2) * 18
-
-        const leftSpine: Point[] = [
-          { x: xL, y: 0 },
-          { x: xL, y: yBreak1 },
-          { x: xIn, y: yBreak2 },
-          { x: xIn, y: h * 0.78 },
-          { x: xL, y: h * 0.78 + (xIn - xL) },
-          { x: xL, y: h },
-        ]
-        routes.push(makeRoute(leftSpine, 1.0, 0.11))
-
-        const rightSpine: Point[] = leftSpine.map((p) => ({ x: w - p.x, y: p.y }))
-        routes.push(makeRoute(rightSpine, 1.0, 0.11))
-      }
-
-      // 4. Deterministic traveling signal pulses along routes
       let seed = 0x5a455254
       const rand = () => {
         seed = (seed * 1664525 + 1013904223) >>> 0
         return seed / 0xffffffff
       }
 
-      const pulseCount = Math.min(routes.length, isNarrow ? 16 : 30)
+      const pulseCount = Math.min(routes.length, isDesktop ? 22 : 12)
       for (let i = 0; i < pulseCount; i++) {
-        const routeIdx = Math.floor((i * routes.length) / pulseCount)
         pulses.push({
-          routeIdx,
+          routeIdx: Math.floor((i * routes.length) / pulseCount),
           progress: rand(),
-          speed: 0.09 + rand() * 0.16,
-          tailFrac: 0.08 + rand() * 0.11,
+          speed: 0.08 + rand() * 0.14,
+          tailFrac: 0.09 + rand() * 0.1,
           reverse: i % 3 === 0,
-          intensity: 0.58 + rand() * 0.36,
+          intensity: 0.55 + rand() * 0.35,
         })
-      }
-
-      // 5. Peripheral Silicon Register Micro-Arrays (calm clock-cadence cells in margins)
-      if (!isNarrow) {
-        const bankPositions = [
-          { bx: 36, by: h * 0.22 },
-          { bx: w - 108, by: h * 0.22 },
-          { bx: 36, by: h * 0.68 },
-          { bx: w - 108, by: h * 0.68 },
-        ]
-        for (const bank of bankPositions) {
-          for (let r = 0; r < 5; r++) {
-            for (let c = 0; c < 4; c++) {
-              registers.push({
-                x: bank.bx + c * 15,
-                y: bank.by + r * 9,
-                w: 9,
-                h: 4,
-                phase: rand() * Math.PI * 2,
-                speed: 0.45 + rand() * 1.1,
-              })
-            }
-          }
-        }
       }
     }
 
-    const samplePointOnRoute = (route: TraceRoute, dist: number): Point => {
+    const samplePoint = (route: TraceRoute, dist: number): Point => {
       const clamped = Math.max(0, Math.min(route.totalLength, dist))
       let acc = 0
       for (let i = 0; i < route.segLengths.length; i++) {
@@ -243,10 +189,7 @@ export function ChipDieBackground() {
           const localT = segLen > 0 ? (clamped - acc) / segLen : 0
           const a = route.points[i]
           const b = route.points[i + 1]
-          return {
-            x: a.x + (b.x - a.x) * localT,
-            y: a.y + (b.y - a.y) * localT,
-          }
+          return { x: a.x + (b.x - a.x) * localT, y: a.y + (b.y - a.y) * localT }
         }
         acc += segLen
       }
@@ -258,10 +201,9 @@ export function ChipDieBackground() {
       const d1 = Math.min(route.totalLength, Math.max(startDist, endDist))
       if (d1 - d0 < 1) return
 
-      const pStart = samplePointOnRoute(route, d0)
+      const pStart = samplePoint(route, d0)
       ctx.beginPath()
       ctx.moveTo(pStart.x, pStart.y)
-
       let acc = 0
       for (let i = 0; i < route.segLengths.length; i++) {
         const nextAcc = acc + route.segLengths[i]
@@ -270,31 +212,31 @@ export function ChipDieBackground() {
         }
         acc = nextAcc
       }
-
-      const pEnd = samplePointOnRoute(route, d1)
+      const pEnd = samplePoint(route, d1)
       ctx.lineTo(pEnd.x, pEnd.y)
       ctx.stroke()
     }
 
     const resize = () => {
-      width = window.innerWidth
-      height = window.innerHeight
+      const rect = container.getBoundingClientRect()
+      width = Math.max(320, Math.floor(rect.width))
+      height = Math.max(460, Math.floor(rect.height))
       dpr = Math.min(window.devicePixelRatio || 1, 1.5)
       canvas.width = Math.floor(width * dpr)
       canvas.height = Math.floor(height * dpr)
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      buildDieGeometry(width, height)
+      buildGeometry(width, height)
     }
 
-    const drawFrame = (nowSec: number, dt: number) => {
+    const drawFrame = (dt: number) => {
       const { rgb, hex, brightHex } = themeRef.current
       ctx.clearRect(0, 0, width, height)
 
-      // 1. Etched Silicon Wafer Micro-Grid & Fiducial Reticles
-      const pitch = 48
-      ctx.strokeStyle = `rgba(${rgb}, 0.032)`
+      // Subtle architectural blueprint grid (matching verdamt.github.io 68px pitch)
+      const pitch = 68
+      ctx.strokeStyle = `rgba(${rgb}, 0.048)`
       ctx.lineWidth = 1
       ctx.beginPath()
       for (let x = 0; x <= width; x += pitch) {
@@ -307,74 +249,7 @@ export function ChipDieBackground() {
       }
       ctx.stroke()
 
-      // Major die fiducial crosshairs every 192px
-      ctx.strokeStyle = `rgba(${rgb}, 0.09)`
-      ctx.beginPath()
-      for (let x = pitch * 2; x < width; x += pitch * 4) {
-        for (let y = pitch * 2; y < height; y += pitch * 4) {
-          ctx.moveTo(x - 4, y + 0.5)
-          ctx.lineTo(x + 4, y + 0.5)
-          ctx.moveTo(x + 0.5, y - 4)
-          ctx.lineTo(x + 0.5, y + 4)
-        }
-      }
-      ctx.stroke()
-
-      // 2. Central Processor Socket Package Outline (Subtle Architectural Anchor)
-      const cx = width * 0.5
-      const cy = Math.min(height * 0.44, 420)
-      const dieHalfW = Math.min(width * 0.16, 170)
-      const dieHalfH = Math.min(height * 0.15, 118)
-      const ch = 14
-
-      ctx.save()
-      ctx.strokeStyle = `rgba(${rgb}, 0.16)`
-      ctx.lineWidth = 1.15
-      ctx.beginPath()
-      ctx.moveTo(cx - dieHalfW + ch, cy - dieHalfH)
-      ctx.lineTo(cx + dieHalfW - ch, cy - dieHalfH)
-      ctx.lineTo(cx + dieHalfW, cy - dieHalfH + ch)
-      ctx.lineTo(cx + dieHalfW, cy + dieHalfH - ch)
-      ctx.lineTo(cx + dieHalfW - ch, cy + dieHalfH)
-      ctx.lineTo(cx - dieHalfW + ch, cy + dieHalfH)
-      ctx.lineTo(cx - dieHalfW, cy + dieHalfH - ch)
-      ctx.lineTo(cx - dieHalfW, cy - dieHalfH + ch)
-      ctx.closePath()
-      ctx.stroke()
-
-      // Inner silicon core reticle
-      ctx.strokeStyle = `rgba(${rgb}, 0.08)`
-      ctx.strokeRect(cx - dieHalfW * 0.72, cy - dieHalfH * 0.68, dieHalfW * 1.44, dieHalfH * 1.36)
-
-      // LGA edge pin ticks along core die perimeter
-      ctx.strokeStyle = `rgba(${rgb}, 0.24)`
-      ctx.beginPath()
-      for (let px = -dieHalfW + 24; px <= dieHalfW - 24; px += 14) {
-        ctx.moveTo(cx + px, cy - dieHalfH - 6)
-        ctx.lineTo(cx + px, cy - dieHalfH)
-        ctx.moveTo(cx + px, cy + dieHalfH)
-        ctx.lineTo(cx + px, cy + dieHalfH + 6)
-      }
-      for (let py = -dieHalfH + 22; py <= dieHalfH - 22; py += 14) {
-        ctx.moveTo(cx - dieHalfW - 6, cy + py)
-        ctx.lineTo(cx - dieHalfW, cy + py)
-        ctx.moveTo(cx + dieHalfW, cy + py)
-        ctx.lineTo(cx + dieHalfW + 6, cy + py)
-      }
-      ctx.stroke()
-
-      // Etched peripheral die silkscreen labels (desktop flanks only)
-      if (width >= 1024) {
-        ctx.font = '10px "Fira Mono", monospace'
-        ctx.fillStyle = `rgba(${rgb}, 0.2)`
-        ctx.fillText('DIE::ZERTA_0111', 36, height * 0.22 - 10)
-        ctx.fillText('BUS::PTY_INPROC', width - 134, height * 0.22 - 10)
-        ctx.fillText('MEM::0_UNSAFE', 36, height * 0.68 - 10)
-        ctx.fillText('NET::0_PORTS', width - 118, height * 0.68 - 10)
-      }
-      ctx.restore()
-
-      // 3. Static Etched Bus Traces & Micro-Vias
+      // Etched bus traces & micro-vias
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
       for (const route of routes) {
@@ -387,28 +262,18 @@ export function ChipDieBackground() {
         }
         ctx.stroke()
 
-        // Micro-via pads at start and terminal
         for (const via of [route.startVia, route.endVia]) {
-          if (via.x <= 4 || via.x >= width - 4 || via.y <= 4 || via.y >= height - 4) continue
-          ctx.fillStyle = '#050609'
-          ctx.strokeStyle = `rgba(${rgb}, ${route.alpha * 2.1})`
+          if (via.x <= 6 || via.x >= width - 6 || via.y <= 6 || via.y >= height - 6) continue
+          ctx.fillStyle = '#07080b'
+          ctx.strokeStyle = `rgba(${rgb}, ${route.alpha * 2.2})`
           ctx.lineWidth = 1
           ctx.beginPath()
-          ctx.arc(via.x, via.y, 2.7, 0, Math.PI * 2)
+          ctx.arc(via.x, via.y, 2.5, 0, Math.PI * 2)
           ctx.fill()
           ctx.stroke()
         }
       }
 
-      // 4. Peripheral Silicon Register Cells (calm pulsing status registers)
-      for (const reg of registers) {
-        const wave = reducedMotion ? 0.45 : (Math.sin(nowSec * reg.speed + reg.phase) + 1) * 0.5
-        const active = wave > 0.72
-        ctx.fillStyle = active ? `rgba(${rgb}, 0.28)` : `rgba(${rgb}, 0.055)`
-        ctx.fillRect(reg.x, reg.y, reg.w, reg.h)
-      }
-
-      // 5. Traveling Processor Clock & Data Signal Packets
       if (!reducedMotion) {
         for (const pulse of pulses) {
           const route = routes[pulse.routeIdx]
@@ -417,9 +282,9 @@ export function ChipDieBackground() {
           pulse.progress += pulse.speed * dt
           if (pulse.progress >= 1) {
             pulse.progress -= 1
-            const hitVia = pulse.reverse ? route.startVia : route.endVia
-            if (hitVia.x > 4 && hitVia.x < width - 4 && hitVia.y > 4 && hitVia.y < height - 4) {
-              viaFlashes.push({ x: hitVia.x, y: hitVia.y, life: 1 })
+            const hit = pulse.reverse ? route.startVia : route.endVia
+            if (hit.x > 6 && hit.x < width - 6 && hit.y > 6 && hit.y < height - 6) {
+              viaFlashes.push({ x: hit.x, y: hit.y, life: 1 })
             }
           }
 
@@ -431,34 +296,29 @@ export function ChipDieBackground() {
           const headDist = headFrac * route.totalLength
           const tailDist = tailFrac * route.totalLength
 
-          // Soft outer trace wake
-          ctx.strokeStyle = `rgba(${rgb}, ${0.22 * pulse.intensity})`
-          ctx.lineWidth = route.width + 2.4
+          ctx.strokeStyle = `rgba(${rgb}, ${0.2 * pulse.intensity})`
+          ctx.lineWidth = route.width + 2.2
           strokeSubPath(route, tailDist, headDist)
 
-          // Crisp core signal beam
-          ctx.strokeStyle = `rgba(${rgb}, ${0.72 * pulse.intensity})`
-          ctx.lineWidth = route.width + 0.5
+          ctx.strokeStyle = `rgba(${rgb}, ${0.68 * pulse.intensity})`
+          ctx.lineWidth = route.width + 0.4
           strokeSubPath(route, tailDist + (headDist - tailDist) * 0.35, headDist)
 
-          // Razor-sharp leading clock electron
-          const headPt = samplePointOnRoute(route, headDist)
+          const pt = samplePoint(route, headDist)
           ctx.fillStyle = brightHex
           ctx.globalAlpha = 0.85 * pulse.intensity
           ctx.beginPath()
-          ctx.arc(headPt.x, headPt.y, 1.9, 0, Math.PI * 2)
+          ctx.arc(pt.x, pt.y, 1.8, 0, Math.PI * 2)
           ctx.fill()
 
-          // Subtle localized glow ring around head
           ctx.fillStyle = hex
-          ctx.globalAlpha = 0.22 * pulse.intensity
+          ctx.globalAlpha = 0.2 * pulse.intensity
           ctx.beginPath()
-          ctx.arc(headPt.x, headPt.y, 5.2, 0, Math.PI * 2)
+          ctx.arc(pt.x, pt.y, 4.8, 0, Math.PI * 2)
           ctx.fill()
           ctx.globalAlpha = 1
         }
 
-        // 6. Via / Pad Switching Ring Flashes
         for (let i = viaFlashes.length - 1; i >= 0; i--) {
           const f = viaFlashes[i]
           f.life -= dt * 1.9
@@ -466,23 +326,22 @@ export function ChipDieBackground() {
             viaFlashes.splice(i, 1)
             continue
           }
-          const radius = 3 + (1 - f.life) * 9
-          ctx.strokeStyle = `rgba(${rgb}, ${f.life * 0.55})`
-          ctx.lineWidth = 1.1
+          ctx.strokeStyle = `rgba(${rgb}, ${f.life * 0.5})`
+          ctx.lineWidth = 1
           ctx.beginPath()
-          ctx.arc(f.x, f.y, radius, 0, Math.PI * 2)
+          ctx.arc(f.x, f.y, 3 + (1 - f.life) * 8, 0, Math.PI * 2)
           ctx.stroke()
         }
       }
     }
 
     resize()
-    window.addEventListener('resize', resize)
+    const ro = new ResizeObserver(resize)
+    ro.observe(container)
 
     let rafId = 0
     let lastTime = performance.now()
     let lastRender = 0
-    const frameIntervalMs = 33 // ~30 FPS — smooth while icy cool on integrated GPUs
 
     const tick = (now: number) => {
       if (document.hidden) {
@@ -490,47 +349,42 @@ export function ChipDieBackground() {
         rafId = window.requestAnimationFrame(tick)
         return
       }
-      if (now - lastRender >= frameIntervalMs) {
+      if (now - lastRender >= 33) {
         const dt = Math.min(0.08, (now - lastTime) / 1000)
         lastTime = now
         lastRender = now
-        drawFrame(now / 1000, dt)
+        drawFrame(dt)
       }
       rafId = window.requestAnimationFrame(tick)
     }
 
     if (reducedMotion) {
-      drawFrame(0, 0)
+      drawFrame(0)
     } else {
       rafId = window.requestAnimationFrame(tick)
     }
 
     return () => {
-      window.removeEventListener('resize', resize)
+      ro.disconnect()
       window.cancelAnimationFrame(rafId)
     }
   }, [])
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none">
-      {/* Deep Obsidian Silicon Wafer Base */}
+    <div ref={containerRef} aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden select-none">
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 80% 52% at 50% 16%, rgba(var(--accent-rgb), 0.075) 0%, rgba(10, 13, 20, 0.32) 48%, #050609 100%)',
+            'radial-gradient(ellipse 68% 60% at 72% 48%, rgba(var(--accent-rgb), 0.085) 0%, rgba(11, 14, 22, 0.24) 48%, #07080b 100%)',
         }}
       />
-
-      {/* Live Running Processor Trace & Clock Signal Canvas */}
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full opacity-95" />
-
-      {/* Center Column Soft Legibility Veil (preserves crisp edges while protecting body copy contrast) */}
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 64% 68% at 50% 50%, rgba(5, 6, 9, 0.56) 0%, rgba(5, 6, 9, 0.22) 66%, rgba(5, 6, 9, 0.72) 100%)',
+            'radial-gradient(ellipse 56% 74% at 28% 50%, rgba(7, 8, 11, 0.62) 0%, transparent 72%)',
         }}
       />
     </div>

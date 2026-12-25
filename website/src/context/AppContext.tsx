@@ -13,6 +13,7 @@ export type ZertaThemeId =
 export interface ZertaThemeMeta {
   id: ZertaThemeId
   label: string
+  short: string
   hex: string
   brightHex: string
   rgb: string
@@ -22,20 +23,23 @@ export const ZERTA_THEMES: ZertaThemeMeta[] = [
   {
     id: 'verdamt-obsidian',
     label: 'Obsidian',
+    short: 'OBS',
     hex: '#c8ae74',
-    brightHex: '#e4ce9c',
+    brightHex: '#e3ce9d',
     rgb: '200, 174, 116',
   },
   {
     id: 'nord-slate',
     label: 'Nord Slate',
+    short: 'NORD',
     hex: '#88c0d0',
-    brightHex: '#b2dce7',
+    brightHex: '#b5dfea',
     rgb: '136, 192, 208',
   },
   {
     id: 'midnight-amber',
     label: 'Amber',
+    short: 'AMB',
     hex: '#e0a458',
     brightHex: '#f2c484',
     rgb: '224, 164, 88',
@@ -43,13 +47,15 @@ export const ZERTA_THEMES: ZertaThemeMeta[] = [
   {
     id: 'stealth-mono',
     label: 'Stealth',
-    hex: '#c4cdd6',
+    short: 'MONO',
+    hex: '#c2cbd4',
     brightHex: '#e5ecf2',
-    rgb: '196, 205, 214',
+    rgb: '194, 203, 212',
   },
   {
     id: 'crimson-watch',
     label: 'Crimson',
+    short: 'CRIM',
     hex: '#e05858',
     brightHex: '#f48989',
     rgb: '224, 88, 88',
@@ -57,20 +63,18 @@ export const ZERTA_THEMES: ZertaThemeMeta[] = [
 ]
 
 const LEGACY_HASH_MAP: Record<string, SectionId> = {
-  '': 'cockpit',
-  '#/': 'cockpit',
-  '#overview': 'cockpit',
-  '#/overview': 'cockpit',
   '#cockpit': 'cockpit',
-  '#subsystems': 'subsystems',
-  '#features': 'subsystems',
-  '#/features': 'subsystems',
-  '#security': 'security',
-  '#architecture': 'security',
-  '#/architecture': 'security',
-  '#benchmarks': 'benchmarks',
-  '#/benchmarks': 'benchmarks',
-  '#roadmap': 'roadmap',
+  '#capabilities': 'capabilities',
+  '#subsystems': 'capabilities',
+  '#features': 'capabilities',
+  '#/features': 'capabilities',
+  '#specs': 'specs',
+  '#security': 'specs',
+  '#architecture': 'specs',
+  '#/architecture': 'specs',
+  '#benchmarks': 'specs',
+  '#/benchmarks': 'specs',
+  '#roadmap': 'specs',
   '#download': 'download',
   '#/download': 'download',
   '#/install': 'download',
@@ -78,7 +82,7 @@ const LEGACY_HASH_MAP: Record<string, SectionId> = {
 
 function readInitialLang(): Lang {
   try {
-    const saved = localStorage.getItem('zerta-lang') || localStorage.getItem('verdamt-lang')
+    const saved = localStorage.getItem('verdamt-lang') || localStorage.getItem('zerta-lang')
     if (saved === 'en' || saved === 'id') return saved
   } catch {
     // ignore storage failures
@@ -120,6 +124,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const next: Lang = prev === 'en' ? 'id' : 'en'
       document.documentElement.setAttribute('lang', next)
       try {
+        localStorage.setItem('verdamt-lang', next)
         localStorage.setItem('zerta-lang', next)
       } catch {
         // ignore
@@ -156,11 +161,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.setAttribute('data-theme', theme)
   }, [lang, theme])
 
-  // Support deep links & legacy multi-page hashes cleanly on initial load
   useEffect(() => {
     const raw = window.location.hash.trim().toLowerCase()
     const mapped = LEGACY_HASH_MAP[raw]
-    if (mapped && mapped !== 'cockpit') {
+    if (mapped) {
       const timer = window.setTimeout(() => {
         const el = document.getElementById(mapped)
         if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' })
@@ -170,14 +174,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
-  // Lightweight scrollspy tracking which silicon bus section is currently focused
   useEffect(() => {
     const onScroll = () => {
-      const probe = window.scrollY + 140
       let current: SectionId = 'cockpit'
       for (const id of SECTION_ORDER) {
         const el = document.getElementById(id)
-        if (el && el.offsetTop <= probe) {
+        if (el && el.getBoundingClientRect().top <= 160) {
           current = id
         }
       }

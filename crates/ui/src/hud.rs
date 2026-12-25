@@ -1040,6 +1040,9 @@ fn render_telemetry_tab(
                     state.modals.open_active_processes();
                     state.terminal_view.focused = false;
                 }
+                top_resp.on_hover_text(
+                    "Click for full process table. MEM uses Linux PSS when readable; * = RSS fallback (includes shared pages).",
+                );
                 p.text(
                     Pos2::new(top_rect.left() + 2.0, top_rect.top() + 14.0),
                     Align2::LEFT_CENTER,
@@ -1096,7 +1099,11 @@ fn render_telemetry_tab(
                         p.text(
                             Pos2::new(top_rect.right() - 2.0, ry),
                             Align2::RIGHT_CENTER,
-                            format!("{:.0}%", proc.mem_pct),
+                            if proc.mem_is_pss {
+                                format!("{:.0}%", proc.mem_pct)
+                            } else {
+                                format!("{:.0}%*", proc.mem_pct)
+                            },
                             f_mono.clone(),
                             theme.text_muted(0.75),
                         );

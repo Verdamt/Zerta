@@ -9,8 +9,9 @@ pub mod processes;
 
 pub use collector::{SystemMonitorConfig, SystemMonitorHandle};
 pub use linux_sys::{
-    format_cpu_brand_short, format_hardware_model, parse_power_state_entries, read_dmi_strings,
-    read_linux_gpu_snapshot, read_power_state, smbios_chassis_label, PowerSupplyEntry,
+    format_cpu_brand_short, format_hardware_model, parse_power_state_entries,
+    parse_smaps_rollup_pss_bytes, read_dmi_strings, read_linux_gpu_snapshot, read_power_state,
+    read_process_pss_bytes, smbios_chassis_label, PowerSupplyEntry,
 };
 pub use processes::{
     aggregate_and_sort_processes, format_runtime_ddhhmmss, format_uptime_parts, ProcessSortColumn,
@@ -136,6 +137,10 @@ pub struct ProcessEntry {
     pub user: String,
     pub cpu_pct: f32,
     pub mem_pct: f32,
+    /// `true` when `mem_pct` was computed from Linux proportional set size (`Pss` in
+    /// `/proc/<pid>/smaps_rollup`); `false` when using `RSS` fallback (which includes shared pages).
+    #[serde(default)]
+    pub mem_is_pss: bool,
     pub state: String,
     pub started_unix_secs: u64,
     #[serde(default)]

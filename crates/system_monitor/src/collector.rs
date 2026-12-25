@@ -3,7 +3,7 @@
 
 use crate::linux_sys::{
     format_cpu_brand_short, read_cpu_max_freq_ghz, read_dmi_strings, read_linux_gpu_snapshot,
-    read_power_state,
+    read_power_state, read_process_pss_bytes,
 };
 use crate::processes::{aggregate_and_sort_processes, ProcessSortColumn, SortDirection};
 use crate::{CpuSnapshot, HardwareInfo, MemorySnapshot, ProcessEntry, SystemSnapshot};
@@ -228,7 +228,8 @@ async fn run_collector_loop(
             let proc_kind = ProcessRefreshKind::nothing()
                 .with_cpu()
                 .with_memory()
-                .with_user(UpdateKind::OnlyIfNotSet);
+                .with_user(UpdateKind::OnlyIfNotSet)
+                .without_tasks();
             sys.refresh_processes_specifics(ProcessesToUpdate::All, true, proc_kind);
             if tick.is_multiple_of(40) {
                 if let Some(ref mut u) = users {
@@ -239,19 +240,26 @@ async fn run_collector_loop(
             let raw_procs: Vec<ProcessEntry> = sys
                 .processes()
                 .values()
+                .filter(|p| p.thread_kind().is_none())
                 .map(|p| {
+                    let pid = p.pid().as_u32();
                     let user_name = p
                         .user_id()
                         .and_then(|uid| users.as_ref().and_then(|u| u.get_user_by_id(uid)))
                         .map_or_else(|| "-".to_owned(), |u| u.name().to_owned());
+                    let (mem_bytes, mem_is_pss) = match read_process_pss_bytes(pid) {
+                        Some(pss) => (pss, true),
+                        None => (p.memory(), false),
+                    };
                     let mem_pct =
-                        ((p.memory() as f64 / total_mem_f) * 100.0).clamp(0.0, 100.0) as f32;
+                        ((mem_bytes as f64 / total_mem_f) * 100.0).clamp(0.0, 100.0) as f32;
                     ProcessEntry {
-                        pid: p.pid().as_u32(),
+                        pid,
                         name: p.name().to_string_lossy().into_owned(),
                         user: user_name,
                         cpu_pct: p.cpu_usage().max(0.0),
                         mem_pct,
+                        mem_is_pss,
                         state: format!("{:?}", p.status()),
                         started_unix_secs: p.start_time(),
                         runtime_secs: p.run_time(),

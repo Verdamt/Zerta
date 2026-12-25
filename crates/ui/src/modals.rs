@@ -1315,6 +1315,12 @@ fn render_active_processes_body(
         if modal_button(ui, grp_label, theme, units).clicked() {
             actions.push(ModalAction::ToggleExcludeThreads);
         }
+        ui.add_space(10.0);
+        ui.label(
+            egui::RichText::new("MEM: PSS · * = RSS fallback (shared pages)")
+                .font(row_font.clone())
+                .color(theme.text_muted(0.65)),
+        );
     });
     ui.add_space(0.6 * units.vh);
 
@@ -1384,7 +1390,12 @@ fn render_active_processes_body(
                     egui::RichText::new(format!("{:.1}%", proc.cpu_pct)).font(row_font.clone()),
                 );
                 ui.label(
-                    egui::RichText::new(format!("{:.1}%", proc.mem_pct)).font(row_font.clone()),
+                    egui::RichText::new(if proc.mem_is_pss {
+                        format!("{:.1}%", proc.mem_pct)
+                    } else {
+                        format!("{:.1}%*", proc.mem_pct)
+                    })
+                    .font(row_font.clone()),
                 );
                 ui.label(
                     egui::RichText::new(truncate_str(&proc.state, 8))

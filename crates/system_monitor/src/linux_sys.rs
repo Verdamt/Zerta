@@ -281,6 +281,37 @@ fn read_hwmon_temp(hwmon_dir: &Path) -> Option<f32> {
     None
 }
 
+/// Parses `Pss:` (in KiB) from Linux `/proc/<pid>/smaps_rollup` and returns bytes.
+#[must_use]
+pub fn parse_smaps_rollup_pss_bytes(raw: &str) -> Option<u64> {
+    for line in raw.lines() {
+        let trimmed = line.trim_start();
+        if let Some(rest) = trimmed.strip_prefix("Pss:") {
+            let kb: u64 = rest.split_whitespace().next()?.parse().ok()?;
+            return Some(kb.saturating_mul(1024));
+        }
+    }
+    None
+}
+
+/// Reads Linux Proportional Set Size (`Pss`) in bytes from `/proc/<pid>/smaps_rollup`.
+///
+/// Returns `None` on non-Linux systems, when the process has exited, or when kernel
+/// permissions (`EACCES`) prevent reading another user's memory maps.
+#[must_use]
+pub fn read_process_pss_bytes(pid: u32) -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        let raw = std::fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok()?;
+        parse_smaps_rollup_pss_bytes(&raw)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = pid;
+        None
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn read_trimmed(path: &str) -> Option<String> {
     read_trimmed_path(Path::new(path))
@@ -356,5 +387,25 @@ mod tests {
             },
         ];
         assert_eq!(parse_power_state_entries(&full_wired), PowerState::Wired);
+    }
+
+    #[test]
+    fn parses_smaps_rollup_pss_bytes_accurately() {
+        let sample = "\
+55b3c4000000-7ffd00000000 ---p 00000000 00:00 0                          [rollup]
+Rss:               64200 kB
+Pss:               31488 kB
+Pss_Dirty:         28000 kB
+Shared_Clean:      32712 kB
+";
+        assert_eq!(parse_smaps_rollup_pss_bytes(sample), Some(31_488 * 1024));
+        assert_eq!(parse_smaps_rollup_pss_bytes("Rss: 120 kB\n"), None);
+        assert_eq!(parse_smaps_rollup_pss_bytes("Pss: not_a_number kB\n"), None);
+
+        #[cfg(target_os = "linux")]
+        {
+            let self_pss = read_process_pss_bytes(std::process::id());
+            assert!(self_pss.is_some_and(|bytes| bytes > 0));
+        }
     }
 }

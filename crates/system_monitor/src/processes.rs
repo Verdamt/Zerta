@@ -56,7 +56,8 @@ pub fn aggregate_and_sort_processes(
                 .entry(proc.name.clone())
                 .and_modify(|agg| {
                     agg.cpu_pct += proc.cpu_pct;
-                    agg.mem_pct += proc.mem_pct;
+                    agg.mem_pct = (agg.mem_pct + proc.mem_pct).clamp(0.0, 100.0);
+                    agg.mem_is_pss = agg.mem_is_pss && proc.mem_is_pss;
                     if proc.pid < agg.pid {
                         agg.pid = proc.pid;
                     }
@@ -133,6 +134,7 @@ mod tests {
             user: "zerta_user".to_owned(),
             cpu_pct: cpu,
             mem_pct: mem,
+            mem_is_pss: true,
             state: "Run".to_owned(),
             started_unix_secs: 1_700_000_000,
             runtime_secs: 90_061,
@@ -158,6 +160,7 @@ mod tests {
         assert_eq!(grouped[0].pid, 150);
         assert!((grouped[0].cpu_pct - 4.0).abs() < 1e-4);
         assert!((grouped[0].mem_pct - 3.5).abs() < 1e-4);
+        assert!(grouped[0].mem_is_pss);
 
         let by_mem_asc = aggregate_and_sort_processes(
             &raw,
@@ -167,6 +170,23 @@ mod tests {
         );
         assert_eq!(by_mem_asc[0].name, "zerta");
         assert_eq!(by_mem_asc[1].name, "idle_daemon");
+    }
+
+    #[test]
+    fn grouped_memory_clamps_to_100_and_propagates_rss_fallback_flag() {
+        let mut p1 = sample(10, "worker", 1.0, 60.0);
+        p1.mem_is_pss = true;
+        let mut p2 = sample(11, "worker", 1.0, 55.0);
+        p2.mem_is_pss = false;
+        let grouped = aggregate_and_sort_processes(
+            &[p1, p2],
+            true,
+            ProcessSortColumn::Memory,
+            SortDirection::Descending,
+        );
+        assert_eq!(grouped.len(), 1);
+        assert!((grouped[0].mem_pct - 100.0).abs() < 1e-4);
+        assert!(!grouped[0].mem_is_pss);
     }
 
     #[test]

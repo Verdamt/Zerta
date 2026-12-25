@@ -16,7 +16,7 @@ pub use legacy_import::{import_legacy_theme_json, ImportedTheme};
 pub use paths::AppPaths;
 pub use shortcuts::{
     parse_trigger, parse_trigger_key, ParsedTrigger, ShortcutEntry, ShortcutKey, ShortcutKind,
-    ShortcutModifiers, ShortcutsConfig,
+    ShortcutModifiers, ShortcutsConfig, ShortcutsMigrationReport,
 };
 pub use theme_loader::{
     discover_custom_fonts, list_builtin_themes, load_builtin_theme, load_theme,

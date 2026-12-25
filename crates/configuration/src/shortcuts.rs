@@ -1,6 +1,7 @@
 use crate::error::ConfigError;
 use crate::paths::{write_atomic, AppPaths};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::Path;
 use zerta_core::AppShortcutAction;
 
@@ -188,6 +189,15 @@ pub struct ShortcutEntry {
     pub kind: ShortcutKind,
 }
 
+/// Summary of conflict-safe default shortcut migration applied when loading an older `shortcuts.toml`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShortcutsMigrationReport {
+    /// Default app shortcuts automatically appended without conflicting with existing triggers.
+    pub added: Vec<(AppShortcutAction, String)>,
+    /// Default app shortcuts skipped because an existing binding already claims that trigger.
+    pub conflicts: Vec<(AppShortcutAction, String)>,
+}
+
 /// Collection of focused-window ZERTA keyboard shortcuts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShortcutsConfig {
@@ -255,16 +265,80 @@ impl ShortcutsConfig {
         Ok(())
     }
 
-    /// Loads `shortcuts.toml` or writes defaults if missing.
-    pub fn load_or_create(paths: &AppPaths) -> Result<Self, ConfigError> {
+    /// Appends built-in default `App` shortcuts missing from an older `shortcuts.toml`.
+    ///
+    /// Matching is driven by [`AppShortcutAction`] enum variants rather than hardcoded names.
+    /// Existing bindings (even if disabled) are never overwritten: if a default trigger collides
+    /// with an existing trigger, the existing binding wins and the conflict is reported.
+    pub fn merge_missing_defaults(&mut self) -> ShortcutsMigrationReport {
+        let mut existing_actions: HashSet<AppShortcutAction> = HashSet::new();
+        let mut existing_parsed: HashSet<ParsedTrigger> = HashSet::new();
+        let mut existing_raw_lower: HashSet<String> = HashSet::new();
+
+        for entry in &self.shortcuts {
+            if let ShortcutKind::App { ref action } = entry.kind {
+                existing_actions.insert(action.clone());
+            }
+            if let Some(parsed) = parse_trigger(&entry.trigger) {
+                existing_parsed.insert(parsed);
+            }
+            existing_raw_lower.insert(entry.trigger.trim().to_ascii_lowercase());
+        }
+
+        let mut report = ShortcutsMigrationReport::default();
+        for default_entry in Self::default().shortcuts {
+            let ShortcutKind::App { ref action } = default_entry.kind else {
+                continue;
+            };
+            if existing_actions.contains(action) {
+                continue;
+            }
+            let parsed_opt = parse_trigger(&default_entry.trigger);
+            let raw_lower = default_entry.trigger.trim().to_ascii_lowercase();
+            let trigger_taken = parsed_opt.is_some_and(|p| existing_parsed.contains(&p))
+                || existing_raw_lower.contains(&raw_lower);
+
+            if trigger_taken {
+                report
+                    .conflicts
+                    .push((action.clone(), default_entry.trigger.clone()));
+            } else {
+                existing_actions.insert(action.clone());
+                if let Some(p) = parsed_opt {
+                    existing_parsed.insert(p);
+                }
+                existing_raw_lower.insert(raw_lower);
+                report
+                    .added
+                    .push((action.clone(), default_entry.trigger.clone()));
+                self.shortcuts.push(default_entry);
+            }
+        }
+        report
+    }
+
+    /// Loads `shortcuts.toml` (auto-merging missing built-in defaults conflict-safely) or writes defaults.
+    pub fn load_or_create_with_migration(
+        paths: &AppPaths,
+    ) -> Result<(Self, ShortcutsMigrationReport), ConfigError> {
         paths.ensure_directories()?;
         if paths.shortcuts_file.exists() {
-            Self::load_from_file(&paths.shortcuts_file)
+            let mut loaded = Self::load_from_file(&paths.shortcuts_file)?;
+            let report = loaded.merge_missing_defaults();
+            if !report.added.is_empty() {
+                loaded.save_to_file(&paths.shortcuts_file)?;
+            }
+            Ok((loaded, report))
         } else {
             let defaults = Self::default();
             defaults.save_to_file(&paths.shortcuts_file)?;
-            Ok(defaults)
+            Ok((defaults, ShortcutsMigrationReport::default()))
         }
+    }
+
+    /// Loads `shortcuts.toml` or writes defaults if missing.
+    pub fn load_or_create(paths: &AppPaths) -> Result<Self, ConfigError> {
+        Self::load_or_create_with_migration(paths).map(|(cfg, _)| cfg)
     }
 
     /// Loads and validates `ShortcutsConfig` from a specific TOML file.
@@ -324,5 +398,137 @@ mod tests {
         }
         assert_eq!(parse_trigger("Ctrl+Shift+P"), parse_trigger("shift+ctrl+p"));
         assert_eq!(parse_trigger("Ctrl+UnknownKey"), None);
+    }
+
+    #[test]
+    fn migrates_legacy_v012_14_entry_shortcuts_conflict_safely() {
+        let dir = tempdir().unwrap();
+        let paths = AppPaths::from_root(dir.path());
+        paths.ensure_directories().unwrap();
+
+        // Snapshot of a real v0.1.2 14-entry shortcuts.toml where Ctrl+Shift+P maps to KB_PASSMODE
+        let legacy_toml = r#"
+[[shortcuts]]
+trigger = "Ctrl+Shift+C"
+enabled = true
+type = "app"
+action = "COPY"
+
+[[shortcuts]]
+trigger = "Ctrl+Shift+V"
+enabled = true
+type = "app"
+action = "PASTE"
+
+[[shortcuts]]
+trigger = "Ctrl+Tab"
+enabled = true
+type = "app"
+action = "NEXT_TAB"
+
+[[shortcuts]]
+trigger = "Ctrl+Shift+Tab"
+enabled = true
+type = "app"
+action = "PREVIOUS_TAB"
+
+[[shortcuts]]
+trigger = "Ctrl+X"
+enabled = true
+type = "app"
+action = "TAB_X"
+
+[[shortcuts]]
+trigger = "Ctrl+Shift+S"
+enabled = true
+type = "app"
+action = "SETTINGS"
+
+[[shortcuts]]
+trigger = "Ctrl+Shift+K"
+enabled = true
+type = "app"
+action = "SHORTCUTS"
+
+[[shortcuts]]
+trigger = "Ctrl+Shift+F"
+enabled = true
+type = "app"
+action = "FUZZY_SEARCH"
+
+[[shortcuts]]
+trigger = "Ctrl+Shift+L"
+enabled = true
+type = "app"
+action = "FS_LIST_VIEW"
+
+[[shortcuts]]
+trigger = "Ctrl+Shift+H"
+enabled = true
+type = "app"
+action = "FS_DOTFILES"
+
+[[shortcuts]]
+trigger = "Ctrl+Shift+P"
+enabled = true
+type = "app"
+action = "KB_PASSMODE"
+
+[[shortcuts]]
+trigger = "Ctrl+Shift+I"
+enabled = false
+type = "app"
+action = "DEV_DEBUG"
+
+[[shortcuts]]
+trigger = "Ctrl+Shift+F5"
+enabled = true
+type = "app"
+action = "DEV_RELOAD"
+
+[[shortcuts]]
+trigger = "Ctrl+Shift+Alt+Space"
+enabled = false
+type = "shell"
+command = "neofetch"
+linebreak = true
+"#;
+        std::fs::write(&paths.shortcuts_file, legacy_toml).unwrap();
+
+        let (migrated, report) = ShortcutsConfig::load_or_create_with_migration(&paths).unwrap();
+        // ToggleRail and ToggleZen have free triggers and are appended automatically
+        assert_eq!(report.added.len(), 2);
+        assert!(report
+            .added
+            .iter()
+            .any(|(a, t)| *a == AppShortcutAction::ToggleRail && t == "Ctrl+Shift+B"));
+        assert!(report
+            .added
+            .iter()
+            .any(|(a, t)| *a == AppShortcutAction::ToggleZen && t == "Ctrl+Shift+Z"));
+
+        // CommandPalette conflicts with legacy Ctrl+Shift+P -> existing user binding wins
+        assert_eq!(report.conflicts.len(), 1);
+        assert_eq!(
+            report.conflicts[0],
+            (AppShortcutAction::CommandPalette, "Ctrl+Shift+P".to_owned())
+        );
+        assert!(migrated.shortcuts.iter().any(|s| {
+            s.trigger == "Ctrl+Shift+P"
+                && matches!(
+                    s.kind,
+                    ShortcutKind::App {
+                        action: AppShortcutAction::KbPassmode
+                    }
+                )
+        }));
+        assert_eq!(migrated.shortcuts.len(), 16);
+
+        // Reloading again is idempotent (no duplicate additions)
+        let (reloaded, second_report) =
+            ShortcutsConfig::load_or_create_with_migration(&paths).unwrap();
+        assert!(second_report.added.is_empty());
+        assert_eq!(second_report.conflicts.len(), 1);
+        assert_eq!(reloaded.shortcuts.len(), 16);
     }
 }

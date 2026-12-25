@@ -239,7 +239,20 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         config.renderer_backend = renderer.into();
     }
 
-    let shortcuts = ShortcutsConfig::load_or_create(&paths)?;
+    let (shortcuts, shortcuts_migration) = ShortcutsConfig::load_or_create_with_migration(&paths)?;
+    if !shortcuts_migration.added.is_empty() {
+        tracing::info!(
+            added = ?shortcuts_migration.added,
+            "Merged missing default shortcuts into existing shortcuts.toml"
+        );
+    }
+    for (action, trigger) in &shortcuts_migration.conflicts {
+        tracing::warn!(
+            action = ?action,
+            default_trigger = %trigger,
+            "Skipped adding default shortcut because an existing binding already uses this trigger; existing binding preserved (rebind via Ctrl+Shift+K)"
+        );
+    }
     let (theme, used_theme_fallback) =
         load_theme_with_fallback(&config.theme, Some(&paths.themes_dir))?;
     if used_theme_fallback {

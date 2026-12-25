@@ -163,12 +163,24 @@ export function CapabilitiesSection() {
             label={lang === 'id' ? 'Kapabilitas Inti' : 'Core Capabilities'}
           />
           <h2
-            className="font-editorial mt-5 text-4xl font-normal leading-[1.06] sm:text-5xl lg:text-[3.35rem]"
-            style={{ color: '#ffffff', textShadow: '0 4px 28px rgba(2, 4, 8, 0.9)' }}
+            className="font-editorial mt-5 text-4xl font-normal leading-[1.06] sm:text-5xl lg:text-[3.45rem]"
+            style={{ color: 'var(--ink)', textShadow: '0 4px 28px rgba(0, 0, 0, 0.92)' }}
           >
-            {lang === 'id'
-              ? 'Enam modul terpadu, tanpa kebisingan.'
-              : 'Six integrated modules, zero bloat.'}
+            {lang === 'id' ? (
+              <>
+                Enam modul terpadu,{' '}
+                <em className="italic" style={{ color: 'var(--gold-bright)' }}>
+                  tanpa kebisingan.
+                </em>
+              </>
+            ) : (
+              <>
+                Six integrated modules,{' '}
+                <em className="italic" style={{ color: 'var(--gold-bright)' }}>
+                  zero bloat.
+                </em>
+              </>
+            )}
           </h2>
           <PedimentRule />
         </RevealInView>
@@ -183,8 +195,8 @@ export function CapabilitiesSection() {
               <div
                 className="flex items-center justify-between gap-3 border-b px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.18em] sm:px-6"
                 style={{
-                  borderColor: 'rgba(255, 255, 255, 0.08)',
-                  backgroundColor: 'rgba(3, 6, 13, 0.6)',
+                  borderColor: 'var(--border)',
+                  backgroundColor: 'rgba(6, 6, 8, 0.82)',
                   color: 'var(--muted)',
                 }}
               >
@@ -269,8 +281,8 @@ export function CapabilitiesSection() {
                 aria-label="ZERTA capability highlights"
                 className="grid grid-cols-2 border-b lg:grid-cols-4"
                 style={{
-                  borderColor: 'rgba(255, 255, 255, 0.09)',
-                  backgroundColor: 'rgba(3, 6, 13, 0.62)',
+                  borderColor: 'var(--border)',
+                  backgroundColor: 'rgba(6, 6, 8, 0.82)',
                 }}
               >
                 {slides.map((s, idx) => {
@@ -293,8 +305,8 @@ export function CapabilitiesSection() {
                       onKeyDown={handleTabKeyDown}
                       className={`relative flex items-center gap-2.5 px-3.5 py-3 text-left transition-colors cursor-pointer sm:px-5 sm:py-3.5 ${borderCls}`}
                       style={{
-                        borderColor: 'rgba(255, 255, 255, 0.08)',
-                        backgroundColor: selected ? 'rgba(255, 255, 255, 0.055)' : 'transparent',
+                        borderColor: 'rgba(200, 174, 116, 0.14)',
+                        backgroundColor: selected ? 'rgba(200, 174, 116, 0.09)' : 'transparent',
                       }}
                     >
                       <span
@@ -362,7 +374,7 @@ export function CapabilitiesSection() {
 
                             <p
                               className="mt-4 text-sm leading-[1.76] sm:text-[15.5px]"
-                              style={{ color: 'rgba(226, 232, 244, 0.84)' }}
+                              style={{ color: 'var(--ink-2)' }}
                             >
                               {s.body}
                             </p>
@@ -387,7 +399,7 @@ export function CapabilitiesSection() {
                           <div
                             aria-hidden="true"
                             className="hidden shrink-0 select-none font-editorial text-[6.5rem] leading-none lg:block"
-                            style={{ color: 'rgba(255, 255, 255, 0.06)' }}
+                            style={{ color: 'rgba(200, 174, 116, 0.08)' }}
                           >
                             {s.num}
                           </div>
@@ -400,7 +412,7 @@ export function CapabilitiesSection() {
                 {/* Bottom Controls Bar */}
                 <div
                   className="mt-7 flex items-center justify-between gap-2 border-t pt-4 sm:mt-8 sm:pt-5"
-                  style={{ borderColor: 'rgba(255, 255, 255, 0.09)' }}
+                  style={{ borderColor: 'var(--border)' }}
                 >
                   <div className="flex items-center gap-2 font-mono text-[11px]">
                     <span style={{ color: 'var(--muted)' }}>
@@ -416,7 +428,7 @@ export function CapabilitiesSection() {
                           className="h-1.5 rounded-full transition-all cursor-pointer"
                           style={{
                             width: idx === activeIdx ? '18px' : '6px',
-                            backgroundColor: idx === activeIdx ? '#ffffff' : 'rgba(255, 255, 255, 0.24)',
+                            backgroundColor: idx === activeIdx ? 'var(--gold-bright)' : 'rgba(200, 174, 116, 0.26)',
                           }}
                         />
                       ))}
@@ -427,24 +439,24 @@ export function CapabilitiesSection() {
                     <button
                       type="button"
                       onClick={goPrev}
-                      className="group inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 font-mono text-[11px] font-medium transition-all cursor-pointer hover:border-white/45 hover:bg-white/[0.08]"
+                      className="group inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 font-mono text-[11px] font-medium transition-all cursor-pointer hover:border-[var(--gold)] hover:bg-[var(--gold-soft)]"
                       style={{
-                        backgroundColor: 'rgba(8, 15, 30, 0.88)',
-                        borderColor: 'rgba(255, 255, 255, 0.2)',
-                        color: '#f2efe9',
+                        backgroundColor: '#09090b',
+                        borderColor: 'var(--border-strong)',
+                        color: 'var(--ink)',
                       }}
                     >
-                      <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5" />
+                      <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5" style={{ color: 'var(--gold)' }} />
                       <span>Prev</span>
                     </button>
                     <button
                       type="button"
                       onClick={goNext}
-                      className="group inline-flex items-center gap-1.5 rounded-md border px-3.5 py-1.5 font-mono text-[11px] font-medium transition-all cursor-pointer hover:border-white/50 hover:bg-white/[0.1]"
+                      className="group inline-flex items-center gap-1.5 rounded-md border px-3.5 py-1.5 font-mono text-[11px] font-medium transition-all cursor-pointer hover:border-[var(--gold-bright)] hover:bg-[var(--gold-soft)]"
                       style={{
-                        backgroundColor: 'rgba(13, 24, 48, 0.92)',
-                        borderColor: 'rgba(255, 255, 255, 0.28)',
-                        color: '#ffffff',
+                        backgroundColor: '#12110e',
+                        borderColor: 'var(--gold-ring)',
+                        color: 'var(--gold-bright)',
                       }}
                     >
                       <span>{lang === 'id' ? 'Lanjut' : 'Next'}</span>

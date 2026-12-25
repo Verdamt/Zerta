@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { ArrowDown, ArrowUpRight } from 'lucide-react'
-import { motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { ChipDieBackground } from '../components/ChipDieBackground'
 import { handleSpotlight } from '../components/SiliconPrimitives'
 import { OBSIDIAN_GOLD, useApp } from '../context/AppContext'
@@ -7,23 +8,69 @@ import { REPO_URL, WORKSPACE_VERSION } from '../data/releases'
 
 const EASE_ATELIER: [number, number, number, number] = [0.22, 1, 0.36, 1]
 
+interface HeroPlateItem {
+  id: 'insignia' | 'gui'
+  num: string
+  tabLabel: string
+  plateTitle: string
+  metaRight: string
+  src: string
+  alt: string
+  matBg: string
+  caption: { en: string; id: string }
+}
+
 export function HeroSection() {
   const { lang, scrollToSection } = useApp()
+  const [plateIdx, setPlateIdx] = useState(0)
+
+  const plates: HeroPlateItem[] = [
+    {
+      id: 'insignia',
+      num: '00',
+      tabLabel: lang === 'id' ? 'INSIGNIA' : 'INSIGNIA',
+      plateTitle: 'PLATE 00 // ZERTA INSIGNIA',
+      metaRight: `v${WORKSPACE_VERSION} · GPL-3.0`,
+      src: './assets/zerta-insignia-512.png',
+      alt: 'ZERTA Original Winged Laurel Insignia',
+      matBg: '#0a0a0b',
+      caption: {
+        en: 'Original engraved ZERTA laurel crest — VERDAMT Obsidian & Antique Gold.',
+        id: 'Insignia asli ZERTA berukir emas antik — identitas VERDAMT Obsidian.',
+      },
+    },
+    {
+      id: 'gui',
+      num: '01',
+      tabLabel: 'GUI ICON',
+      plateTitle: 'PLATE 01 // DESKTOP GUI ICON',
+      metaRight: 'LINUX APP ICON',
+      src: './assets/zerta-emblem-512.png',
+      alt: 'ZERTA Desktop GUI Application Icon',
+      matBg: '#060608',
+      caption: {
+        en: 'Native Linux desktop launcher icon bundled across .deb, AppImage & tarball.',
+        id: 'Ikon aplikasi desktop GUI native Linux di paket .deb, AppImage & tarball.',
+      },
+    },
+  ]
+
+  const current = plates[plateIdx]
 
   const heroFacts = [
     {
       value: '36–43 MB',
       label: lang === 'id' ? 'Binary Native' : 'Native Binary',
-      detail: lang === 'id' ? 'Zero Electron · Zero Node.js' : 'Zero Electron · Zero Node.js',
+      detail: 'Zero Electron · Zero Node.js',
     },
     {
       value: '142.8 MiB',
       label: 'Wayland GUI RSS',
-      detail: lang === 'id' ? '137.2 MiB PSS · 0 kB Swap' : '137.2 MiB PSS · 0 kB Swap',
+      detail: '137.2 MiB PSS · 0 kB Swap',
     },
     {
       value: '0 Net Ports',
-      label: lang === 'id' ? 'Offline-First' : 'Offline-First',
+      label: 'Offline-First',
       detail: lang === 'id' ? '0 TCP/UDP · PTY in-process' : '0 TCP/UDP · In-process PTY',
     },
     {
@@ -55,12 +102,12 @@ export function HeroSection() {
 
   return (
     <section id="top" className="hero-architectural">
-      {/* Living Silicon Processor Die Traces behind Hero */}
+      {/* Sharpened & Expanded Obsidian-Gold Silicon Processor Die Background */}
       <ChipDieBackground />
 
-      <div className="relative z-10 mx-auto max-w-7xl px-6 pt-14 pb-16 sm:px-10 sm:pt-20 sm:pb-22 lg:px-12 lg:pt-24 lg:pb-24">
-        <div className="grid gap-y-8 lg:grid-cols-12 lg:grid-rows-[auto_auto] lg:gap-x-14 lg:gap-y-9">
-          {/* 1. Left Editorial Typography Column (mirrors verdamt.github.io) */}
+      <div className="relative z-10 mx-auto max-w-[1380px] px-6 pt-16 pb-18 sm:px-10 sm:pt-22 sm:pb-24 lg:px-14 lg:pt-26 lg:pb-28">
+        <div className="grid gap-y-9 lg:grid-cols-12 lg:grid-rows-[auto_auto] lg:gap-x-14 lg:gap-y-10">
+          {/* 1. Left Editorial Typography Column */}
           <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-1 lg:self-end">
             <motion.div
               initial={{ opacity: 0, y: 10 }}
@@ -70,14 +117,14 @@ export function HeroSection() {
             >
               <span
                 aria-hidden="true"
-                className="h-px w-8 shrink-0"
+                className="h-px w-9 shrink-0"
                 style={{ backgroundColor: 'var(--gold)' }}
               />
               <span
-                className="font-mono text-[11px] font-medium tracking-[0.22em] uppercase"
-                style={{ color: 'var(--gold)' }}
+                className="font-mono text-[11px] font-medium tracking-[0.24em] uppercase"
+                style={{ color: 'var(--gold-bright)' }}
               >
-                VERDAMT // ZERTA v{WORKSPACE_VERSION} · Linux x86_64
+                VERDAMT // ZERTA v{WORKSPACE_VERSION} · LINUX X86_64
               </span>
             </motion.div>
 
@@ -85,7 +132,7 @@ export function HeroSection() {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.08, ease: EASE_ATELIER }}
-              className="font-editorial mt-7 text-[48px] leading-[1.01] font-normal sm:text-[66px] lg:text-[78px]"
+              className="font-editorial mt-7 text-[50px] leading-[0.99] font-normal sm:text-[68px] lg:text-[84px]"
               style={{ color: 'var(--ink)' }}
             >
               {lang === 'id' ? (
@@ -113,7 +160,7 @@ export function HeroSection() {
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.55, delay: 0.16, ease: EASE_ATELIER }}
-              className="mt-7 max-w-xl text-[15.5px] leading-[1.72] sm:text-[17px]"
+              className="mt-7 max-w-xl text-[15.5px] leading-[1.74] sm:text-[17.5px]"
               style={{ color: 'var(--ink-2)' }}
             >
               {lang === 'id'
@@ -131,7 +178,7 @@ export function HeroSection() {
               <button
                 type="button"
                 onClick={() => scrollToSection('download')}
-                className="group inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-3 text-[12.5px] font-medium transition-opacity hover:opacity-90 cursor-pointer sm:gap-2.5 sm:px-6 sm:py-3.5 sm:text-sm"
+                className="group inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3.5 py-3 text-[12.5px] font-medium transition-opacity hover:opacity-90 cursor-pointer sm:gap-2.5 sm:px-6 sm:py-3.5 sm:text-sm"
                 style={{ backgroundColor: 'var(--btn-bg)', color: 'var(--btn-fg)' }}
               >
                 <span>
@@ -144,9 +191,9 @@ export function HeroSection() {
                 href={REPO_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-3 text-[12.5px] font-medium transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] sm:gap-2 sm:px-5 sm:py-3.5 sm:text-sm"
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3.5 py-3 text-[12.5px] font-medium transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] sm:gap-2 sm:px-5 sm:py-3.5 sm:text-sm"
                 style={{
-                  backgroundColor: 'var(--surface)',
+                  backgroundColor: 'rgba(10, 10, 12, 0.88)',
                   borderColor: 'var(--border-strong)',
                   color: 'var(--ink)',
                 }}
@@ -157,7 +204,7 @@ export function HeroSection() {
             </motion.div>
           </div>
 
-          {/* 2. Observatory Crest Frame Column (mirrors verdamt.github.io) */}
+          {/* 2. Observatory Crest Frame — Strictly 2 Plates: 00 INSIGNIA & 01 GUI ICON */}
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
@@ -172,24 +219,27 @@ export function HeroSection() {
 
               {/* Plate Header Bar */}
               <div
-                className="flex items-center justify-between gap-2 border-b px-4 py-3 font-mono text-[10px] tracking-[0.12em] sm:px-5 sm:py-3.5 sm:text-[10.5px] sm:tracking-[0.14em]"
+                className="flex min-w-0 items-center justify-between gap-2 border-b px-3.5 py-3 font-mono text-[9.5px] tracking-[0.06em] sm:px-5 sm:py-3.5 sm:text-[10.5px] sm:tracking-[0.14em]"
                 style={{ borderColor: 'var(--border)' }}
               >
-                <span className="flex items-center gap-2 whitespace-nowrap" style={{ color: 'var(--gold)' }}>
+                <span className="flex min-w-0 items-center gap-1.5 truncate" style={{ color: 'var(--gold-bright)' }}>
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: 'var(--gold)' }} />
-                  <span>DIE 00 // ZERTA CREST</span>
+                  <span className="truncate">{current.plateTitle}</span>
                 </span>
-                <span className="whitespace-nowrap" style={{ color: 'var(--muted)' }}>
-                  v{WORKSPACE_VERSION} · GPL-3.0
+                <span className="shrink-0 whitespace-nowrap" style={{ color: 'var(--muted)' }}>
+                  {current.metaRight}
                 </span>
               </div>
 
-              {/* Centered Beveled Winged Emblem Stage with Rotating Orbital Dial */}
+              {/* Centered Artwork Stage (click cycles between Original Insignia & GUI Icon) */}
               <div className="p-6 sm:p-8">
-                <div
-                  className="group relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg border"
+                <button
+                  type="button"
+                  onClick={() => setPlateIdx((i) => (i + 1) % plates.length)}
+                  title={lang === 'id' ? 'Klik untuk ganti Insignia / GUI Icon' : 'Click to toggle Insignia / GUI Icon'}
+                  className="group relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg border transition-colors duration-300 cursor-pointer"
                   style={{
-                    backgroundColor: '#07090e',
+                    backgroundColor: current.matBg,
                     borderColor: 'var(--border)',
                   }}
                 >
@@ -214,20 +264,27 @@ export function HeroSection() {
                     <line x1="304" y1="160" x2="314" y2="160" stroke={OBSIDIAN_GOLD.hex} strokeOpacity="0.55" strokeWidth="1" />
                   </svg>
 
-                  <img
-                    src="./assets/zerta-emblem-512.png"
-                    alt="ZERTA Winged Terminal Crest"
-                    width={512}
-                    height={512}
-                    className="relative z-10 h-[78%] w-[78%] object-contain transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
-                </div>
+                  <AnimatePresence mode="wait">
+                    <motion.img
+                      key={current.id}
+                      src={current.src}
+                      alt={current.alt}
+                      width={512}
+                      height={512}
+                      initial={{ opacity: 0, scale: 0.96 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 1.02 }}
+                      transition={{ duration: 0.28, ease: EASE_ATELIER }}
+                      className={`relative z-10 object-contain transition-transform duration-500 group-hover:scale-[1.03] ${
+                        current.id === 'insignia' ? 'h-[88%] w-[88%]' : 'h-[76%] w-[76%]'
+                      }`}
+                    />
+                  </AnimatePresence>
+                </button>
 
-                <div className="mt-5 flex items-center justify-between gap-3">
+                <div className="mt-5 flex min-h-[2.4rem] items-center justify-between gap-3">
                   <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
-                    {lang === 'id'
-                      ? 'Workstation terminal Rust-native & telemetri Globe 3D WGSL · 0 unsafe.'
-                      : 'Rust-native desktop terminal & 3D WGSL telemetry workstation · 0 unsafe.'}
+                    {lang === 'id' ? current.caption.id : current.caption.en}
                   </p>
                   <button
                     type="button"
@@ -240,10 +297,47 @@ export function HeroSection() {
                   </button>
                 </div>
               </div>
+
+              {/* Strictly 2-Tab Selector: 00 INSIGNIA | 01 GUI ICON */}
+              <div
+                className="grid grid-cols-2 divide-x border-t font-mono text-[11px]"
+                style={{ borderColor: 'var(--border)' }}
+                role="tablist"
+                aria-label="ZERTA Emblem Plates"
+              >
+                {plates.map((pl, idx) => {
+                  const active = idx === plateIdx
+                  return (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setPlateIdx(idx)}
+                      className="relative flex items-center justify-center gap-2 px-3 py-3 transition-colors cursor-pointer hover:text-[var(--ink)]"
+                      style={{
+                        backgroundColor: active ? 'var(--gold-soft)' : 'transparent',
+                        color: active ? 'var(--gold-bright)' : 'var(--muted)',
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-0 right-5 left-5 h-[1.5px]"
+                          style={{ backgroundColor: 'var(--gold)' }}
+                        />
+                      )}
+                      <span style={{ opacity: active ? 1 : 0.6 }}>{pl.num}</span>
+                      <span>{pl.tabLabel}</span>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
           </motion.div>
 
-          {/* 3. Studio Colophon Box (3 crisp facts, matching verdamt.github.io) */}
+          {/* 3. Studio Colophon Box */}
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -253,7 +347,7 @@ export function HeroSection() {
             <div
               className="studio-plate spotlight-surface grid grid-cols-3 divide-x rounded-lg font-mono backdrop-blur-md"
               style={{
-                backgroundColor: 'color-mix(in srgb, var(--surface) 86%, transparent)',
+                backgroundColor: 'rgba(10, 10, 12, 0.88)',
                 borderColor: 'var(--border)',
               }}
               onMouseMove={handleSpotlight}
@@ -287,7 +381,7 @@ export function HeroSection() {
         </div>
       </div>
 
-      {/* 8-Item Full-Bleed Sponsor-Style Marquee Strip (identical to verdamt.github.io) */}
+      {/* 8-Item Full-Bleed Sponsor-Style Marquee Strip */}
       <div
         className="ticker-surface relative z-10 border-y"
         style={{ borderColor: 'var(--border)' }}

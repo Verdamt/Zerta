@@ -121,12 +121,24 @@ export function SpecsDirectorySection() {
               label={lang === 'id' ? 'Arsitektur & Bukti Terukur' : 'Architecture & Benchmarks'}
             />
             <h2
-              className="font-editorial mt-5 text-3xl font-normal leading-[1.08] sm:text-4xl lg:text-[2.95rem]"
-              style={{ color: '#ffffff', textShadow: '0 4px 28px rgba(2, 4, 8, 0.9)' }}
+              className="font-editorial mt-5 text-3xl font-normal leading-[1.08] sm:text-4xl lg:text-[3.05rem]"
+              style={{ color: 'var(--ink)', textShadow: '0 4px 28px rgba(0, 0, 0, 0.92)' }}
             >
-              {lang === 'id'
-                ? 'Diaudit sejak desain. Diukur di perangkat nyata.'
-                : 'Audited by design. Measured on real hardware.'}
+              {lang === 'id' ? (
+                <>
+                  Diaudit sejak desain.{' '}
+                  <em className="italic" style={{ color: 'var(--gold-bright)' }}>
+                    Diukur di perangkat nyata.
+                  </em>
+                </>
+              ) : (
+                <>
+                  Audited by design.{' '}
+                  <em className="italic" style={{ color: 'var(--gold-bright)' }}>
+                    Measured on real hardware.
+                  </em>
+                </>
+              )}
             </h2>
             <PedimentRule />
           </div>
@@ -136,8 +148,8 @@ export function SpecsDirectorySection() {
             <div
               className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6"
               style={{
-                borderColor: 'rgba(255, 255, 255, 0.09)',
-                backgroundColor: 'rgba(3, 6, 13, 0.62)',
+                borderColor: 'var(--border)',
+                backgroundColor: 'rgba(6, 6, 8, 0.82)',
               }}
             >
               <div className="flex flex-wrap items-center gap-1.5" role="tablist">

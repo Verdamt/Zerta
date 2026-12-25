@@ -402,7 +402,7 @@ export function HudPreview() {
     <div
       className="crest-frame relative overflow-hidden rounded-xl"
       style={{
-        backgroundColor: '#05070c',
+        backgroundColor: '#060608',
       }}
     >
       <span aria-hidden="true" className="crest-corner crest-corner-tl z-10" />
@@ -413,7 +413,7 @@ export function HudPreview() {
       {/* Top Tactical Bar (Mirrors real ZERTA v0.1.11 Top Bar) */}
       <div
         className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-[11px]"
-        style={{ backgroundColor: '#090c12', borderColor: 'var(--border)' }}
+        style={{ backgroundColor: '#0a0a0c', borderColor: 'var(--border)' }}
       >
         {/* Left: Emblem + 5 Clickable PTY Tabs */}
         <div className="flex flex-wrap items-center gap-1.5">
@@ -565,8 +565,8 @@ export function HudPreview() {
           <div
             className="hud-corner-frame flex min-h-[290px] min-w-0 flex-col justify-between overflow-hidden rounded-lg border p-3 sm:min-h-[330px] sm:p-4"
             style={{
-              backgroundColor: 'rgba(6, 8, 13, 0.94)',
-              borderColor: 'rgba(var(--accent-rgb), 0.28)',
+              backgroundColor: 'rgba(7, 7, 9, 0.96)',
+              borderColor: 'rgba(200, 174, 116, 0.28)',
             }}
           >
             <div className="min-w-0">
@@ -660,8 +660,8 @@ export function HudPreview() {
             <div
               className="flex min-w-0 flex-col justify-between overflow-hidden rounded-lg border p-3"
               style={{
-                backgroundColor: 'rgba(9, 12, 18, 0.92)',
-                borderColor: 'rgba(var(--accent-rgb), 0.24)',
+                backgroundColor: 'rgba(10, 10, 12, 0.94)',
+                borderColor: 'rgba(200, 174, 116, 0.25)',
               }}
             >
               <div>
@@ -909,7 +909,7 @@ export function HudPreview() {
             <div
               className="w-full max-w-md overflow-hidden rounded-xl border shadow-2xl"
               style={{
-                backgroundColor: '#0a0d14',
+                backgroundColor: '#0a0a0c',
                 borderColor: 'var(--accent-ring)',
               }}
               onClick={(e) => e.stopPropagation()}
@@ -963,7 +963,7 @@ export function HudPreview() {
       {!zenMode ? (
         <div
           className="flex flex-wrap items-center justify-between gap-2 border-t px-3.5 py-2 font-mono text-[10px]"
-          style={{ backgroundColor: '#090c12', borderColor: 'var(--border)' }}
+          style={{ backgroundColor: '#0a0a0c', borderColor: 'var(--border)' }}
         >
           <div className="flex flex-wrap items-center gap-3" style={{ color: 'var(--muted)' }}>
             <span>

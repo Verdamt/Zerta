@@ -10,8 +10,8 @@ export function Footer() {
     <footer
       className="relative z-10 border-t py-14 backdrop-blur-[2px]"
       style={{
-        borderColor: 'rgba(255, 255, 255, 0.1)',
-        backgroundColor: 'rgba(5, 9, 18, 0.45)',
+        borderColor: 'rgba(200, 174, 116, 0.16)',
+        backgroundColor: 'rgba(5, 5, 7, 0.68)',
       }}
     >
       <div className="mx-auto max-w-7xl px-6 sm:px-10 lg:px-12">

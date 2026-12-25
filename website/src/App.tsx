@@ -3,6 +3,7 @@ import { Footer } from './components/Footer'
 import { HudPreview } from './components/HudPreview'
 import { RevealInView } from './components/MotionPrimitives'
 import { Navbar } from './components/Navbar'
+import { ObsidianGoldBackground } from './components/ObsidianGoldBackground'
 import { PedimentRule, SectionDivider, SectionEyebrow } from './components/SiliconPrimitives'
 import { AppProvider, useApp } from './context/AppContext'
 import { CapabilitiesSection } from './sections/CapabilitiesSection'
@@ -18,12 +19,12 @@ function FlagshipPage() {
       <Navbar />
 
       <main className="flex-1">
-        {/* Asymmetric VERDAMT Hero + Living Silicon Processor Die + 8-Item Sponsor Ticker */}
+        {/* Sharpened & Expanded Hero + Living Gold Silicon Processor Die + 2-Tab Plate */}
         <HeroSection />
 
-        {/* Unified Chiaroscuro Observatory Canvas: Section I -> IV -> Footer */}
+        {/* Unified Pure Obsidian-Black & Antique-Gold Portal Canvas: Section I -> IV -> Footer */}
         <div className="projects-myth-section relative overflow-hidden">
-          <div aria-hidden="true" className="projects-blueprint-grid" />
+          <ObsidianGoldBackground />
 
           {/* I — Interactive Cockpit */}
           <section id="cockpit" className="relative z-10 pt-20 pb-20 sm:pt-24 sm:pb-24">
@@ -34,12 +35,24 @@ function FlagshipPage() {
                   label={lang === 'id' ? 'Kokpit Interaktif' : 'Interactive Cockpit'}
                 />
                 <h2
-                  className="font-editorial mt-5 text-4xl font-normal leading-[1.06] sm:text-5xl lg:text-[3.35rem]"
-                  style={{ color: '#ffffff', textShadow: '0 4px 28px rgba(2, 4, 8, 0.9)' }}
+                  className="font-editorial mt-5 text-4xl font-normal leading-[1.06] sm:text-5xl lg:text-[3.45rem]"
+                  style={{ color: 'var(--ink)', textShadow: '0 4px 28px rgba(0, 0, 0, 0.92)' }}
                 >
-                  {lang === 'id'
-                    ? 'Coba langsung ruang kerjanya.'
-                    : 'Inspect the workspace, live.'}
+                  {lang === 'id' ? (
+                    <>
+                      Coba langsung{' '}
+                      <em className="italic" style={{ color: 'var(--gold-bright)' }}>
+                        ruang kerjanya.
+                      </em>
+                    </>
+                  ) : (
+                    <>
+                      Inspect the workspace,{' '}
+                      <em className="italic" style={{ color: 'var(--gold-bright)' }}>
+                        live.
+                      </em>
+                    </>
+                  )}
                 </h2>
                 <PedimentRule />
               </RevealInView>

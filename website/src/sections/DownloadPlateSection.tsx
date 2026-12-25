@@ -104,12 +104,24 @@ cargo build --release --features audio --bin zerta
             />
 
             <h2
-              className="font-editorial mt-4 text-3xl font-normal sm:text-4xl lg:text-[2.9rem]"
-              style={{ color: '#ffffff', textShadow: '0 4px 24px rgba(2, 4, 8, 0.88)' }}
+              className="font-editorial mt-4 text-3xl font-normal sm:text-4xl lg:text-[2.95rem]"
+              style={{ color: 'var(--ink)', textShadow: '0 4px 24px rgba(0, 0, 0, 0.9)' }}
             >
-              {lang === 'id'
-                ? `ZERTA ${release.tag} — siap dalam hitungan detik.`
-                : `ZERTA ${release.tag} — ready in seconds.`}
+              {lang === 'id' ? (
+                <>
+                  ZERTA {release.tag} —{' '}
+                  <em className="italic" style={{ color: 'var(--gold-bright)' }}>
+                    siap dalam hitungan detik.
+                  </em>
+                </>
+              ) : (
+                <>
+                  ZERTA {release.tag} —{' '}
+                  <em className="italic" style={{ color: 'var(--gold-bright)' }}>
+                    ready in seconds.
+                  </em>
+                </>
+              )}
             </h2>
 
             <PedimentRule className="mt-5" />
@@ -127,7 +139,7 @@ cargo build --release --features audio --bin zerta
                     onClick={() => setTab(key)}
                     className="rounded-md border px-3.5 py-1.5 font-mono text-xs transition-colors cursor-pointer"
                     style={{
-                      backgroundColor: active ? 'var(--gold-soft)' : 'rgba(5, 8, 15, 0.65)',
+                      backgroundColor: active ? 'var(--gold-soft)' : 'rgba(6, 6, 8, 0.85)',
                       borderColor: active ? 'var(--gold-ring)' : 'var(--border)',
                       color: active ? 'var(--gold-bright)' : 'var(--ink-2)',
                       fontWeight: active ? 600 : 400,
@@ -142,7 +154,7 @@ cargo build --release --features audio --bin zerta
             {/* Compact Copyable Code Plate */}
             <div
               className="mt-5 w-full min-w-0 overflow-hidden rounded-lg border text-left"
-              style={{ backgroundColor: '#05070c', borderColor: 'var(--border)' }}
+              style={{ backgroundColor: '#050507', borderColor: 'var(--border)' }}
             >
               <div
                 className="flex items-center justify-between border-b px-4 py-2"

@@ -13,6 +13,13 @@ export function pick(text: BiText, lang: Lang): string {
 
 export const SECTION_ORDER: SectionId[] = ['cockpit', 'capabilities', 'specs', 'download']
 
+export const SECTION_ROMAN: Record<SectionId, string> = {
+  cockpit: 'I',
+  capabilities: 'II',
+  specs: 'III',
+  download: 'IV',
+}
+
 export const SECTION_NAV: Record<SectionId, BiText> = {
   cockpit: { en: 'Cockpit', id: 'Kokpit' },
   capabilities: { en: 'Capabilities', id: 'Kapabilitas' },

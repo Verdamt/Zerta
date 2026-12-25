@@ -57,8 +57,8 @@ export const WORKSPACE_CRATES: WorkspaceCrate[] = [
     dir: 'crates/terminal',
     pkg: 'zerta-terminal',
     role: {
-      en: 'In-process 5-tab PTY pool with zero listening sockets, 1,500-line scrollback, SGR/X10 mouse reporting, and direct `/proc` tracking.',
-      id: 'Pool PTY 5 tab in-process dengan 0 listening socket, 1.500 baris scrollback, mouse SGR/X10, dan pelacak `/proc` langsung.',
+      en: 'In-process 5-tab PTY pool with zero listening network ports, 1,500-line scrollback, SGR/X10 mouse reporting, and direct `/proc` tracking.',
+      id: 'Pool PTY 5 tab in-process tanpa port jaringan (0 TCP/UDP), 1.500 baris scrollback, mouse SGR/X10, dan pelacak `/proc` langsung.',
     },
     highlights: ['portable-pty 0.9', 'alacritty_terminal 0.26', 'zero ws:// sockets'],
   },
@@ -108,8 +108,8 @@ export const SECURITY_MITIGATIONS: SecurityMitigation[] = [
       id: 'WebSocket PTY tanpa autentikasi di `0.0.0.0:3000..3005` dengan bug cek `Set.length`.',
     },
     zertaControl: {
-      en: 'In-process `portable-pty` + `alacritty_terminal`. Zero TCP or UDP listening sockets opened.',
-      id: '`portable-pty` + `alacritty_terminal` langsung di dalam proses. 0 listening socket TCP maupun UDP.',
+      en: 'In-process `portable-pty` + `alacritty_terminal`. Zero listening TCP or UDP network ports opened.',
+      id: '`portable-pty` + `alacritty_terminal` langsung di dalam proses. Tanpa port jaringan (0 listener TCP maupun UDP).',
     },
     verifiedBy: 'phase8_security_audit + live ss -tulnp',
   },

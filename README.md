@@ -4,16 +4,16 @@
 
 # ZERTA
 
-**Rust-native, security-hardened sci-fi desktop terminal emulator, real-time system & network monitor with a 3D WGSL globe, CWD-synced filesystem browser, and 19-layout virtual keyboard.**
+**Offline-first, Rust-native security cockpit terminal with the VERDAMT Obsidian HUD, collapsible Inspector Rail (`SYS | GLOBE | FILES | RADAR`), on-demand 3D WGSL globe, CWD-synced filesystem browser with safe viewers, and terminal-safe Command Palette.**
 
-*Zero Electron · Zero Node.js · Zero WebViews · Zero Listening Sockets · Strict Offline-First*
+*Zero Electron · Zero Node.js · Zero WebViews · Zero Listening Network Ports · Strict Offline-First*
 
 [![Release](https://img.shields.io/github/v/release/Verdamt/Zerta?color=aacfd1&label=release&style=flat-square)](https://github.com/Verdamt/Zerta/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.95%2B-orange?style=flat-square&logo=rust)](Cargo.toml)
 [![Unsafe Code: Forbid](https://img.shields.io/badge/unsafe__code-forbid-brightgreen?style=flat-square)](SECURITY.md)
 [![Platform](https://img.shields.io/badge/platform-Linux%20x86__64-lightgrey?style=flat-square&logo=linux)](docs/USER_GUIDE.md)
-[![Tests](https://img.shields.io/badge/tests-107%20passing-brightgreen?style=flat-square)](docs/VISUAL_PARITY_REPORT.md)
+[![Tests](https://img.shields.io/badge/tests-119%20passing-brightgreen?style=flat-square)](docs/VISUAL_PARITY_REPORT.md)
 
 [Website & Download Hub](https://verdamt.github.io/Zerta/) · [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest) · [User Guide](docs/USER_GUIDE.md) · [Benchmarks](benchmarks/RESULTS.md) · [Security Audit](docs/SECURITY_ANALYSIS.md) · [Changelog](CHANGELOG.md)
 
@@ -29,12 +29,12 @@ ZERTA faithfully recreates the classic **eDEX-UI** sci-fi desktop experience as 
 
 | Subsystem | Capabilities |
 |---|---|
-| **Terminal Engine** | 5 concurrent slanted PTY tabs (`portable-pty` + `alacritty_terminal`), ANSI/256/TrueColor + 12-op `colorFilter` pipeline, 1,500-line scrollback, SGR/X10 mouse reporting (`nvim`/`htop`/`ranger`), safe bracketed paste, direct Linux `/proc` CWD & foreground process tracking (**zero listening sockets**) |
-| **System Monitor** | 12h/24h Clock, Sysinfo (Date/Uptime/OS/Battery), cached DMI Hardware Inspector + optional Linux DRM/hwmon GPU tooltip, dual-bank `50 ms/px` CPU charts + `TEMP`/`SPD`/`MAX`/`TASKS`, 40×11 shuffled **440-dot RAM matrix** + Swap bar, Top 5 Processes + clickable 8-column sortable **Active Processes** modal |
-| **Network & 3D Globe** | Offline-first Netstat, opt-in `rustls` HTTPS external IP & TCP latency probes, local-only `.mmdb` GeoIP, native **3D WGSL ENCOM World View Globe** (3,937 hex/pent tiles, 15,745 triangles, depth fog, 6 orbiting satellites, live `/proc/net/tcp*` peer pins), mirrored `70 ms/px` UP/DOWN traffic graphs |
-| **Filesystem & Viewers** | CWD-synced `notify` watcher, Grid & List views (`Ctrl+Shift+L`), dotfiles toggle (`Ctrl+Shift+H`), **1,664 embedded SVG icons** (`resvg` LRU cache), `Show disks` block devices + mount usage bar, POSIX-quoted click actions, `FuzzyFinder` (`Ctrl+Shift+F`), safe UTF-8 Text Editor (atomic save), Image/SVG viewer, pure-Rust PDF Reader (`hayro`), and Media Player |
-| **Virtual Keyboard** | All **19 multi-language layouts** (including repaired `en-WORKMAN`) + custom user layouts, split ISO `ENTER`, outlined `SPACEBAR`, physical key mirroring (`active` + 100ms `blink`), 400ms/70ms hold-repeat, **13 dead-key diacritics + Greek mode**, and **Password Mode** (`Ctrl+Shift+P`) |
-| **Themes, Intro & Audio** | **21 built-in themes** & **6 declarative layout presets** with live zero-restart hot-switching (`Ctrl+Shift+T`), SIL OFL-1.1 typography (**Saira** + **Fira Mono / Fira Code**), ZERTA 85-line boot choreography + derezzer glitch intro, and **13 embedded WAV SFX cues** (`--features audio`) |
+| **Terminal Engine** | 5 concurrent PTY tabs (`portable-pty` + `alacritty_terminal`), ANSI/256/TrueColor + 12-op `colorFilter` pipeline, 1,500-line scrollback, SGR/X10 mouse reporting (`nvim`/`htop`/`ranger`), allowlist bracketed paste, fail-closed shell-input folder-click guard, direct Linux `/proc` CWD & foreground process tracking (**zero listening network ports**) |
+| **System Monitor** | 12h/24h Clock, Sysinfo (Date/Uptime/OS/Battery), cached DMI Hardware Inspector + optional Linux DRM/hwmon GPU tooltip, dual-bank `50 ms/px` CPU charts + `TEMP`/`SPD`/`MAX`/`TASKS`, 40×11 shuffled **440-dot RAM matrix** + Swap bar, Top 5 Processes + clickable 8-column sortable **Active Processes** modal with Linux **PSS** memory (honest `*` RSS fallback), offloaded via `spawn_blocking` |
+| **Network & 3D Globe** | Offline-first Netstat, opt-in `rustls` HTTPS external IP & TCP latency probes, local-only `.mmdb` GeoIP, on-demand native **3D WGSL Obsidian Globe** (3,937 hex/pent tiles, 15,745 triangles, depth fog, 6 orbiting satellites, live `/proc/net/tcp*` peer pins), mirrored `70 ms/px` UP/DOWN traffic graphs |
+| **Filesystem & Viewers** | CWD-synced `notify` watcher, Grid & List views (`Ctrl+Shift+L`), dotfiles toggle (`Ctrl+Shift+H`), **1,664 embedded SVG icons** (`resvg` LRU cache), `Show disks` block devices + mount usage bar, POSIX/fish-quoted click actions, `FuzzyFinder` (`Ctrl+Shift+F`), safe UTF-8 Text Editor (atomic save + unsaved close confirmation), bounded TOCTOU-safe Image/SVG viewer (`64 MiB` anti-bomb), pure-Rust PDF Reader (`hayro`), and Media Player |
+| **Workspace & Command Palette** | `Zerta Command` (~76% wide terminal + collapsible Inspector Rail `Ctrl+Shift+B` with `SYS \| GLOBE \| FILES \| RADAR`) & `Zen` (`Ctrl+Shift+Z`) layouts, centered keyboard-navigable **Command Palette** (`Ctrl+Shift+P`), and **Password Audio Mask Mode** (`Ctrl+Shift+M`) |
+| **Themes, Intro & Audio** | **5 curated themes** (`verdamt-obsidian`, `nord-slate`, `midnight-amber`, `stealth-mono`, `crimson-watch`) with live zero-restart hot-switching (`Ctrl+Shift+T`), SIL OFL-1.1 typography (**Saira** + **Fira Mono / Fira Code**), sub-second emblem calibration intro, redacted panic hook, and **13 embedded WAV SFX cues** (`--features audio`) |
 
 ---
 
@@ -77,16 +77,16 @@ cargo build --release --bin zerta
 
 Measured directly on a **low-power dual-core x86_64 · 4 GiB RAM class · Integrated Mesa OpenGL · Linux Wayland** reference machine (full report in [`benchmarks/RESULTS.md`](benchmarks/RESULTS.md)):
 
-| Metric | ZERTA `v0.1.0` (Measured) | Reference eDEX-UI v2.2.8 |
+| Metric | ZERTA (Measured) | Reference eDEX-UI v2.2.8 |
 |---|---|---|
-| **Binary Footprint** | **39 MB** (default) / **43 MB** (`--features audio`) | ~250–300 MB (Electron 12 + Chromium 89) |
-| **Live Wayland GUI RAM** | **142.8 MiB RSS** (`137.5 MiB PSS`, `0 kB` Swap) | ~450–700 MiB |
-| **Listening Network Sockets** | **0 TCP / 0 UDP** (`ss -tulnp` & `/proc/net/*` verified) | Unauthenticated `0.0.0.0:3000..3005` WS |
-| **Unsafe Rust Code** | **0 blocks** (`#![forbid(unsafe_code)]` on all 10 crates) | N/A (`nodeIntegration: true` + `innerHTML`) |
+| **Binary Footprint** | **36–39 MB** (default) / **43 MB** (`--features audio`) | ~250–300 MB (Electron 12 + Chromium 89) |
+| **Live Wayland GUI RAM** | **142.8 MiB RSS** (`137.2–137.5 MiB PSS`, `0 kB` Swap) | ~450–700 MiB |
+| **Listening Network Ports** | **0 TCP / 0 UDP** (`ss -tulnp` & `/proc/net/*` verified) | Unauthenticated `0.0.0.0:3000..3005` WS |
+| **Unsafe Rust Code** | **0 blocks** (`#![forbid(unsafe_code)]` on all 9 crates) | N/A (`nodeIntegration: true` + `innerHTML`) |
 | **Icon Matching (1,664 SVGs)** | **0.796 µs/file** (p50, 1,000 files in 0.80 ms) | 2,415 JS regex loop |
-| **Terminal ANSI Throughput** | **58.4 MiB/s** sustained 24-bit TrueColor stream | xterm.js over WebSocket |
+| **Terminal ANSI Throughput** | **58.4 MiB/s** sustained 24-bit TrueColor stream (parser) | xterm.js over WebSocket |
 | **RAM 440-Dot Update** | **32.2 ns/update** | 440 DOM element mutations |
-| **Quality & Supply Chain** | **107 / 107 tests**, `clippy -D warnings`, **0** `cargo audit` / `cargo deny` advisories | Archived / EOL dependencies |
+| **Quality & Supply Chain** | **119 / 119 tests** (+ 12 audio), `clippy -D warnings`, **0** `cargo audit` / `cargo deny` advisories | Archived / EOL dependencies |
 
 ---
 
@@ -107,8 +107,11 @@ zerta --print-privacy-report         # Print active outbound network policy repo
 | `Shift+PageUp` / `Shift+PageDown` (or wheel) | Scroll 1,500-line scrollback buffer |
 | `Ctrl+Shift+F` | Open `FuzzyFinder` (POSIX-quoted path insertion) |
 | `Ctrl+Shift+L` / `Ctrl+Shift+H` | Toggle Filesystem List/Grid view / Toggle dotfiles |
-| `Ctrl+Shift+P` | Toggle Virtual Keyboard Password Mode |
-| `Ctrl+Shift+T` | Live Theme & Layout Switcher modal (21 themes × 6 presets) |
+| `Ctrl+Shift+P` | Open Command Palette (terminal-safe; `Ctrl+K`/`Ctrl+B` pass to shell) |
+| `Ctrl+Shift+B` | Toggle collapsible right Inspector Rail (`SYS \| GLOBE \| FILES \| RADAR`) |
+| `Ctrl+Shift+Z` | Toggle `Zen` 100% full-width terminal mode |
+| `Ctrl+Shift+M` | Toggle Password Audio Mask Mode (mutes terminal SFX) |
+| `Ctrl+Shift+T` | Live Theme & Layout Switcher modal (5 curated themes × 2 presets) |
 | `Ctrl+Shift+S` | Settings & Network Privacy Inspector modal |
 | `Ctrl+Shift+K` | Shortcuts modal |
 | `F11` | Toggle Fullscreen / Windowed mode |
@@ -129,16 +132,15 @@ ZERTA operates **strictly offline by default**:
 
 | Crate | Package | Purpose |
 |---|---|---|
-| `crates/app` | `zerta-app` (`bin: zerta`) | Binary entrypoint, CLI, single-instance lock, runtime wiring, integration & adversarial security tests |
+| `crates/app` | `zerta-app` (`bin: zerta`) | Binary entrypoint, CLI, redacted panic hook, single-instance lock, runtime wiring, integration & adversarial security tests |
 | `crates/core` | `zerta-core` | Shared domain types, 12-op ANSI `colorFilter` math, `RingSeries`, SQLite `StateDb`, `AudioService` (`--features audio`) |
-| `crates/security` | `zerta-security` | POSIX shell quoting, shell/file/symlink/FIFO/size guards, strict offline-first `PrivacyPolicy`, log redaction |
-| `crates/configuration` | `zerta-configuration` | Typed TOML config/shortcuts/themes, 21 built-in themes, safe legacy JSON importer, custom font discovery, atomic persistence |
-| `crates/ui` | `zerta-ui` | Responsive `egui`/`wgpu` HUD, SIL OFL-1.1 font loader, augmented-ui chrome, slanted tabs, terminal renderer, 3D WGSL Globe, Filesystem/Keyboard views, boot intro, modals |
-| `crates/terminal` | `zerta-terminal` | In-process `portable-pty` + `alacritty_terminal`, 5 tabs, SGR/X10 mouse + bracketed paste, direct `/proc` CWD & process tracking |
-| `crates/system_monitor` | `zerta-system-monitor` | Unified Tokio CPU, 440-dot RAM, swap, DMI hardware, battery, optional DRM/hwmon GPU, and process telemetry |
-| `crates/network_monitor` | `zerta-network-monitor` | Offline-first Tokio interface stats, RX/TX graphs, opt-in TCP ping & `rustls` external IP, local `.mmdb` GeoIP, `/proc/net/tcp*` peer scanner |
-| `crates/filesystem` | `zerta-filesystem` | CWD-synced browser, `notify` watcher, 1,664-SVG `resvg` icon matcher, `hayro` PDF & safe built-in viewers |
-| `crates/keyboard` | `zerta-keyboard` | 19 layouts, 13 dead-key composer, hold-repeat, physical/virtual mirroring, Password Mode |
+| `crates/security` | `zerta-security` | POSIX/fish shell quoting, TOCTOU-bounded file/symlink/FIFO/size guards, strict offline-first `PrivacyPolicy`, best-effort log redaction |
+| `crates/configuration` | `zerta-configuration` | Typed TOML config/shortcuts/themes, 5 curated themes, UI-agnostic shortcut parser & conflict-safe migration, legacy JSON importer, custom font discovery, atomic persistence |
+| `crates/ui` | `zerta-ui` | Responsive `egui`/`wgpu` VERDAMT Obsidian HUD, SIL OFL-1.1 font loader, Inspector Rail, terminal renderer, on-demand 3D WGSL Globe, Filesystem view, sub-second boot intro, Command Palette & modals |
+| `crates/terminal` | `zerta-terminal` | In-process `portable-pty` + `alacritty_terminal`, 5 tabs, SGR/X10 mouse + allowlist bracketed paste, fail-closed shell-cd guard, direct `/proc` CWD & process tracking |
+| `crates/system_monitor` | `zerta-system-monitor` | Non-blocking (`spawn_blocking`) Tokio CPU, 440-dot RAM, swap, DMI hardware, battery, optional DRM/hwmon GPU, and Linux PSS process telemetry |
+| `crates/network_monitor` | `zerta-network-monitor` | Offline-first non-blocking Tokio interface stats, RX/TX graphs, opt-in TCP ping & `rustls` external IP/update check, local `.mmdb` GeoIP, `/proc/net/tcp*` peer scanner |
+| `crates/filesystem` | `zerta-filesystem` | CWD-synced browser, `notify` watcher, 1,664-SVG `resvg` icon matcher, `hayro` PDF & TOCTOU-bounded safe built-in viewers |
 
 ---
 

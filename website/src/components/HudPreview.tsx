@@ -13,7 +13,7 @@ const TAB_DEFS: { label: string; lines: string[] }[] = [
       '  product="ZERTA" version="0.1.3" offline_first=true audio_feature=true',
       '  theme=verdamt-obsidian layout=Command fonts="Saira Medium / Fira Mono" shortcuts=17',
       'verdamt@zerta:~$ ss -tulnp | grep zerta',
-      '  (0 listening TCP/UDP sockets — in-process PTY verified)',
+      '  (0 listening TCP/UDP network ports — in-process PTY verified)',
     ],
   },
   {
@@ -439,7 +439,7 @@ export function HudPreview() {
                   <div style={{ color: 'var(--ok)' }}>OFFLINE-1ST</div>
                 </div>
                 <div>
-                  <div style={{ color: 'var(--muted)' }}>SOCKETS</div>
+                  <div style={{ color: 'var(--muted)' }}>NET PORTS</div>
                   <div style={{ color: 'var(--ink)' }}>0 LISTEN</div>
                 </div>
               </div>

@@ -10,14 +10,14 @@ Thank you for your interest in contributing to **ZERTA**!
 
 ## Workspace Layout
 
-ZERTA is organized as a 10-crate Rust workspace under `crates/`:
+ZERTA is organized as a 9-crate Rust workspace under `crates/`:
 - `app` (`zerta-app`, binary `zerta`)
-- `core`, `security`, `configuration`, `ui`, `terminal`, `system_monitor`, `network_monitor`, `filesystem`, `keyboard`
+- `core`, `security`, `configuration`, `ui`, `terminal`, `system_monitor`, `network_monitor`, `filesystem`
 
 ## Mandatory Quality & Security Rules
 
 1. **Zero `unsafe` code:** Every workspace crate enforces `#![forbid(unsafe_code)]`.
-2. **Strict offline-first defaults:** Never introduce unsolicited outbound network calls, auto-downloaded binaries/databases, or listening sockets.
+2. **Strict offline-first defaults:** Never introduce unsolicited outbound network calls, auto-downloaded binaries/databases, or listening network ports (TCP/UDP).
 3. **Strict lints:** Avoid `unwrap()`, `expect()`, `panic!()`, `dbg!()`, and `todo!()` in production code (enforced via `[workspace.lints.clippy]`).
 4. **Licensing hygiene:** Do not commit proprietary fonts, non-GPL-3.0-compatible crates, or unattributed third-party assets. Update `THIRD_PARTY_NOTICES.md` when adding assets.
 

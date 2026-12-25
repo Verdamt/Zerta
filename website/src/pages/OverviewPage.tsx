@@ -31,12 +31,12 @@ export function OverviewPage() {
       sub: lang === 'id' ? '0 kB swap di laptop kelas 4 GiB RAM' : '0 kB swap on a 4 GiB RAM laptop',
     },
     {
-      value: '0 Sockets',
-      label: lang === 'id' ? 'Nol Listener TCP/UDP' : 'Zero TCP/UDP Listeners',
-      sub: lang === 'id' ? 'PTY in-process, strict offline-first' : 'In-process PTY, strict offline-first defaults',
+      value: '0 Net Ports',
+      label: lang === 'id' ? 'Tanpa Port Jaringan' : 'Zero Listening Net Ports',
+      sub: lang === 'id' ? '0 port TCP/UDP, PTY in-process, offline-first' : '0 TCP/UDP ports, in-process PTY, offline-first',
     },
     {
-      value: '107 / 107',
+      value: '119 / 119',
       label: lang === 'id' ? 'Tes & Audit Lulus' : 'Tests & Security Gates',
       sub: lang === 'id' ? '0 unsafe code · 0 advisories RustSec' : '0 unsafe blocks · 0 RustSec advisories',
     },

@@ -2,6 +2,23 @@
 
 All notable changes to **ZERTA** will be documented in this file.
 
+## [0.1.4] - 2026-12-25
+
+### Fixed
+- **Fail-closed folder-click shell input guard (`BUG-1`, `crates/terminal/src/session.rs`, `crates/ui/src/filesystem_view.rs`, `crates/app/src/app.rs`):** Track unsubmitted PTY line input (`input_dirty`) and conservatively inspect the active cursor row (`is_safe_for_shell_cd` / `is_cursor_line_safe_for_cd`) before injecting `cd -- '...'`. When pending input, alt-screen, scrollback offset, text after cursor/RPROMPT, `PS2` continuation (`>`), or an uncertain prompt is detected, folder clicks open detached in the Filesystem pane with a transient notice instead of executing half-typed commands. Also hardened `FileViewerKind::Unsupported` against non-shell foreground processes.
+- **Dirty Text Editor close confirmation (`BUG-2`, `crates/ui/src/{modals.rs, modal_views.rs}`, `crates/app/src/app.rs`):** Clicking `CLOSE` on a modified Text Editor modal no longer discards edits silently; it now prompts with `SAVE & CLOSE`, `DISCARD`, or `CANCEL` (closing automatically after save only when the atomic disk write succeeds).
+- **Accurate Linux process memory reporting (`BUG-3`, `crates/system_monitor/src/{collector.rs, linux_sys.rs, processes.rs, lib.rs}`, `crates/ui/src/{hud.rs, modals.rs}`):** Configured `sysinfo` process refreshes with `.without_tasks()` + `thread_kind().is_none()` filtering so userland threads are never counted as duplicate full-RSS processes, and added Linux `/proc/<pid>/smaps_rollup` `Pss` parsing (`read_process_pss_bytes`) with an honest `*` RSS fallback indicator in the Toplist and Active Processes modal.
+- **Redacted global panic hook & missing-library hints (`BUG-4`, `M8`, `crates/app/src/main.rs`):** Installed `std::panic::set_hook` passing panic payloads, locations, and optional backtraces through `redact_text()`, with actionable hints for missing `libxkbcommon-x11`, Wayland, or Vulkan/wgpu initialization failures; also redacted CLI startup errors printed to stderr.
+- **Conflict-safe legacy `shortcuts.toml` migration (`BUG-5`, `crates/configuration/src/shortcuts.rs`, `crates/app/src/main.rs`):** Added `merge_missing_defaults()` and `load_or_create_with_migration()` driven by `AppShortcutAction` enum variants so existing 14-entry `v0.1.2` configs automatically receive non-conflicting new defaults (`Ctrl+Shift+B` Rail, `Ctrl+Shift+Z` Zen) while preserving existing user bindings on conflicting triggers (such as legacy `Ctrl+Shift+P`) with a clear warning.
+
+### Performance & Security Hardening
+- **Offload blocking telemetry refreshes (`H1`, `crates/system_monitor/src/collector.rs`, `crates/network_monitor/src/collector.rs`):** Moved all synchronous `sysinfo` and `/proc`/`/sys` collector initialization and refresh ticks onto `tokio::task::spawn_blocking` so bounded Tokio async worker threads are never starved.
+- **TOCTOU-bounded file readers & explicit size caps (`H2`, `H3`, `crates/security/src/fs_guard.rs`, `crates/filesystem/src/viewers.rs`, `crates/app/src/app.rs`):** Added `read_validated_bytes()` (`File::metadata` regular-file re-check + `Read::take(max_bytes + 1)`), applied it to `PdfDocument::open` and `decode_image_rgba` (with early 2 MiB SVG cap), and replaced `u64::MAX` in audio streaming and video metadata preview with explicit `DEFAULT_MAX_AUDIO_BYTES` / `DEFAULT_MAX_VIDEO_PREVIEW_BYTES` constants.
+- **Deduplicated UI-agnostic shortcut trigger parser (`M2`, `crates/configuration/src/shortcuts.rs`, `crates/ui/src/terminal_view.rs`, `crates/app/src/app.rs`):** Extracted `ShortcutKey`, `ShortcutModifiers`, `ParsedTrigger`, `parse_trigger_key`, and `parse_trigger` into `zerta-configuration` (preserving zero `egui` dependency) and removed duplicated 59-line parser copies in `zerta-ui` and `zerta-app`.
+
+### Documentation & Verification
+- Clarified network posture wording across HUD, docs, and website from `"0 SOCKETS"` / `"zero listening sockets"` to **`"0 NET PORTS"` / `"zero listening network ports"`** (0 listening TCP/UDP ports), and updated workspace counts to **9 crates** and **119/119 workspace tests** (+ **12/12** `--features audio`), `clippy -D warnings`, `cargo audit` (0 advisories), and `cargo deny check bans licenses sources` (all ok).
+
 ## [0.1.3] - 2026-12-23
 
 ### Added & Changed (Phase 3A — VERDAMT Obsidian Identity & `Zerta Command` Layout)

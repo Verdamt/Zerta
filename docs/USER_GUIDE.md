@@ -1,6 +1,6 @@
 # ZERTA — User & Administrator Guide (v0.1.0)
 
-**ZERTA** is an independent, Rust-native, security-hardened sci-fi desktop terminal emulator, real-time system and network monitor with a 3D WGSL World View globe, CWD-synchronized filesystem browser with built-in viewers, and 19-layout virtual keyboard.
+**ZERTA** is an independent, Rust-native, offline-first security cockpit terminal with the VERDAMT Obsidian HUD, collapsible Inspector Rail (`SYS | GLOBE | FILES | RADAR`), on-demand 3D WGSL globe, CWD-synchronized filesystem browser with safe viewers, and terminal-safe Command Palette.
 
 ---
 
@@ -98,7 +98,7 @@ Configuration and state files follow XDG directories:
 - **Persistent window/version state:** `~/.local/share/zerta/state.db` (SQLite)
 
 ### Strict Offline-First Privacy Policy
-By default, ZERTA makes **zero outbound network requests** and opens **zero listening sockets**:
+By default, ZERTA makes **zero outbound network requests** and opens **zero listening network ports (TCP/UDP)**:
 - `allow_ping_probe = false` (opt-in TCP latency probe in `Netstat`)
 - `allow_external_ip_lookup = false` (opt-in HTTPS public IPv4 lookup via `rustls`)
 - `allow_update_check = false` (no unsolicited GitHub polling)
@@ -110,40 +110,32 @@ Press **`Ctrl+Shift+S`** to inspect or toggle privacy settings transparently at 
 
 ## 4. Themes, Layout Presets & Custom Typography
 
-ZERTA ships **21 built-in themes** and **6 declarative layout presets** (`Standard`, `NoType`, `Disrupted`, `FullType`, `TypeLeft`, `Focus`):
-- `tron`, `tron-notype`, `tron-disrupted`, `tron-fulltype`, `tron-typeleft`, `tron-colorfilter`
-- `blade`, `nord`, `matrix`, `red`, `apollo`, `apollo-notype`, `interstellar`
-- `chalkboard`, `chalkboard-notype`, `chalkboard-ligatures`
-- `cyborg`, `cyborg-focus`, `navy`, `navy-notype`, `navy-disrupted`
+ZERTA ships **5 curated themes** and **2 declarative layout presets** (`Command`, `Zen`):
+- `verdamt-obsidian` (default), `nord-slate`, `midnight-amber`, `stealth-mono`, `crimson-watch`
 
-**Live Hot-Switch:** Press **`Ctrl+Shift+T`** to switch themes or layout presets instantaneously without restarting your active shells — or click any `.toml` theme directly inside `~/.config/zerta/themes/` in the Filesystem panel.
+Legacy configs referencing removed theme or layout names automatically fall back cleanly to `verdamt-obsidian` / `Command`.
 
-**Default SIL OFL-1.1 Fonts:** UI uses **Saira Medium / Light**, terminal uses **Fira Mono** (or **Fira Code** for ligatures). Proprietary *United Sans* fonts are never bundled; users with their own licensed fonts may drop `.ttf`/`.otf` files into `~/.config/zerta/fonts/`.
+**Live Hot-Switch:** Press **`Ctrl+Shift+T`** (or open the Command Palette via **`Ctrl+Shift+P`**) to switch themes or layouts instantaneously without restarting active shells — or click any `.toml` theme directly inside `~/.config/zerta/themes/` in the Filesystem panel.
 
----
-
-## 5. Virtual Keyboard & Dead Keys
-
-ZERTA includes **19 built-in multi-language keyboard layouts**:
-`da-DK`, `de-DE`, `en-COLEMAK`, `en-DVORAK`, `en-GB`, `en-NORMAN`, `en-US`, `en-WORKMAN`, `es-ES`, `es-LAT`, `fr-BEPO`, `fr-FR`, `hu-HU`, `it-IT`, `nl-BE`, `pt-BR`, `sv-SE`, `tr-TR-F`, `tr-TR-Q`.
-
-- **Physical mirroring:** Typing on a physical keyboard lights up matching keys (`active` + 100ms `blink`).
-- **Hold-to-repeat:** Pressing and holding on-screen keys repeats after 400ms at 70ms cadence.
-- **13 Dead-key modes + Greek:** Circumflex, Trema, Acute, Grave, Caron, Bar, Breve, Tilde, Macron, Cedilla (single-use), Overring, Greek, and Iota-subscript.
-- **Password Mode (`Ctrl+Shift+P`):** Dims the keyboard to 50%, hides the pointer over the keyboard, and suppresses visual key highlights and keystroke audio cues.
+**Default SIL OFL-1.1 Fonts:** UI uses **Saira Medium / Light**, terminal uses **Fira Mono** (or **Fira Code**). Proprietary *United Sans* fonts are never bundled; users with their own licensed fonts may drop `.ttf`/`.otf` files into `~/.config/zerta/fonts/`.
 
 ---
 
-## 6. Interactive Hotkeys (Default 14 Shortcuts)
+## 5. Interactive Hotkeys (Default 17 Shortcuts)
+
+Existing `shortcuts.toml` files from older releases are migrated conflict-safely on load: missing defaults are appended automatically, while any existing user binding on a conflicting trigger is preserved with a warning.
 
 | Shortcut | Action |
 |---|---|
+| `Ctrl+Shift+P` | Open Command Palette (terminal-safe; `Ctrl+K`/`Ctrl+B` pass to shell) |
+| `Ctrl+Shift+B` | Toggle collapsible Inspector Rail (`SYS \| GLOBE \| FILES \| RADAR`) |
+| `Ctrl+Shift+Z` | Toggle `Zen` 100% full-width terminal mode |
 | `Ctrl+Shift+C` / `Ctrl+Shift+V` (or `Shift+Insert`) | Copy terminal selection / Safe bracketed paste (`Ctrl+C`/`X`/`V` pass directly to the PTY) |
 | `Ctrl+1` .. `Ctrl+5`, `Ctrl+Tab`, `Ctrl+Shift+Tab` | Focus or spawn terminal tabs (`EMPTY` → `#N - <proc>`) |
 | `Shift+PageUp` / `Shift+PageDown` (or wheel) | Scroll 1,500-line terminal scrollback buffer |
-| `Ctrl+Shift+F` | Open `FuzzyFinder` modal (POSIX-quoted path insertion) |
+| `Ctrl+Shift+F` | Open `FuzzyFinder` modal (quoted path insertion) |
 | `Ctrl+Shift+L` / `Ctrl+Shift+H` | Toggle Filesystem List/Grid view / Toggle dotfiles visibility |
-| `Ctrl+Shift+P` | Toggle Virtual Keyboard Password Mode |
+| `Ctrl+Shift+M` | Toggle Password Audio Mask Mode (mutes terminal SFX) |
 | `Ctrl+Shift+T` | Open Theme & Layout Switcher modal |
 | `Ctrl+Shift+S` | Open Settings / Network Privacy & Activity modal |
 | `Ctrl+Shift+K` | Open Shortcuts modal |
@@ -151,22 +143,23 @@ ZERTA includes **19 built-in multi-language keyboard layouts**:
 
 ---
 
-## 7. Filesystem Panel & Safe Built-In Viewers
+## 6. Filesystem Panel & Safe Built-In Viewers
 
-- **Click directory:** Sends POSIX-quoted `cd -- '<path>'` to the active terminal (safe against `$()`, backticks, quotes, and leading `-`).
-- **`Shift+Click`:** Inserts POSIX-quoted path into the active terminal.
+- **Click directory:** Sends shell-quoted `cd -- '<path>'` to the active terminal only when a supported shell is in the foreground and the cursor line appears cleanly at an empty prompt (fail-closed: if half-typed input or an uncertain prompt is detected, opens detached in the explorer with a notice instead of executing partial input).
+- **`Shift+Click`:** Inserts shell-quoted path into the active terminal.
 - **`Ctrl+Click`:** Opens non-executable files in the system default application (`xdg-open`; executable scripts, `.desktop` files, and FIFOs are blocked for safety).
 - **Click supported file:** Opens native built-in modal viewer:
-  - **Text Editor:** UTF-8 files up to 10 MiB, binary-checked, atomic saves.
-  - **Image Viewer:** PNG, JPEG, GIF, WebP, BMP, ICO, and SVG (`resvg`).
-  - **PDF Reader:** Pure-Rust `hayro` renderer (50%–200% zoom, page navigation).
-  - **Media Player:** Native audio playback when built with `--features audio`; video shows metadata preview with safe external launcher.
+  - **Text Editor:** UTF-8 files up to 10 MiB, binary-checked, atomic saves, and unsaved-change confirmation (`SAVE & CLOSE` / `DISCARD` / `CANCEL`) before closing dirty buffers.
+  - **Image Viewer:** TOCTOU-bounded PNG, JPEG, GIF, WebP, BMP, ICO (`64 MiB` decode cap), and SVG (`resvg`, `2 MiB` cap).
+  - **PDF Reader:** TOCTOU-bounded pure-Rust `hayro` renderer (50%–200% zoom, page navigation).
+  - **Media Player:** Native streaming audio playback when built with `--features audio`; video shows metadata preview with safe external launcher.
 - **Click `Show disks`:** Displays mounted block devices (`EXIT DISPLAY` returns to CWD).
 
 ---
 
-## 8. Troubleshooting
+## 7. Troubleshooting
 
-- **Audio silent:** Check that ZERTA was built with `--features audio` (`zerta --check-config` prints `audio_feature=true`), `audio = true` in `config.toml`, and `Password Mode` (`Ctrl+Shift+P`) is off.
+- **Audio silent:** Check that ZERTA was built with `--features audio` (`zerta --check-config` prints `audio_feature=true`), `audio = true` in `config.toml`, and `Password Audio Mask Mode` (`Ctrl+Shift+M`) is off.
+- **Missing `libxkbcommon-x11.so` on X11:** Install `libxkbcommon-x11-0` (Debian/Ubuntu/Mint) or `libxkbcommon-x11` (Fedora/Arch), or run under Wayland.
 - **Slow startup on older integrated GPUs:** Run `zerta --renderer opengl` or set `renderer = "opengl"` in `~/.config/zerta/config.toml`.
 - **Single-instance lock error:** Only one ZERTA instance runs per config directory; pass `--config-dir /tmp/zerta-alt` to launch an isolated second instance.

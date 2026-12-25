@@ -2,6 +2,17 @@
 
 All notable changes to **ZERTA** will be documented in this file.
 
+## [0.1.9] - 2026-12-25
+
+### Stabilization Freeze (`0.1.x` Consolidation Complete)
+- **Feature freeze:** `v0.1.9` concludes the `0.1.x` foundation, stability, rendering, packaging, and security-hardening line with **zero new runtime feature expansion** in the `zerta` binary. Future patch releases on `0.1.x` are strictly reserved for bugfixes, security fixes, or documentation; all new features begin in **`v0.2.0`**.
+- **Draft Specifications for `0.2.0` – `0.4.0` (Blueprints Only — Not Yet Implemented in Binary):**
+  - [`docs/provenance-model.md`](docs/provenance-model.md) — Rust-ready `Origin` / `ProvenanceNode` / `EdgeKind` / `Verdict` data model, hardened `$XDG_RUNTIME_DIR/zerta/` (`0600`) Unix domain socket IPC protocol (`SO_PEERCRED`, per-PTY HMAC nonce, 64 KiB cap, timeouts, rate-limit), Claude Code `PreToolUse` hook adapter contract (pass-through outside ZERTA, fail-closed `deny` inside ZERTA), and `v0.3.0` unique-file `Perekam` design.
+  - [`docs/policy-format.md`](docs/policy-format.md) — `~/.config/zerta/policy.toml` schema built around argument normalization and semantic risk categories (`category:privilege_escalation`, `category:recursive_delete`, `category:fetch_to_shell`, `category:git_remote_write`, `category:credential_access`, `category:system_destructive`) rather than brittle string globs.
+  - [`docs/attribution.md`](docs/attribution.md) — Three-signal attribution model (PTY input source, shell preexec + OSC 133, rootless `cgroup v2` / `/proc` PPID fallback), 6-step precedence (`Origin::Unknown` fallback), `"flip to agent"` rule, and spoofing/CPU overhead analysis.
+  - [`docs/ebpf-architecture-adr.md`](docs/ebpf-architecture-adr.md) — ADR-001 recommending a separate opt-in privileged helper binary (`zerta-sensor`) for `v0.4.0` so all 9 core ZERTA crates retain `#![forbid(unsafe_code)]` and 100% rootless execution permanently.
+  - [`docs/migration-0.2.0.md`](docs/migration-0.2.0.md) — Zero-breakage `0.1.9 → 0.2.0` config/shortcut/SQLite migration contract, staged `0.2.0–0.4.0` rollout map (including `v0.2.2` Split Panes, Workspace Restore, Scrollback Search, OSC 8 URLs, and Kitty Keyboard Protocol `CSI u`), and downgrade safety.
+
 ## [0.1.8] - 2026-12-25
 
 ### Fixed & Visual Polish

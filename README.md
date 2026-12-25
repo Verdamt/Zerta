@@ -13,7 +13,7 @@
 [![Rust](https://img.shields.io/badge/rust-1.95%2B-orange?style=flat-square&logo=rust)](Cargo.toml)
 [![Unsafe Code: Forbid](https://img.shields.io/badge/unsafe__code-forbid-brightgreen?style=flat-square)](SECURITY.md)
 [![Platform](https://img.shields.io/badge/platform-Linux%20x86__64-lightgrey?style=flat-square&logo=linux)](docs/USER_GUIDE.md)
-[![Tests](https://img.shields.io/badge/tests-142%20passing-brightgreen?style=flat-square)](docs/VISUAL_PARITY_REPORT.md)
+[![Tests](https://img.shields.io/badge/tests-143%20passing-brightgreen?style=flat-square)](docs/VISUAL_PARITY_REPORT.md)
 
 [Website & Download Hub](https://verdamt.github.io/Zerta/) · [Install Guide](docs/INSTALL.md) · [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest) · [User Guide](docs/USER_GUIDE.md) · [Benchmarks](benchmarks/RESULTS.md) · [Security Audit](docs/SECURITY_ANALYSIS.md) · [Changelog](CHANGELOG.md)
 
@@ -92,7 +92,7 @@ Measured directly on a **low-power dual-core x86_64 · 4 GiB RAM class · Integr
 | **Terminal ANSI Throughput** | **57.4 MiB/s** sustained 24-bit TrueColor stream (parser) | xterm.js over WebSocket |
 | **Headless Render Frame Pacing** | **0.21 ms** terminal (1.25× HiDPI) / **0.75 ms** full 1080p HUD p50 | Electron Chromium repaint |
 | **RAM 440-Dot Update** | **34.1 ns/update** | 440 DOM element mutations |
-| **Quality & Supply Chain** | **142 / 142 tests** (+ 12 audio), `clippy -D warnings`, **0** `cargo audit` / `cargo deny` advisories | Archived / EOL dependencies |
+| **Quality & Supply Chain** | **143 / 143 tests** (+ 12 audio), `clippy -D warnings`, **0** `cargo audit` / `cargo deny` advisories | Archived / EOL dependencies |
 
 ---
 
@@ -169,6 +169,7 @@ ZERTA follows strict SemVer discipline:
 - [Implementation Roadmap (Phases 1–9 Complete)](docs/IMPLEMENTATION_ROADMAP.md)
 - [Rust Architecture](docs/RUST_ARCHITECTURE.md) · [UI Specification](docs/UI_SPECIFICATION.md) · [Testing Strategy](docs/TESTING_STRATEGY.md) · [Dependency Analysis](docs/DEPENDENCY_ANALYSIS.md)
 - [Contributing Guide](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+- **`0.2.0` Architecture Blueprints (`v0.1.9` Freeze Drafts):** [Provenance & Hook IPC](docs/provenance-model.md) · [Policy Format](docs/policy-format.md) · [Attribution Model](docs/attribution.md) · [eBPF ADR](docs/ebpf-architecture-adr.md) · [`0.1.9 → 0.2.0` Migration Plan](docs/migration-0.2.0.md)
 
 ## Typography & License
 

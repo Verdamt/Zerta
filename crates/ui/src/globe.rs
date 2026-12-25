@@ -694,9 +694,13 @@ impl CallbackTrait for GlobePaintCallback {
             return;
         }
 
-        let Some((sx, sy, sw, sh)) =
-            clamp_scissor_rect(clip.left_px, clip.top_px, clip.width_px, clip.height_px, info.screen_size_px)
-        else {
+        let Some((sx, sy, sw, sh)) = clamp_scissor_rect(
+            clip.left_px,
+            clip.top_px,
+            clip.width_px,
+            clip.height_px,
+            info.screen_size_px,
+        ) else {
             return;
         };
 

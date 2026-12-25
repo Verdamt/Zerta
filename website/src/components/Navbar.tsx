@@ -241,7 +241,7 @@ export function Navbar() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               onClick={() => setMenuOpen(false)}
-              className="fixed inset-0 top-[64px] z-40 bg-black/40 backdrop-blur-[5px] md:hidden"
+              className="fixed inset-0 top-[64px] z-40 bg-black/50 backdrop-blur-[5px] md:hidden"
               aria-hidden="true"
             />
             <motion.div
@@ -254,20 +254,17 @@ export function Navbar() {
               {/* Drawer Status Strip */}
               <div className="relative z-10 mb-3 flex items-center justify-between gap-2 font-mono text-[9.5px] tracking-[0.13em] uppercase">
                 <span
-                  className="min-w-0 truncate font-semibold"
-                  style={{
-                    color: '#fff6de',
-                    textShadow: '0 1px 6px rgba(0, 0, 0, 0.45)',
-                  }}
+                  className="min-w-0 truncate font-medium"
+                  style={{ color: 'rgba(230, 209, 158, 0.88)' }}
                 >
                   ZERTA v{WORKSPACE_VERSION} · MENU
                 </span>
                 <span
                   className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[9.5px]"
                   style={{
-                    backgroundColor: 'rgba(14, 11, 6, 0.48)',
-                    borderColor: 'rgba(252, 232, 176, 0.36)',
-                    color: '#fae7b6',
+                    backgroundColor: 'rgba(10, 9, 7, 0.5)',
+                    borderColor: 'rgba(200, 174, 116, 0.26)',
+                    color: 'var(--gold-bright)',
                   }}
                 >
                   <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--ok)' }} />
@@ -275,7 +272,7 @@ export function Navbar() {
                 </span>
               </div>
 
-              {/* 2x2 Gold Glassmorphic Section Grid */}
+              {/* 2x2 Smoked Antique-Gold Glass Section Grid */}
               <div className="relative z-10 grid grid-cols-2 gap-2.5">
                 {SECTION_ORDER.map((id) => {
                   const active = activeSection === id
@@ -294,7 +291,7 @@ export function Navbar() {
                       <div className="flex items-center justify-between">
                         <span
                           className="font-mono text-[10.5px] font-semibold tracking-[0.14em]"
-                          style={{ color: active ? '#fff4d2' : '#f3d998' }}
+                          style={{ color: active ? 'var(--gold-bright)' : 'var(--gold)' }}
                         >
                           {SECTION_ROMAN[id]}
                         </span>
@@ -302,17 +299,14 @@ export function Navbar() {
                           aria-hidden="true"
                           className="h-1.5 w-1.5 rotate-45 border"
                           style={{
-                            backgroundColor: active ? '#fff4d2' : 'transparent',
-                            borderColor: active ? '#fff4d2' : 'rgba(252, 232, 176, 0.55)',
+                            backgroundColor: active ? 'var(--gold-bright)' : 'transparent',
+                            borderColor: active ? 'var(--gold-bright)' : 'rgba(200, 174, 116, 0.42)',
                           }}
                         />
                       </div>
                       <span
                         className="mt-2.5 text-sm font-medium"
-                        style={{
-                          color: active ? '#ffffff' : '#f9f2e1',
-                          textShadow: '0 1px 4px rgba(0, 0, 0, 0.35)',
-                        }}
+                        style={{ color: active ? 'var(--ink)' : '#d6d0c5' }}
                       >
                         {pick(SECTION_NAV[id], lang)}
                       </span>
@@ -321,10 +315,10 @@ export function Navbar() {
                 })}
               </div>
 
-              {/* Symmetrical Gold Glass Bottom Action Bar */}
+              {/* Symmetrical Bottom Action Bar */}
               <div
                 className="relative z-10 mt-3.5 grid grid-cols-2 gap-2 border-t pt-3.5"
-                style={{ borderColor: 'rgba(255, 240, 198, 0.28)' }}
+                style={{ borderColor: 'rgba(200, 174, 116, 0.22)' }}
               >
                 <button
                   type="button"
@@ -342,19 +336,19 @@ export function Navbar() {
                   target="_blank"
                   rel="noreferrer"
                   className="nav-gold-glass-btn inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 font-mono text-[11px] font-medium"
-                  style={{ color: '#fffaf0' }}
+                  style={{ color: 'var(--ink)' }}
                 >
                   <span>GitHub</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" style={{ color: '#f7df9f' }} />
+                  <ArrowUpRight className="h-3.5 w-3.5" style={{ color: 'var(--gold)' }} />
                 </a>
 
                 <a
                   href={PORTAL_URL}
                   className="nav-gold-glass-btn inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 font-mono text-[11px] font-medium"
-                  style={{ color: '#f6ebd2' }}
+                  style={{ color: '#cec8bc' }}
                 >
                   <span>VERDAMT Portal</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" style={{ color: '#f7df9f' }} />
+                  <ArrowUpRight className="h-3.5 w-3.5" style={{ color: 'var(--gold)' }} />
                 </a>
               </div>
             </motion.div>

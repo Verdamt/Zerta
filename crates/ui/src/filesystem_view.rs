@@ -47,6 +47,7 @@ pub struct FilesystemViewState {
     pub snapshot: DirSnapshot,
     pub reveal_started_secs: f64,
     pub reveal_sound_ticks_played: usize,
+    notice: Option<(String, f64)>,
     icon_textures: HashMap<(String, [u8; 3], [u8; 3], u32), TextureHandle>,
 }
 
@@ -67,6 +68,7 @@ impl Default for FilesystemViewState {
             snapshot: DirSnapshot::default(),
             reveal_started_secs: 0.0,
             reveal_sound_ticks_played: 0,
+            notice: None,
             icon_textures: HashMap::new(),
         }
     }
@@ -78,6 +80,26 @@ impl FilesystemViewState {
         self.snapshot = snapshot;
         self.reveal_started_secs = now_secs;
         self.reveal_sound_ticks_played = 0;
+    }
+
+    /// Shows a short transient notice banner below the Filesystem header until `now_secs + ttl_secs`.
+    pub fn set_notice(&mut self, message: impl Into<String>, now_secs: f64, ttl_secs: f64) {
+        self.notice = Some((message.into(), now_secs + ttl_secs.max(0.5)));
+    }
+
+    /// Clears any active transient notice banner.
+    pub fn clear_notice(&mut self) {
+        self.notice = None;
+    }
+
+    fn active_notice(&mut self, now_secs: f64) -> Option<(String, f64)> {
+        if let Some((ref msg, expires_at)) = self.notice {
+            if now_secs < expires_at {
+                return Some((msg.clone(), expires_at - now_secs));
+            }
+            self.notice = None;
+        }
+        None
     }
 
     /// Returns `true` if a reveal animation audio tick (`folder.wav`) should fire on this frame.
@@ -180,12 +202,46 @@ pub fn render_filesystem_panel(
         draw_border,
     );
 
+    let active_notice = state.active_notice(now_secs);
+    let notice_h = if active_notice.is_some() {
+        (2.3 * units.vh).clamp(16.0, 26.0)
+    } else {
+        0.0
+    };
+    if let Some((ref msg, remaining)) = active_notice {
+        let notice_rect = Rect::from_min_size(
+            Pos2::new(rect.left() + 4.0, hdr_rect.bottom() + 0.35 * units.vh),
+            Vec2::new((rect.width() - 8.0).max(0.0), notice_h - 2.0),
+        );
+        painter.rect_filled(notice_rect, 2.0, theme.yellow.gamma_multiply(0.14));
+        painter.rect_stroke(
+            notice_rect,
+            2.0,
+            Stroke::new(units.hairline(), theme.yellow.gamma_multiply(0.65)),
+            StrokeKind::Inside,
+        );
+        painter
+            .with_clip_rect(notice_rect.shrink2(Vec2::new(6.0, 0.0)))
+            .text(
+                Pos2::new(notice_rect.left() + 6.0, notice_rect.center().y),
+                Align2::LEFT_CENTER,
+                msg,
+                font_light((1.15 * units.vh).clamp(8.5, 12.5)),
+                theme.yellow,
+            );
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(remaining.min(1.0)));
+    }
+
     let bar_h = if hide_space_bar { 0.0 } else { 2.8 * units.vh };
     let body_rect = Rect::from_min_max(
-        Pos2::new(rect.left() + 4.0, hdr_rect.bottom() + 0.6 * units.vh),
+        Pos2::new(
+            rect.left() + 4.0,
+            hdr_rect.bottom() + notice_h + 0.6 * units.vh,
+        ),
         Pos2::new(
             rect.right() - 4.0,
-            (rect.bottom() - bar_h - 0.3 * units.vh).max(hdr_rect.bottom() + 14.0),
+            (rect.bottom() - bar_h - 0.3 * units.vh).max(hdr_rect.bottom() + notice_h + 14.0),
         ),
     );
 

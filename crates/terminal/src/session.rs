@@ -246,6 +246,7 @@ struct TerminalSession {
     bell_flag: Arc<AtomicBool>,
     exited: Arc<AtomicBool>,
     generation: Arc<AtomicU64>,
+    input_dirty: AtomicBool,
     proc_snapshot: ProcSnapshot,
     reader_thread: Option<JoinHandle<()>>,
 }
@@ -429,6 +430,7 @@ impl TerminalSession {
             bell_flag,
             exited,
             generation,
+            input_dirty: AtomicBool::new(false),
             proc_snapshot: initial_proc,
             reader_thread: Some(reader_thread),
         })
@@ -609,6 +611,31 @@ impl Drop for TerminalSession {
     fn drop(&mut self) {
         self.shutdown();
     }
+}
+
+/// Pure fail-closed check deciding whether injecting `cd -- ...` into a shell PTY line is safe.
+#[must_use]
+pub fn is_cursor_line_safe_for_cd(
+    left_of_cursor: &str,
+    right_of_cursor: &str,
+    alt_screen: bool,
+    display_offset: usize,
+    input_dirty: bool,
+) -> bool {
+    if input_dirty || alt_screen || display_offset > 0 {
+        return false;
+    }
+    if !right_of_cursor.trim().is_empty() {
+        return false;
+    }
+    let left = left_of_cursor.trim_end();
+    if left.is_empty() || left.trim_start() == ">" {
+        return false;
+    }
+    matches!(
+        left.chars().last(),
+        Some('$' | '#' | '%' | '❯' | 'λ' | '➜' | '>')
+    )
 }
 
 fn should_default_login_flag(validated_shell: &Path) -> bool {
@@ -940,6 +967,11 @@ impl TerminalManager {
         };
         self.scroll_to_bottom(slot);
         self.write_input(slot, &bytes)?;
+        if let Some(session) = self.sessions.get(slot).and_then(Option::as_ref) {
+            let resets_line = matches!(key, TermKey::Enter)
+                || (mods.ctrl && matches!(key, TermKey::Char('c' | 'C')));
+            session.input_dirty.store(!resets_line, Ordering::Release);
+        }
         Ok(true)
     }
 
@@ -949,7 +981,12 @@ impl TerminalManager {
             return Ok(());
         }
         self.scroll_to_bottom(slot);
-        self.write_input(slot, text.as_bytes())
+        self.write_input(slot, text.as_bytes())?;
+        if let Some(session) = self.sessions.get(slot).and_then(Option::as_ref) {
+            let submits_line = text.ends_with('\r') || text.ends_with('\n');
+            session.input_dirty.store(!submits_line, Ordering::Release);
+        }
+        Ok(())
     }
 
     /// Safely pastes clipboard text into `slot` (using bracketed paste if enabled by the app).
@@ -962,7 +999,46 @@ impl TerminalManager {
             .ok_or(TerminalError::TabNotActive(slot))?;
         let encoded = encode_paste(text, mode.bracketed_paste);
         self.scroll_to_bottom(slot);
-        self.write_input(slot, &encoded)
+        self.write_input(slot, &encoded)?;
+        if let Some(session) = self.sessions.get(slot).and_then(Option::as_ref) {
+            // Even pasted newlines do not reliably submit when bracketed paste is active.
+            session.input_dirty.store(true, Ordering::Release);
+        }
+        Ok(())
+    }
+
+    /// Returns `true` only when `slot` appears to be sitting cleanly at an empty shell prompt.
+    ///
+    /// This is a conservative fail-closed heuristic used until OSC 133 shell integration lands:
+    /// if there is unsubmitted user input, alt-screen mode, scrollback offset, text after the
+    /// cursor (including right-aligned prompts), a continuation prompt (`>`), or an unrecognized
+    /// prompt terminator, it returns `false` so callers never accidentally execute half-typed input.
+    #[must_use]
+    pub fn is_safe_for_shell_cd(&self, slot: usize) -> bool {
+        let Some(session) = self.sessions.get(slot).and_then(Option::as_ref) else {
+            return false;
+        };
+        if session.has_exited() || session.input_dirty.load(Ordering::Acquire) {
+            return false;
+        }
+        let term = session.term.lock();
+        let mode = TerminalModeFlags::from_alacritty(*term.mode());
+        let display_offset = term.grid().display_offset();
+        let cursor = term.grid().cursor.point;
+        let cols = term.columns();
+        let cur_col = cursor.column.0.min(cols);
+        let mut left = String::with_capacity(cur_col);
+        let mut right = String::with_capacity(cols.saturating_sub(cur_col));
+        for col in 0..cols {
+            let c = term.grid()[cursor.line][Column(col)].c;
+            if col < cur_col {
+                left.push(c);
+            } else {
+                right.push(c);
+            }
+        }
+        drop(term);
+        is_cursor_line_safe_for_cd(&left, &right, mode.alt_screen, display_offset, false)
     }
 
     /// Encodes and sends a mouse event to `slot` when mouse reporting is active.
@@ -1255,5 +1331,80 @@ mod tests {
             assert!(resolved.is_absolute());
         }
         assert!(resolve_shell_binary(Path::new("definitely_nonexistent_zerta_shell_999")).is_err());
+    }
+
+    #[test]
+    fn cursor_line_cd_guard_handles_prompt_matrix_fail_closed() {
+        // Safe empty prompts (bash default, root #, zsh %, Starship multi-line ❯, fish path>)
+        assert!(is_cursor_line_safe_for_cd(
+            "user@host:~$ ",
+            "",
+            false,
+            0,
+            false
+        ));
+        assert!(is_cursor_line_safe_for_cd(
+            "root@host:/etc# ",
+            "",
+            false,
+            0,
+            false
+        ));
+        assert!(is_cursor_line_safe_for_cd("host% ", "", false, 0, false));
+        assert!(is_cursor_line_safe_for_cd("❯ ", "", false, 0, false));
+        assert!(is_cursor_line_safe_for_cd(
+            "user@host ~/work> ",
+            "",
+            false,
+            0,
+            false
+        ));
+
+        // Half-typed commands / dirty input / cursor mid-line / RPROMPT / PS2 / ambiguous oh-my-zsh / alt / scrolled
+        assert!(!is_cursor_line_safe_for_cd("➜  ~ ", "", false, 0, false));
+        assert!(!is_cursor_line_safe_for_cd(
+            "user@host:~$ rm -rf tmp",
+            "",
+            false,
+            0,
+            false
+        ));
+        assert!(!is_cursor_line_safe_for_cd(
+            "user@host:~$ ",
+            "",
+            false,
+            0,
+            true
+        ));
+        assert!(!is_cursor_line_safe_for_cd(
+            "user@host:~$ ",
+            "foo",
+            false,
+            0,
+            false
+        ));
+        assert!(!is_cursor_line_safe_for_cd(
+            "user@host:~$ ",
+            "   [12:00]",
+            false,
+            0,
+            false
+        ));
+        assert!(!is_cursor_line_safe_for_cd("> ", "", false, 0, false));
+        assert!(!is_cursor_line_safe_for_cd("", "", false, 0, false));
+        assert!(!is_cursor_line_safe_for_cd(
+            "user@host:~$ ",
+            "",
+            true,
+            0,
+            false
+        ));
+        assert!(!is_cursor_line_safe_for_cd(
+            "user@host:~$ ",
+            "",
+            false,
+            3,
+            false
+        ));
     }
 }

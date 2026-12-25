@@ -471,14 +471,22 @@ impl ZertaApp {
                 Err(err) => self.report_file_error(path, &err.to_string(), now_ms),
             },
             FileViewerKind::Unsupported => {
+                let active = self.terminals.active_tab();
                 let dialect = self.active_shell_dialect();
-                match quote_path_for_shell(path, dialect) {
-                    Ok(quoted) => {
-                        let active = self.terminals.active_tab();
-                        let _ = self.terminals.send_text(active, &quoted);
-                        let _ = self.audio.trigger(AudioCue::Info, false, now_ms);
+                if !self.terminals.is_slot_active(active) || !dialect.is_supported() {
+                    self.report_file_error(
+                        path,
+                        "Active foreground process is not a supported shell; refusing to insert path into PTY.",
+                        now_ms,
+                    );
+                } else {
+                    match quote_path_for_shell(path, dialect) {
+                        Ok(quoted) => {
+                            let _ = self.terminals.send_text(active, &quoted);
+                            let _ = self.audio.trigger(AudioCue::Info, false, now_ms);
+                        }
+                        Err(err) => self.report_file_error(path, &err.to_string(), now_ms),
                     }
-                    Err(err) => self.report_file_error(path, &err.to_string(), now_ms),
                 }
             }
         }
@@ -728,16 +736,26 @@ impl ZertaApp {
         match action {
             FilesystemAction::OpenDirectory(dir) => {
                 let dialect = self.active_shell_dialect();
-                let detached = self.hud.filesystem.snapshot.detached_from_tty
+                let shell_unavailable = self.hud.filesystem.snapshot.detached_from_tty
                     || !self.terminals.is_slot_active(active)
                     || !dialect.is_supported();
-                if detached {
+                if shell_unavailable {
                     // Never send `cd` into a non-shell foreground process (e.g., vim, ssh, sudo)
                     // or unsupported shell dialect; navigate the filesystem pane detached instead.
                     self.load_fs_directory(&dir, true, now_secs);
+                } else if !self.terminals.is_safe_for_shell_cd(active) {
+                    // Fail-closed guard: avoid executing a half-typed command or corrupting an
+                    // uncertain prompt line (heuristic until OSC 133 shell integration lands).
+                    self.load_fs_directory(&dir, true, now_secs);
+                    self.hud.filesystem.set_notice(
+                        "Pending shell input or uncertain prompt — opened detached.",
+                        now_secs,
+                        4.5,
+                    );
                 } else {
                     match build_cd_command_for_shell(&dir, dialect) {
                         Ok(cmd) => {
+                            self.hud.filesystem.clear_notice();
                             let _ = self.terminals.send_text(active, &cmd);
                             let _ = self.audio.trigger(AudioCue::Folder, false, now_ms);
                         }

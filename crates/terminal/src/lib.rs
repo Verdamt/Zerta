@@ -16,8 +16,8 @@ pub use input::{
 };
 pub use proc_tracker::{inspect_process, parse_proc_comm, parse_proc_stat_tpgid, ProcSnapshot};
 pub use session::{
-    resolve_shell_binary, RepaintCallback, SelectionKind, SelectionSide, TerminalLifecycleEvent,
-    TerminalManager,
+    is_cursor_line_safe_for_cd, resolve_shell_binary, RepaintCallback, SelectionKind,
+    SelectionSide, TerminalLifecycleEvent, TerminalManager,
 };
 pub use snapshot::{
     format_tab_label, resolve_xterm_256, CursorSnapshot, RenderCell, TermCellFlags, TermColor,

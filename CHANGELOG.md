@@ -16,6 +16,7 @@ All notable changes to **ZERTA** will be documented in this file.
   - Removed unused legacy asset `assets/misc/boot_log.txt` and replaced its check with a live `< 0.9s` `BootChoreography` integration check.
   - Renamed integration test files from `phase*.rs` to domain names (`foundation_integration.rs`, `terminal_lifecycle.rs`, `monitoring_integration.rs`, `filesystem_integration.rs`, `security_policy.rs`) and replaced legacy upstream names in unit tests.
 - **Contributor & community readiness (`.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/`, `CONTRIBUTING.md`):** Documented `0.1.x` vs `0.2.x+` SemVer scope, `good first issue` / `help wanted` starter areas, commit hygiene, and updated verification checklists.
+- **Refreshed desktop application emblem (`ZERTA-Logo.jpeg`, `assets/icons/app/zerta-{16..512}.png`):** Replaced the legacy laurel emblem with the cleaner beveled obsidian + antique-gold winged `>_` crest across all multi-resolution transparent desktop/embedded icons (verified by `embedded_zerta_window_icon_decodes_cleanly`).
 
 ### Migration Notes
 - **Breaking Rust API (internal crates only):** `Theme::default_tron()` was removed and `AppShortcutAction::KbPassmode` was renamed to `AppShortcutAction::TogglePasswordAudioMask`.

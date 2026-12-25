@@ -531,4 +531,28 @@ linebreak = true
         assert_eq!(second_report.conflicts.len(), 1);
         assert_eq!(reloaded.shortcuts.len(), 16);
     }
+
+    #[test]
+    fn deserializes_legacy_kb_passmode_alias_and_serializes_canonical_name() {
+        let legacy = r#"
+[[shortcuts]]
+trigger = "Ctrl+Shift+M"
+enabled = true
+type = "app"
+action = "KB_PASSMODE"
+"#;
+        let parsed: ShortcutsConfig = toml::from_str(legacy).unwrap();
+        parsed.validate().unwrap();
+        assert_eq!(parsed.shortcuts.len(), 1);
+        assert!(matches!(
+            parsed.shortcuts[0].kind,
+            ShortcutKind::App {
+                action: AppShortcutAction::TogglePasswordAudioMask
+            }
+        ));
+
+        let serialized = toml::to_string_pretty(&parsed).unwrap();
+        assert!(serialized.contains("TOGGLE_PASSWORD_AUDIO_MASK"));
+        assert!(!serialized.contains("KB_PASSMODE"));
+    }
 }

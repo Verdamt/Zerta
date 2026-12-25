@@ -171,5 +171,33 @@ mod tests {
             load_theme("../secret", None),
             Err(ConfigError::InvalidIdentifier(_))
         ));
+        assert!(matches!(
+            load_theme_with_fallback("../secret", None),
+            Err(ConfigError::InvalidIdentifier(_))
+        ));
+    }
+
+    #[test]
+    fn deserializes_all_legacy_layout_preset_aliases_in_user_themes() {
+        let dir = tempdir().unwrap();
+        let base_toml = toml::to_string(&Theme::default_verdamt_obsidian()).unwrap();
+
+        for (legacy_name, expected) in [
+            ("standard", zerta_core::LayoutPreset::Command),
+            ("no_type", zerta_core::LayoutPreset::Command),
+            ("disrupted", zerta_core::LayoutPreset::Command),
+            ("full_type", zerta_core::LayoutPreset::Command),
+            ("type_left", zerta_core::LayoutPreset::Command),
+            ("focus", zerta_core::LayoutPreset::Zen),
+        ] {
+            let custom = base_toml.replace(
+                "layout_preset = \"command\"",
+                &format!("layout_preset = \"{legacy_name}\""),
+            );
+            let file_name = format!("legacy-{legacy_name}");
+            std::fs::write(dir.path().join(format!("{file_name}.toml")), custom).unwrap();
+            let loaded = load_theme(&file_name, Some(dir.path())).unwrap();
+            assert_eq!(loaded.layout_preset, expected);
+        }
     }
 }

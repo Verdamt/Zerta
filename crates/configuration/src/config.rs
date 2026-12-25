@@ -272,6 +272,38 @@ mod tests {
     }
 
     #[test]
+    fn migrates_full_legacy_v010_config_safely_with_theme_fallback() {
+        let legacy_v010_toml = r#"
+shell = "zsh"
+shell_args = ["--login"]
+theme = "blade"
+keyboard = "en-US"
+term_font_size = 16.0
+clock_hours = "12"
+allow_windowed = true
+force_fullscreen = false
+
+[media]
+max_text_edit_bytes = 10485760
+prefer_external_video_player = true
+enable_embedded_video = false
+"#;
+        let cfg = AppConfig::from_toml_str(legacy_v010_toml).unwrap();
+        assert_eq!(cfg.shell, "zsh");
+        assert_eq!(cfg.term_font_size, 16.0);
+        assert_eq!(cfg.term_font_family, None);
+        assert!(cfg.allow_windowed);
+        assert!(!cfg.force_fullscreen);
+        assert!(cfg.privacy.is_strictly_offline());
+
+        // Removed legacy theme falls back gracefully to curated default without error
+        let (theme, used_fallback) =
+            crate::theme_loader::load_theme_with_fallback(&cfg.theme, None).unwrap();
+        assert!(used_fallback);
+        assert_eq!(theme.name, crate::theme_loader::DEFAULT_THEME_NAME);
+    }
+
+    #[test]
     fn rejects_invalid_font_size_and_path_traversal_theme() {
         let bad = AppConfig {
             term_font_size: 200.0,

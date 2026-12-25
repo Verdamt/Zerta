@@ -224,6 +224,7 @@ fn to_term_mods(mods: Modifiers) -> TermModifiers {
 pub struct TerminalViewState {
     pub focused: bool,
     pub last_grid_size: (u16, u16),
+    pub last_cell_px: (u16, u16),
     pub last_input_time: f64,
     pub scroll_accum_px: f32,
     pub selecting_drag: bool,
@@ -240,6 +241,7 @@ impl Default for TerminalViewState {
         Self {
             focused: true,
             last_grid_size: (80, 24),
+            last_cell_px: (9, 18),
             last_input_time: 0.0,
             scroll_accum_px: 0.0,
             selecting_drag: false,
@@ -272,9 +274,19 @@ pub fn render_terminal_viewport(
     let painter = ui.painter_at(rect);
     let mono_size = font_size.clamp(8.0, 36.0);
     let metrics = measure_cell_metrics_cached(&painter, rect, mono_size, view);
+    let ppp = painter.pixels_per_point().max(1.0);
+    let cell_px = (
+        (metrics.cell_w * ppp)
+            .round()
+            .clamp(1.0, f32::from(u16::MAX)) as u16,
+        (metrics.cell_h * ppp)
+            .round()
+            .clamp(1.0, f32::from(u16::MAX)) as u16,
+    );
 
-    if (metrics.cols, metrics.rows) != view.last_grid_size {
+    if (metrics.cols, metrics.rows) != view.last_grid_size || cell_px != view.last_cell_px {
         view.last_grid_size = (metrics.cols, metrics.rows);
+        view.last_cell_px = cell_px;
         actions.push(TerminalAction::Resize {
             cols: metrics.cols,
             rows: metrics.rows,
@@ -451,8 +463,34 @@ fn paint_terminal_cells(
 
             let fg = effective_cell_fg(cell, theme);
 
-            // Decorations (underline / double underline / undercurl / strikeout)
-            if cell.flags.underline || cell.flags.double_underline || cell.flags.undercurl {
+            // Decorations (undercurl / underline / double underline / strikeout)
+            if cell.flags.undercurl {
+                let width = if cell.flags.wide_char {
+                    metrics.cell_w * 2.0
+                } else {
+                    metrics.cell_w
+                };
+                let x0 = origin.x + (col as f32) * metrics.cell_w;
+                let base_y = y1 - 2.0;
+                let amp = (metrics.cell_h * 0.08).clamp(1.0, 2.0);
+                let step = (metrics.cell_w * 0.5).max(2.5);
+                let mut pts = Vec::with_capacity(6);
+                let mut x = x0;
+                let mut up = false;
+                while x < x0 + width {
+                    pts.push(Pos2::new(
+                        x,
+                        if up { base_y - amp } else { base_y + amp * 0.5 },
+                    ));
+                    x += step;
+                    up = !up;
+                }
+                pts.push(Pos2::new(
+                    x0 + width,
+                    if up { base_y - amp } else { base_y + amp * 0.5 },
+                ));
+                deco_shapes.push(Shape::line(pts, Stroke::new(1.0, fg)));
+            } else if cell.flags.underline || cell.flags.double_underline {
                 let width = if cell.flags.wide_char {
                     metrics.cell_w * 2.0
                 } else {
@@ -1207,27 +1245,27 @@ fn map_egui_key_char(key: Key, shift: bool) -> Option<char> {
         Key::Y => 'y',
         Key::Z => 'z',
         Key::Space => ' ',
-        Key::Num0 => '0',
-        Key::Num1 => '1',
-        Key::Num2 => '2',
-        Key::Num3 => '3',
-        Key::Num4 => '4',
-        Key::Num5 => '5',
-        Key::Num6 => '6',
-        Key::Num7 => '7',
-        Key::Num8 => '8',
-        Key::Num9 => '9',
-        Key::OpenBracket => '[',
-        Key::CloseBracket => ']',
-        Key::Backslash => '\\',
-        Key::Minus => '-',
-        Key::Slash => '/',
-        Key::Backtick => '`',
-        Key::Comma => ',',
-        Key::Period => '.',
-        Key::Semicolon => ';',
-        Key::Quote => '\'',
-        Key::Equals => '=',
+        Key::Num0 => return Some(if shift { ')' } else { '0' }),
+        Key::Num1 => return Some(if shift { '!' } else { '1' }),
+        Key::Num2 => return Some(if shift { '@' } else { '2' }),
+        Key::Num3 => return Some(if shift { '#' } else { '3' }),
+        Key::Num4 => return Some(if shift { '$' } else { '4' }),
+        Key::Num5 => return Some(if shift { '%' } else { '5' }),
+        Key::Num6 => return Some(if shift { '^' } else { '6' }),
+        Key::Num7 => return Some(if shift { '&' } else { '7' }),
+        Key::Num8 => return Some(if shift { '*' } else { '8' }),
+        Key::Num9 => return Some(if shift { '(' } else { '9' }),
+        Key::OpenBracket => return Some(if shift { '{' } else { '[' }),
+        Key::CloseBracket => return Some(if shift { '}' } else { ']' }),
+        Key::Backslash => return Some(if shift { '|' } else { '\\' }),
+        Key::Minus => return Some(if shift { '_' } else { '-' }),
+        Key::Slash => return Some(if shift { '?' } else { '/' }),
+        Key::Backtick => return Some(if shift { '~' } else { '`' }),
+        Key::Comma => return Some(if shift { '<' } else { ',' }),
+        Key::Period => return Some(if shift { '>' } else { '.' }),
+        Key::Semicolon => return Some(if shift { ':' } else { ';' }),
+        Key::Quote => return Some(if shift { '"' } else { '\'' }),
+        Key::Equals => return Some(if shift { '+' } else { '=' }),
         _ => return None,
     };
     if shift && ch.is_ascii_lowercase() {
@@ -1357,6 +1395,60 @@ mod tests {
                 }
             ),
             Some(TermKey::Char('c'))
+        );
+    }
+
+    #[test]
+    fn maps_shifted_punctuation_for_alt_and_ctrl_sequences() {
+        let alt_shift = TermModifiers {
+            alt: true,
+            shift: true,
+            ctrl: false,
+        };
+        let ctrl_shift = TermModifiers {
+            alt: false,
+            shift: true,
+            ctrl: true,
+        };
+        assert_eq!(
+            map_egui_key(Key::Period, alt_shift),
+            Some(TermKey::Char('>'))
+        );
+        assert_eq!(
+            map_egui_key(Key::Comma, alt_shift),
+            Some(TermKey::Char('<'))
+        );
+        assert_eq!(
+            map_egui_key(Key::Slash, alt_shift),
+            Some(TermKey::Char('?'))
+        );
+        assert_eq!(
+            map_egui_key(Key::Num6, ctrl_shift),
+            Some(TermKey::Char('^'))
+        );
+        assert_eq!(
+            map_egui_key(Key::Minus, ctrl_shift),
+            Some(TermKey::Char('_'))
+        );
+        assert_eq!(
+            map_egui_key(Key::Num2, ctrl_shift),
+            Some(TermKey::Char('@'))
+        );
+        assert_eq!(
+            zerta_terminal::encode_key(
+                TermKey::Char('>'),
+                alt_shift,
+                &zerta_terminal::TerminalModeFlags::default()
+            ),
+            Some(b"\x1b>".to_vec())
+        );
+        assert_eq!(
+            zerta_terminal::encode_key(
+                TermKey::Char('^'),
+                ctrl_shift,
+                &zerta_terminal::TerminalModeFlags::default()
+            ),
+            Some(vec![0x1e])
         );
     }
 

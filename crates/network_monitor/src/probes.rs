@@ -5,17 +5,70 @@ use rustls::RootCertStore;
 use rustls_pki_types::ServerName;
 use std::cmp::Ordering;
 use std::net::IpAddr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
-use url::Url;
+use url::{Host, Url};
 use zerta_core::VERSION;
-use zerta_security::{redact_text, validate_external_url, validate_https_only_url, PrivacyPolicy};
+use zerta_security::{redact_text, validate_https_only_url, PrivacyPolicy};
 
-/// Maximum response payload read during an opt-in external IP lookup (4 KiB safety cap).
-const MAX_EXT_IP_RESPONSE_BYTES: usize = 4096;
+/// Maximum response payload read during an opt-in external IP lookup (16 KiB safety cap,
+/// accommodating large CDN/CSP response headers before the IP payload).
+const MAX_EXT_IP_RESPONSE_BYTES: usize = 16_384;
+
+/// Process-wide cached `rustls::ClientConfig` built once from OS root certificates on a blocking
+/// thread (avoids re-reading & re-parsing `/etc/ssl/certs` synchronously every 20 seconds, and
+/// never caches transient initialization failures).
+static CACHED_TLS_CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
+
+async fn cached_tls_connector() -> Result<TlsConnector, String> {
+    if let Some(cached) = CACHED_TLS_CONFIG.get() {
+        return Ok(TlsConnector::from(Arc::clone(cached)));
+    }
+    let built = tokio::task::spawn_blocking(|| {
+        if let Some(cached) = CACHED_TLS_CONFIG.get() {
+            return Ok(Arc::clone(cached));
+        }
+        let mut roots = RootCertStore::empty();
+        let native = rustls_native_certs::load_native_certs();
+        for cert in native.certs {
+            let _ = roots.add(cert);
+        }
+        if roots.is_empty() {
+            return Err("no OS root TLS certificates available".to_owned());
+        }
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let tls_cfg = rustls::ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(|err| format!("TLS configuration error: {err}"))?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        let arc = Arc::new(tls_cfg);
+        let _ = CACHED_TLS_CONFIG.set(Arc::clone(&arc));
+        Ok(arc)
+    })
+    .await
+    .map_err(|err| format!("TLS root certificate initialization task failed: {err}"))??;
+    Ok(TlsConnector::from(built))
+}
+
+/// Formats an RFC 9110 `Host` header value from a parsed HTTPS [`Url`], properly bracketing
+/// IPv6 addresses and appending explicit non-443 ports.
+#[must_use]
+pub fn format_http_host_header(parsed: &Url) -> Option<String> {
+    let host_part = match parsed.host()? {
+        Host::Domain(d) => d.to_owned(),
+        Host::Ipv4(v4) => v4.to_string(),
+        Host::Ipv6(v6) => format!("[{v6}]"),
+    };
+    match parsed.port() {
+        Some(port) if port != 443 => Some(format!("{host_part}:{port}")),
+        _ => Some(host_part),
+    }
+}
 
 /// Maximum response header bytes read during a `HEAD` release redirect check (16 KiB —
 /// GitHub `HEAD` responses include large `content-security-policy` headers > 4 KiB).
@@ -80,80 +133,23 @@ pub async fn probe_tcp_ping(policy: &PrivacyPolicy) -> Option<f32> {
 /// Performs an opt-in HTTPS GET lookup of the user's public IPv4 address.
 ///
 /// Returns `None` immediately with **zero network activity** when `policy.allow_external_ip_lookup`
-/// is `false` (the default offline-first setting). Uses TLS 1.2/1.3 via `rustls` (`ring` + OS roots).
+/// is `false` (the default offline-first setting). Uses TLS 1.2/1.3 via cached `rustls` (`ring` + OS roots).
 pub async fn fetch_external_ip(policy: &PrivacyPolicy) -> Option<IpAddr> {
     if policy.check_external_ip_allowed().is_err() {
         return None;
     }
 
-    let parsed: Url = validate_external_url(&policy.external_ip_endpoint).ok()?;
-    if parsed.scheme() != "https" {
-        return None;
-    }
-
-    let host = parsed.host_str()?.to_owned();
-    let port = parsed.port_or_known_default().unwrap_or(443);
-    let path_and_query = match parsed.query() {
-        Some(q) => format!("{}?{q}", parsed.path()),
-        None => parsed.path().to_owned(),
-    };
-
-    let mut roots = RootCertStore::empty();
-    let native = rustls_native_certs::load_native_certs();
-    for cert in native.certs {
-        let _ = roots.add(cert);
-    }
-    if roots.is_empty() {
-        return None;
-    }
-
-    #[allow(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let tls_cfg = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .ok()?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    let connector = TlsConnector::from(Arc::new(tls_cfg));
-    let server_name = ServerName::try_from(host.clone()).ok()?;
-
-    let work = async {
-        let tcp = TcpStream::connect((host.as_str(), port)).await.ok()?;
-        let mut tls = connector.connect(server_name, tcp).await.ok()?;
-
-        let req = format!(
-            "GET {path_and_query} HTTP/1.1\r\n\
-             Host: {host}\r\n\
-             User-Agent: ZERTA/{VERSION}\r\n\
-             Accept: application/json, text/plain\r\n\
-             Accept-Encoding: identity\r\n\
-             Connection: close\r\n\r\n"
-        );
-        tls.write_all(req.as_bytes()).await.ok()?;
-        tls.flush().await.ok()?;
-
-        let mut buf = Vec::with_capacity(512);
-        let mut chunk = [0_u8; 512];
-        loop {
-            let n = tls.read(&mut chunk).await.ok()?;
-            if n == 0 {
-                break;
-            }
-            let remaining = MAX_EXT_IP_RESPONSE_BYTES.saturating_sub(buf.len());
-            if remaining == 0 {
-                break;
-            }
-            buf.extend_from_slice(&chunk[..n.min(remaining)]);
-        }
-
-        let raw = String::from_utf8_lossy(&buf);
-        parse_external_ip_http_response(&raw)
-    };
-
-    tokio::time::timeout(Duration::from_secs(4), work)
-        .await
-        .ok()
-        .flatten()
+    let parsed: Url = validate_https_only_url(&policy.external_ip_endpoint).ok()?;
+    let raw = https_request_bounded(
+        "GET",
+        &parsed,
+        "application/json, text/plain",
+        MAX_EXT_IP_RESPONSE_BYTES,
+        Duration::from_secs(4),
+    )
+    .await
+    .ok()?;
+    parse_external_ip_http_response(&raw)
 }
 
 /// Parses an HTTP/1.1 response containing either `{"ip":"..."}` JSON or a plain IP body
@@ -365,40 +361,28 @@ async fn https_request_bounded(
     max_bytes: usize,
     timeout: Duration,
 ) -> Result<String, String> {
-    let host = parsed
-        .host_str()
-        .ok_or_else(|| "URL missing host".to_owned())?
-        .to_owned();
+    let connect_host = match parsed.host() {
+        Some(Host::Domain(d)) => d.to_owned(),
+        Some(Host::Ipv4(v4)) => v4.to_string(),
+        Some(Host::Ipv6(v6)) => v6.to_string(),
+        None => return Err("URL missing host".to_owned()),
+    };
+    let host_header =
+        format_http_host_header(parsed).ok_or_else(|| "URL missing host".to_owned())?;
     let port = parsed.port_or_known_default().unwrap_or(443);
     let path_and_query = match parsed.query() {
         Some(q) => format!("{}?{q}", parsed.path()),
         None => parsed.path().to_owned(),
     };
 
-    let mut roots = RootCertStore::empty();
-    let native = rustls_native_certs::load_native_certs();
-    for cert in native.certs {
-        let _ = roots.add(cert);
-    }
-    if roots.is_empty() {
-        return Err("no OS root TLS certificates available".to_owned());
-    }
-
-    #[allow(deprecated)]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let tls_cfg = rustls::ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|err| format!("TLS configuration error: {err}"))?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    let connector = TlsConnector::from(Arc::new(tls_cfg));
-    let server_name =
-        ServerName::try_from(host.clone()).map_err(|_| "invalid TLS server name".to_owned())?;
+    let connector = cached_tls_connector().await?;
+    let server_name = ServerName::try_from(connect_host.clone())
+        .map_err(|_| "invalid TLS server name".to_owned())?;
 
     let method = method.to_owned();
     let accept_header = accept_header.to_owned();
     let work = async move {
-        let tcp = TcpStream::connect((host.as_str(), port))
+        let tcp = TcpStream::connect((connect_host.as_str(), port))
             .await
             .map_err(|err| format!("connection failed: {err}"))?;
         let mut tls = connector
@@ -408,7 +392,7 @@ async fn https_request_bounded(
 
         let req = format!(
             "{method} {path_and_query} HTTP/1.1\r\n\
-             Host: {host}\r\n\
+             Host: {host_header}\r\n\
              User-Agent: ZERTA/{VERSION}\r\n\
              Accept: {accept_header}\r\n\
              Accept-Encoding: identity\r\n\
@@ -681,6 +665,45 @@ mod tests {
                     .parse()
                     .unwrap_or(IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
             )
+        );
+    }
+
+    #[test]
+    fn formats_http_host_headers_for_domains_custom_ports_and_ipv6() {
+        let std_https = Url::parse("https://api.ipify.org/?format=json").ok();
+        assert_eq!(
+            std_https
+                .as_ref()
+                .and_then(format_http_host_header)
+                .as_deref(),
+            Some("api.ipify.org")
+        );
+
+        let custom_port = Url::parse("https://api.example.com:8443/ip").ok();
+        assert_eq!(
+            custom_port
+                .as_ref()
+                .and_then(format_http_host_header)
+                .as_deref(),
+            Some("api.example.com:8443")
+        );
+
+        let ipv6_std = Url::parse("https://[2001:db8::1]/ip").ok();
+        assert_eq!(
+            ipv6_std
+                .as_ref()
+                .and_then(format_http_host_header)
+                .as_deref(),
+            Some("[2001:db8::1]")
+        );
+
+        let ipv6_port = Url::parse("https://[2001:db8::1]:9443/ip").ok();
+        assert_eq!(
+            ipv6_port
+                .as_ref()
+                .and_then(format_http_host_header)
+                .as_deref(),
+            Some("[2001:db8::1]:9443")
         );
     }
 }

@@ -11,7 +11,7 @@ use zerta_configuration::{
 };
 use zerta_core::{
     AppShortcutAction, AudioCue, AudioMediaPlayer, AudioService, CursorStyle, LayoutPreset,
-    ModalKind, StateDb, Theme, WindowState, PRODUCT_NAME, VERSION,
+    ModalKind, Rgb, StateDb, Theme, WindowState, PRODUCT_NAME, VERSION,
 };
 use zerta_filesystem::{
     classify_file, decode_image_rgba, inspect_video_preview, list_block_devices,
@@ -29,12 +29,13 @@ use zerta_security::{
 use zerta_system_monitor::{SystemMonitorConfig, SystemMonitorHandle, SystemSnapshot};
 use zerta_terminal::{
     RepaintCallback, SessionSpec, TerminalBackend, TerminalLifecycleEvent, TerminalManager,
-    TerminalRenderSnapshot, MAX_TERMINAL_TABS,
+    TerminalPalette, TerminalRenderSnapshot, MAX_TERMINAL_TABS,
 };
 use zerta_ui::{
     build_font_definitions_with_override, clamp_16x9_window_size, init_globe_gpu_resources,
     render_hud, shortcut_key_to_egui, BootChoreography, FilesystemAction, HudActions,
-    HudNoticeSeverity, HudState, ModalAction, ModalContent, ResolvedVisualTheme, TerminalAction,
+    HudNoticeSeverity, HudState, InspectorTab, ModalAction, ModalContent, ResolvedVisualTheme,
+    TerminalAction,
 };
 
 /// Startup dependencies handed into [`ZertaApp::new`] inside `eframe`'s `CreationContext`.
@@ -251,6 +252,7 @@ impl ZertaApp {
         let repaint_ctx = cc.egui_ctx.clone();
         let repaint = RepaintCallback::new(move || repaint_ctx.request_repaint());
         let mut terminals = TerminalManager::new(repaint);
+        terminals.set_palette(terminal_palette_from_visual(&visual_theme));
 
         let initial_cwd = resolve_initial_cwd(config.cwd.as_ref());
         let primary_spec = build_session_spec(&config, initial_cwd.clone(), 80, 24, true);
@@ -396,11 +398,14 @@ impl ZertaApp {
             return;
         }
         let (cols, rows) = self.hud.terminal_view.last_grid_size;
+        let (cell_w_px, cell_h_px) = self.hud.terminal_view.last_cell_px;
         if self.terminals.is_slot_active(slot) {
             if let Err(err) = self.terminals.focus_tab(slot) {
                 tracing::warn!(slot, error = %err, "Failed to focus terminal tab");
             } else {
-                let _ = self.terminals.resize_tab(slot, cols, rows);
+                let _ = self
+                    .terminals
+                    .resize_tab_with_cell_px(slot, cols, rows, cell_w_px, cell_h_px);
             }
             return;
         }
@@ -417,6 +422,10 @@ impl ZertaApp {
                 None,
                 ModalContent::Message(format!("Could not spawn shell: {err}")),
             );
+        } else {
+            let _ = self
+                .terminals
+                .resize_tab_with_cell_px(slot, cols, rows, cell_w_px, cell_h_px);
         }
     }
 
@@ -451,6 +460,8 @@ impl ZertaApp {
                     }
 
                     new_visual.apply_to_egui(ctx);
+                    self.terminals
+                        .set_palette(terminal_palette_from_visual(&new_visual));
                     self.config.theme = new_theme.name.clone();
                     self.active_theme = new_theme;
                     self.visual_theme = new_visual;
@@ -593,12 +604,18 @@ impl ZertaApp {
             AppShortcutAction::NextTab => {
                 let active = self.terminals.focus_next_open_tab();
                 let (cols, rows) = self.hud.terminal_view.last_grid_size;
-                let _ = self.terminals.resize_tab(active, cols, rows);
+                let (cell_w_px, cell_h_px) = self.hud.terminal_view.last_cell_px;
+                let _ = self
+                    .terminals
+                    .resize_tab_with_cell_px(active, cols, rows, cell_w_px, cell_h_px);
             }
             AppShortcutAction::PreviousTab => {
                 let active = self.terminals.focus_prev_open_tab();
                 let (cols, rows) = self.hud.terminal_view.last_grid_size;
-                let _ = self.terminals.resize_tab(active, cols, rows);
+                let (cell_w_px, cell_h_px) = self.hud.terminal_view.last_cell_px;
+                let _ = self
+                    .terminals
+                    .resize_tab_with_cell_px(active, cols, rows, cell_w_px, cell_h_px);
             }
             AppShortcutAction::TabX => {
                 if let Some(slot) = explicit_tab {
@@ -698,6 +715,7 @@ impl ZertaApp {
         let mut open_themes = false;
         let mut triggered_actions: Vec<(AppShortcutAction, Option<usize>)> = Vec::new();
         let mut triggered_shell: Vec<(String, bool)> = Vec::new();
+        let modals_open = !self.hud.modals.is_empty();
         let modal_wants_kb = ctx.egui_wants_keyboard_input();
 
         let shortcuts_snapshot = self.shortcuts.shortcuts.clone();
@@ -706,10 +724,7 @@ impl ZertaApp {
             let shift = i.modifiers.shift;
             let alt = i.modifiers.alt;
 
-            if ctrl && shift && i.key_pressed(Key::T) {
-                open_themes = true;
-            }
-            if modal_wants_kb && ctrl && !shift {
+            if modal_wants_kb && ctrl && !shift && !alt {
                 if i.key_pressed(Key::C) {
                     ctx.send_viewport_cmd(ViewportCommand::RequestCopy);
                 } else if i.key_pressed(Key::X) {
@@ -718,8 +733,19 @@ impl ZertaApp {
                     ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
                 }
             }
-            if i.key_pressed(Key::F11) {
+            // Only bare F11 toggles fullscreen so Shift+F11 / Ctrl+F11 pass cleanly to the PTY.
+            if is_bare_fullscreen_hotkey(ctrl, shift, alt, i.key_pressed(Key::F11)) {
                 toggle_fullscreen = true;
+            }
+
+            // While any modal is open, suppress background terminal/tab/shell shortcuts so
+            // keystrokes inside editors, settings, or the Command Palette never leak into the PTY.
+            if modals_open {
+                return;
+            }
+
+            if ctrl && shift && !alt && i.key_pressed(Key::T) {
+                open_themes = true;
             }
 
             // Evaluate all enabled focused-window shortcuts from `shortcuts.toml` (`CFG-02`)
@@ -1184,7 +1210,11 @@ impl ZertaApp {
             }
             TerminalAction::Resize { cols, rows } => {
                 if self.terminals.is_slot_active(active) {
-                    if let Err(err) = self.terminals.resize_tab(active, cols, rows) {
+                    let (cell_w_px, cell_h_px) = self.hud.terminal_view.last_cell_px;
+                    if let Err(err) = self
+                        .terminals
+                        .resize_tab_with_cell_px(active, cols, rows, cell_w_px, cell_h_px)
+                    {
                         tracing::warn!(active, cols, rows, error = %err, "Failed to resize PTY");
                     }
                 }
@@ -1429,8 +1459,24 @@ impl eframe::App for ZertaApp {
             self.hud.boot.is_done() && self.hud.modals.is_empty() && self.hud.terminal_view.focused,
         );
 
+        let active_preset = self
+            .hud
+            .layout_override
+            .unwrap_or(self.visual_theme.layout_preset);
+        let rail_open = matches!(active_preset, LayoutPreset::Command) && !self.hud.rail_collapsed;
+        let sys_processes_visible =
+            rail_open && matches!(self.hud.active_rail_tab, InspectorTab::Telemetry);
+        let net_panel_visible = rail_open
+            && matches!(
+                self.hud.active_rail_tab,
+                InspectorTab::Telemetry | InspectorTab::Globe | InspectorTab::Radar
+            );
         if let Some(ref sys) = self.system_monitor {
             sys.set_active_processes_open(self.hud.modals.has_active_processes_open());
+            sys.set_detailed_processes_visible(sys_processes_visible);
+        }
+        if let Some(ref net) = self.network_monitor {
+            net.set_ui_repaint_enabled(net_panel_visible);
         }
 
         let cursor_style = self.visual_theme.cursor_style;
@@ -1551,6 +1597,20 @@ impl eframe::App for ZertaApp {
             tracing::warn!(error = %err, "Failed to persist final window state on exit");
         }
         tracing::info!("ZERTA shutting down cleanly");
+    }
+}
+
+fn is_bare_fullscreen_hotkey(ctrl: bool, shift: bool, alt: bool, f11_pressed: bool) -> bool {
+    f11_pressed && !ctrl && !shift && !alt
+}
+
+fn terminal_palette_from_visual(theme: &ResolvedVisualTheme) -> TerminalPalette {
+    let to_rgb = |c: egui::Color32| Rgb::new(c.r(), c.g(), c.b());
+    TerminalPalette {
+        foreground: to_rgb(theme.term_fg),
+        background: to_rgb(theme.term_bg),
+        cursor: to_rgb(theme.term_cursor),
+        ansi_16: std::array::from_fn(|i| to_rgb(theme.ansi_16[i])),
     }
 }
 
@@ -1678,5 +1738,14 @@ mod tests {
         );
         assert_eq!(ws.width, Some(1280));
         assert_eq!(ws.height, Some(720));
+    }
+
+    #[test]
+    fn fullscreen_hotkey_only_matches_bare_f11() {
+        assert!(is_bare_fullscreen_hotkey(false, false, false, true));
+        assert!(!is_bare_fullscreen_hotkey(true, false, false, true));
+        assert!(!is_bare_fullscreen_hotkey(false, true, false, true));
+        assert!(!is_bare_fullscreen_hotkey(false, false, true, true));
+        assert!(!is_bare_fullscreen_hotkey(false, false, false, false));
     }
 }

@@ -7,18 +7,20 @@ use crate::input::{
 use crate::proc_tracker::{inspect_process, ProcSnapshot};
 use crate::snapshot::{
     format_tab_label, map_cursor_shape, CursorSnapshot, RenderCell, TermCellFlags, TermColor,
-    TerminalModeFlags, TerminalRenderSnapshot,
+    TerminalModeFlags, TerminalPalette, TerminalRenderSnapshot,
 };
 use crate::{
     SessionSpec, TabStatus, TerminalBackend, TerminalError, DEFAULT_SCROLLBACK_LINES,
     MAX_TERMINAL_TABS,
 };
-use alacritty_terminal::event::{Event as AlacEvent, EventListener};
+use alacritty_terminal::event::{Event as AlacEvent, EventListener, WindowSize};
 use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionType};
-use alacritty_terminal::term::{point_to_viewport, viewport_to_point, Config as TermConfig, Osc52};
-use alacritty_terminal::vte::ansi::Processor as VteProcessor;
+use alacritty_terminal::term::{
+    point_to_viewport, viewport_to_point, Config as TermConfig, Osc52, TermMode,
+};
+use alacritty_terminal::vte::ansi::{Processor as VteProcessor, Rgb as AlacRgb};
 use alacritty_terminal::Term;
 use parking_lot::Mutex;
 use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
@@ -33,6 +35,15 @@ use zerta_security::{validate_shell_binary, SecurityError};
 
 /// Minimum refresh interval for Linux `/proc` CWD & foreground process inspection.
 const PROC_POLL_INTERVAL: Duration = Duration::from_millis(750);
+
+/// Upper bound on queued terminal query replies (`PtyWrite` / `ColorRequest` / `TextAreaSizeRequest`)
+/// buffered while `Term` lock is held, preventing unbounded growth under hostile ANSI floods.
+const MAX_PENDING_PTY_WRITES: usize = 64;
+const MAX_PENDING_PTY_WRITE_BYTES: usize = 16 * 1024;
+
+/// Conservative fallback physical cell dimensions before the first UI font measurement runs.
+const DEFAULT_CELL_WIDTH_PX: u16 = 9;
+const DEFAULT_CELL_HEIGHT_PX: u16 = 18;
 
 /// Coalesced repaint callback invoked from PTY reader threads when new terminal output arrives.
 #[derive(Clone)]
@@ -149,13 +160,39 @@ impl Dimensions for GridDimensions {
 }
 
 /// Shared event bridge passed into `alacritty_terminal::Term`.
+///
+/// Crucially, this listener NEVER performs blocking PTY I/O inside `send_event` (which runs
+/// while `Term`'s mutex is locked). All outgoing terminal query replies (`PtyWrite`, OSC 10/11/12
+/// `ColorRequest`, and CSI 14t `TextAreaSizeRequest`) are enqueued in a bounded buffer and flushed
+/// by the caller strictly AFTER releasing `Term`'s lock.
 #[derive(Clone)]
 struct ZertaEventProxy {
-    writer: Arc<Mutex<Option<Box<dyn Write + Send>>>>,
+    pending_writes: Arc<Mutex<Vec<String>>>,
+    palette: Arc<Mutex<TerminalPalette>>,
+    cols: Arc<AtomicU16>,
+    rows: Arc<AtomicU16>,
+    cell_width_px: Arc<AtomicU16>,
+    cell_height_px: Arc<AtomicU16>,
     title: Arc<Mutex<Option<String>>>,
     clipboard_store: Arc<Mutex<Option<String>>>,
     bell_flag: Arc<AtomicBool>,
     repaint: RepaintCallback,
+}
+
+impl ZertaEventProxy {
+    fn enqueue_pty_write(&self, reply: String) {
+        if reply.is_empty() || reply.len() > MAX_PENDING_PTY_WRITE_BYTES {
+            return;
+        }
+        let mut queue = self.pending_writes.lock();
+        if queue.len() >= MAX_PENDING_PTY_WRITES {
+            return;
+        }
+        let queued_bytes: usize = queue.iter().map(String::len).sum();
+        if queued_bytes.saturating_add(reply.len()) <= MAX_PENDING_PTY_WRITE_BYTES {
+            queue.push(reply);
+        }
+    }
 }
 
 impl EventListener for ZertaEventProxy {
@@ -171,11 +208,28 @@ impl EventListener for ZertaEventProxy {
                 self.repaint.request();
             }
             AlacEvent::PtyWrite(reply) => {
-                // Reply to terminal queries (DSR cursor position, DA1, etc.) required by TUI apps.
-                if let Some(ref mut w) = *self.writer.lock() {
-                    let _ = w.write_all(reply.as_bytes());
-                    let _ = w.flush();
-                }
+                // Deferred reply to terminal queries (DSR cursor position, DA1, etc.).
+                self.enqueue_pty_write(reply);
+            }
+            AlacEvent::ColorRequest(index, formatter) => {
+                // Answer OSC 4/10/11/12 color queries so TUI apps & AI CLIs detect ZERTA's dark
+                // theme immediately without stalling on startup timeout.
+                let rgb = self.palette.lock().resolve_alacritty_index(index);
+                let reply = formatter(AlacRgb {
+                    r: rgb.r,
+                    g: rgb.g,
+                    b: rgb.b,
+                });
+                self.enqueue_pty_write(reply);
+            }
+            AlacEvent::TextAreaSizeRequest(formatter) => {
+                let ws = WindowSize {
+                    num_lines: self.rows.load(Ordering::Relaxed).max(1),
+                    num_cols: self.cols.load(Ordering::Relaxed).max(2),
+                    cell_width: self.cell_width_px.load(Ordering::Relaxed).max(1),
+                    cell_height: self.cell_height_px.load(Ordering::Relaxed).max(1),
+                };
+                self.enqueue_pty_write(formatter(ws));
             }
             AlacEvent::ClipboardStore(_, text) => {
                 // Bounded to 1 MiB to prevent unbounded memory growth from hostile OSC 52 output.
@@ -190,10 +244,32 @@ impl EventListener for ZertaEventProxy {
             AlacEvent::MouseCursorDirty
             | AlacEvent::CursorBlinkingChange
             | AlacEvent::ClipboardLoad(_, _)
-            | AlacEvent::ColorRequest(_, _)
-            | AlacEvent::TextAreaSizeRequest(_)
             | AlacEvent::Exit
             | AlacEvent::ChildExit(_) => {}
+        }
+    }
+}
+
+/// Drains buffered PTY query replies and writes them to the PTY master strictly outside `Term` lock.
+fn flush_pending_pty_writes(
+    pending_writes: &Mutex<Vec<String>>,
+    writer: &Mutex<Option<Box<dyn Write + Send>>>,
+) {
+    let batch: Vec<String> = {
+        let mut queue = pending_writes.lock();
+        if queue.is_empty() {
+            return;
+        }
+        std::mem::take(&mut *queue)
+    };
+    let total_len: usize = batch.iter().map(String::len).sum();
+    let mut combined = Vec::with_capacity(total_len);
+    for reply in batch {
+        combined.extend_from_slice(reply.as_bytes());
+    }
+    if let Some(ref mut w) = *writer.lock() {
+        if w.write_all(&combined).is_ok() {
+            let _ = w.flush();
         }
     }
 }
@@ -236,11 +312,14 @@ struct TerminalSession {
     term: Arc<Mutex<Term<ZertaEventProxy>>>,
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
     writer: Arc<Mutex<Option<Box<dyn Write + Send>>>>,
+    pending_writes: Arc<Mutex<Vec<String>>>,
     child: Mutex<Box<dyn Child + Send + Sync>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     child_pid: Option<u32>,
-    cols: AtomicU16,
-    rows: AtomicU16,
+    cols: Arc<AtomicU16>,
+    rows: Arc<AtomicU16>,
+    cell_width_px: Arc<AtomicU16>,
+    cell_height_px: Arc<AtomicU16>,
     title: Arc<Mutex<Option<String>>>,
     clipboard_store: Arc<Mutex<Option<String>>>,
     bell_flag: Arc<AtomicBool>,
@@ -268,6 +347,7 @@ impl TerminalSession {
     fn spawn(
         slot: usize,
         spec: SessionSpec,
+        palette: Arc<Mutex<TerminalPalette>>,
         repaint: RepaintCallback,
     ) -> Result<Self, TerminalError> {
         let validated_shell = resolve_shell_binary(&spec.shell)?;
@@ -279,8 +359,8 @@ impl TerminalSession {
             .openpty(PtySize {
                 rows,
                 cols,
-                pixel_width: 0,
-                pixel_height: 0,
+                pixel_width: cols.saturating_mul(DEFAULT_CELL_WIDTH_PX),
+                pixel_height: rows.saturating_mul(DEFAULT_CELL_HEIGHT_PX),
             })
             .map_err(|err| TerminalError::Backend(format!("openpty failed: {err}")))?;
 
@@ -331,6 +411,11 @@ impl TerminalSession {
             .map_err(|err| TerminalError::Backend(format!("take_writer failed: {err}")))?;
 
         let writer = Arc::new(Mutex::new(Some(writer_box)));
+        let pending_writes = Arc::new(Mutex::new(Vec::new()));
+        let cols_atomic = Arc::new(AtomicU16::new(cols));
+        let rows_atomic = Arc::new(AtomicU16::new(rows));
+        let cell_width_px = Arc::new(AtomicU16::new(DEFAULT_CELL_WIDTH_PX));
+        let cell_height_px = Arc::new(AtomicU16::new(DEFAULT_CELL_HEIGHT_PX));
         let title = Arc::new(Mutex::new(None));
         let clipboard_store = Arc::new(Mutex::new(None));
         let bell_flag = Arc::new(AtomicBool::new(false));
@@ -338,7 +423,12 @@ impl TerminalSession {
         let generation = Arc::new(AtomicU64::new(1));
 
         let proxy = ZertaEventProxy {
-            writer: Arc::clone(&writer),
+            pending_writes: Arc::clone(&pending_writes),
+            palette,
+            cols: Arc::clone(&cols_atomic),
+            rows: Arc::clone(&rows_atomic),
+            cell_width_px: Arc::clone(&cell_width_px),
+            cell_height_px: Arc::clone(&cell_height_px),
             title: Arc::clone(&title),
             clipboard_store: Arc::clone(&clipboard_store),
             bell_flag: Arc::clone(&bell_flag),
@@ -362,9 +452,13 @@ impl TerminalSession {
             let mut banner_proc: VteProcessor = VteProcessor::new();
             banner_proc.advance(&mut term_instance, banner.as_bytes());
         }
+        // Discard any accidental queries embedded in local banner text before live PTY I/O starts.
+        pending_writes.lock().clear();
 
         let term = Arc::new(Mutex::new(term_instance));
         let reader_term = Arc::clone(&term);
+        let reader_pending_writes = Arc::clone(&pending_writes);
+        let reader_writer = Arc::clone(&writer);
         let reader_exited = Arc::clone(&exited);
         let reader_gen = Arc::clone(&generation);
         let reader_repaint = repaint;
@@ -382,6 +476,8 @@ impl TerminalSession {
                                 let mut guard = reader_term.lock();
                                 processor.advance(&mut *guard, &buf[..n]);
                             }
+                            // Flush DSR/DA/OSC 10/11/CSI 14t replies strictly outside `Term` lock.
+                            flush_pending_pty_writes(&reader_pending_writes, &reader_writer);
                             reader_gen.fetch_add(1, Ordering::Relaxed);
                             reader_repaint.request();
                         }
@@ -420,11 +516,14 @@ impl TerminalSession {
             term,
             master: Mutex::new(Some(pair.master)),
             writer,
+            pending_writes,
             child: Mutex::new(child),
             killer: Mutex::new(killer),
             child_pid,
-            cols: AtomicU16::new(cols),
-            rows: AtomicU16::new(rows),
+            cols: cols_atomic,
+            rows: rows_atomic,
+            cell_width_px,
+            cell_height_px,
             title,
             clipboard_store,
             bell_flag,
@@ -451,9 +550,27 @@ impl TerminalSession {
     }
 
     fn resize(&self, cols: u16, rows: u16) -> Result<(), TerminalError> {
+        let cell_w = self.cell_width_px.load(Ordering::Relaxed);
+        let cell_h = self.cell_height_px.load(Ordering::Relaxed);
+        self.resize_with_cell_px(cols, rows, cell_w, cell_h)
+    }
+
+    fn resize_with_cell_px(
+        &self,
+        cols: u16,
+        rows: u16,
+        cell_w_px: u16,
+        cell_h_px: u16,
+    ) -> Result<(), TerminalError> {
         let cols = cols.max(2);
         let rows = rows.max(1);
-        if self.cols.load(Ordering::Relaxed) == cols && self.rows.load(Ordering::Relaxed) == rows {
+        let cell_w_px = cell_w_px.max(1);
+        let cell_h_px = cell_h_px.max(1);
+        let grid_changed =
+            self.cols.load(Ordering::Relaxed) != cols || self.rows.load(Ordering::Relaxed) != rows;
+        let cell_changed = self.cell_width_px.load(Ordering::Relaxed) != cell_w_px
+            || self.cell_height_px.load(Ordering::Relaxed) != cell_h_px;
+        if !grid_changed && !cell_changed {
             return Ok(());
         }
 
@@ -462,12 +579,12 @@ impl TerminalSession {
                 .resize(PtySize {
                     rows,
                     cols,
-                    pixel_width: 0,
-                    pixel_height: 0,
+                    pixel_width: cols.saturating_mul(cell_w_px),
+                    pixel_height: rows.saturating_mul(cell_h_px),
                 })
                 .map_err(|err| TerminalError::Backend(format!("PTY resize failed: {err}")))?;
         }
-        {
+        if grid_changed {
             let mut term = self.term.lock();
             term.resize(GridDimensions {
                 cols: usize::from(cols),
@@ -476,7 +593,11 @@ impl TerminalSession {
         }
         self.cols.store(cols, Ordering::Relaxed);
         self.rows.store(rows, Ordering::Relaxed);
-        self.generation.fetch_add(1, Ordering::Relaxed);
+        self.cell_width_px.store(cell_w_px, Ordering::Relaxed);
+        self.cell_height_px.store(cell_h_px, Ordering::Relaxed);
+        if grid_changed {
+            self.generation.fetch_add(1, Ordering::Relaxed);
+        }
         Ok(())
     }
 
@@ -735,6 +856,7 @@ pub struct TerminalManager {
     active_tab: usize,
     previous_tab: usize,
     primary_exited: bool,
+    palette: Arc<Mutex<TerminalPalette>>,
     repaint: RepaintCallback,
     last_proc_poll: Instant,
     last_reported_cwd: Option<PathBuf>,
@@ -749,12 +871,18 @@ impl TerminalManager {
             active_tab: 0,
             previous_tab: 0,
             primary_exited: false,
+            palette: Arc::new(Mutex::new(TerminalPalette::default())),
             repaint,
             last_proc_poll: Instant::now()
                 .checked_sub(PROC_POLL_INTERVAL)
                 .unwrap_or_else(Instant::now),
             last_reported_cwd: None,
         }
+    }
+
+    /// Updates the live RGB palette reported to terminal apps querying OSC 4/10/11/12.
+    pub fn set_palette(&self, palette: TerminalPalette) {
+        *self.palette.lock() = palette;
     }
 
     /// Acknowledges a UI frame so future PTY bursts can request fresh repaints.
@@ -1021,13 +1149,23 @@ impl TerminalManager {
             .take()
     }
 
-    /// Updates cursor focus indicator on `slot` (hollow cursor when unfocused).
+    /// Updates cursor focus indicator on `slot` (hollow cursor when unfocused) and emits
+    /// `DECSET 1004` (`\x1b[I` / `\x1b[O`) focus notifications when requested by the foreground app.
     pub fn set_focused(&self, slot: usize, focused: bool) {
         if let Some(Some(session)) = self.sessions.get(slot) {
-            let mut term = session.term.lock();
-            if term.is_focused != focused {
-                term.is_focused = focused;
-                session.generation.fetch_add(1, Ordering::Relaxed);
+            let mut emit_focus_seq: Option<&'static [u8]> = None;
+            {
+                let mut term = session.term.lock();
+                if term.is_focused != focused {
+                    term.is_focused = focused;
+                    if term.mode().contains(TermMode::FOCUS_IN_OUT) {
+                        emit_focus_seq = Some(if focused { b"\x1b[I" } else { b"\x1b[O" });
+                    }
+                    session.generation.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            if let Some(seq) = emit_focus_seq {
+                let _ = session.write_bytes(seq);
             }
         }
     }
@@ -1154,6 +1292,7 @@ impl TerminalManager {
             let mut proc: VteProcessor = VteProcessor::new();
             proc.advance(&mut *term, bytes);
         }
+        flush_pending_pty_writes(&session.pending_writes, &session.writer);
         session.generation.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
@@ -1202,7 +1341,8 @@ impl TerminalBackend for TerminalManager {
         if let Some(mut existing) = self.sessions[slot].take() {
             existing.shutdown();
         }
-        let session = TerminalSession::spawn(slot, spec, self.repaint.clone())?;
+        let session =
+            TerminalSession::spawn(slot, spec, Arc::clone(&self.palette), self.repaint.clone())?;
         self.sessions[slot] = Some(session);
         self.previous_tab = self.active_tab;
         self.active_tab = slot;
@@ -1260,6 +1400,25 @@ impl TerminalManager {
             .as_ref()
             .ok_or(TerminalError::TabNotActive(slot))?;
         session.resize(cols, rows)
+    }
+
+    /// Resizes `slot` with concrete physical cell pixel dimensions so `TIOCGWINSZ` pixel fields
+    /// and CSI 14t (`TextAreaSizeRequest`) report accurate viewport geometry.
+    pub fn resize_tab_with_cell_px(
+        &self,
+        slot: usize,
+        cols: u16,
+        rows: u16,
+        cell_w_px: u16,
+        cell_h_px: u16,
+    ) -> Result<(), TerminalError> {
+        let session = self
+            .sessions
+            .get(slot)
+            .ok_or(TerminalError::InvalidTabIndex(slot))?
+            .as_ref()
+            .ok_or(TerminalError::TabNotActive(slot))?;
+        session.resize_with_cell_px(cols, rows, cell_w_px, cell_h_px)
     }
 }
 
@@ -1572,5 +1731,100 @@ mod tests {
             elapsed < Duration::from_millis(450),
             "parallel 5-tab close_all took too long: {elapsed:?}"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn answers_osc_color_queries_csi_14t_and_decset_1004_focus_events() {
+        let dir = tempdir().unwrap();
+        let mut mgr = TerminalManager::new(RepaintCallback::noop());
+        let pal = TerminalPalette {
+            foreground: zerta_core::Rgb::new(0x11, 0x22, 0x33),
+            background: zerta_core::Rgb::new(0x04, 0x05, 0x06),
+            cursor: zerta_core::Rgb::new(0xaa, 0xbb, 0xcc),
+            ..TerminalPalette::default()
+        };
+        mgr.set_palette(pal);
+
+        mgr.spawn_tab(
+            0,
+            SessionSpec {
+                shell: PathBuf::from("/bin/sh"),
+                args: vec![
+                    "-c".to_owned(),
+                    "stty -echo raw min 60 time 10; \
+                     printf '\\033]11;?\\007\\033]10;?\\007\\033[14t'; \
+                     dd bs=128 count=1 2>/dev/null | od -An -tx1 | tr -d ' \\n'; \
+                     printf '\\nOSC_DONE\\n'; \
+                     sleep 2"
+                        .to_owned(),
+                ],
+                cwd: dir.path().to_path_buf(),
+                env: BTreeMap::new(),
+                cols: 80,
+                rows: 24,
+                welcome_banner: None,
+            },
+        )
+        .unwrap();
+
+        let out = wait_for_text(&mgr, 0, "OSC_DONE", Duration::from_secs(3));
+        assert!(
+            out.contains("OSC_DONE"),
+            "did not receive OSC reply: {out:?}"
+        );
+        // `rgb:0404/0505/0606` hex-encoded bytes for OSC 11 background (`0x04,0x05,0x06`):
+        // "rgb:0404/0505/0606" in ASCII hex -> 7267623a303430342f303530352f30363036
+        assert!(
+            out.contains("7267623a303430342f303530352f30363036"),
+            "missing OSC 11 background color reply in {out:?}"
+        );
+        // `rgb:1111/2222/3333` hex-encoded bytes for OSC 10 foreground (`0x11,0x22,0x33`):
+        assert!(
+            out.contains("7267623a313131312f323232322f33333333"),
+            "missing OSC 10 foreground color reply in {out:?}"
+        );
+        // CSI 14t pixel size reply `\x1b[4;432;720t` (`24*18=432`, `80*9=720`) -> "343b3433323b37323074"
+        assert!(
+            out.contains("343b3433323b37323074"),
+            "missing CSI 14t text area pixel size reply in {out:?}"
+        );
+        mgr.close_all();
+
+        // Verify DECSET 1004 (`FOCUS_IN_OUT`) emits `\x1b[O` and `\x1b[I` on focus transitions
+        let mut focus_mgr = TerminalManager::new(RepaintCallback::noop());
+        focus_mgr
+            .spawn_tab(
+                0,
+                SessionSpec {
+                    shell: PathBuf::from("/bin/sh"),
+                    args: vec![
+                        "-c".to_owned(),
+                        "stty -echo raw min 6 time 10; printf '\\033[?1004hFOCUS_READY\\n'; \
+                         dd bs=6 count=1 2>/dev/null | od -An -tx1 | tr -d ' \\n'; \
+                         printf '\\nFOCUS_DONE\\n'; sleep 2"
+                            .to_owned(),
+                    ],
+                    cwd: dir.path().to_path_buf(),
+                    env: BTreeMap::new(),
+                    cols: 80,
+                    rows: 24,
+                    welcome_banner: None,
+                },
+            )
+            .unwrap();
+
+        let ready = wait_for_text(&focus_mgr, 0, "FOCUS_READY", Duration::from_secs(3));
+        assert!(ready.contains("FOCUS_READY"), "got: {ready:?}");
+
+        // Session starts focused -> unfocus emits `\x1b[O` (1b5b4f), refocus emits `\x1b[I` (1b5b49)
+        focus_mgr.set_focused(0, false);
+        focus_mgr.set_focused(0, true);
+        let focus_out = wait_for_text(&focus_mgr, 0, "FOCUS_DONE", Duration::from_secs(3));
+        assert!(
+            focus_out.contains("1b5b4f1b5b49"),
+            "expected ESC[O ESC[I focus sequence, got: {focus_out:?}"
+        );
+        focus_mgr.close_all();
     }
 }

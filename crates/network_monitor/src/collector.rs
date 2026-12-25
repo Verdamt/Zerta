@@ -43,6 +43,7 @@ impl Default for NetworkMonitorConfig {
 pub struct NetworkMonitorHandle {
     rx: watch::Receiver<Arc<NetworkSnapshot>>,
     experimental_enabled: Arc<AtomicBool>,
+    ui_repaint_enabled: Arc<AtomicBool>,
     terminal_ips: Arc<Mutex<BTreeMap<IpAddr, Instant>>>,
     stop: Arc<AtomicBool>,
     task: Option<tokio::task::JoinHandle<()>>,
@@ -59,10 +60,12 @@ impl NetworkMonitorHandle {
         let initial = Arc::new(NetworkSnapshot::default());
         let (tx, rx) = watch::channel(initial);
         let experimental_enabled = Arc::new(AtomicBool::new(config.experimental_globe_features));
+        let ui_repaint_enabled = Arc::new(AtomicBool::new(true));
         let terminal_ips = Arc::new(Mutex::new(BTreeMap::new()));
         let stop = Arc::new(AtomicBool::new(false));
 
         let exp_flag = Arc::clone(&experimental_enabled);
+        let repaint_flag = Arc::clone(&ui_repaint_enabled);
         let term_ips = Arc::clone(&terminal_ips);
         let stop_flag = Arc::clone(&stop);
 
@@ -71,6 +74,7 @@ impl NetworkMonitorHandle {
                 tx,
                 config,
                 exp_flag,
+                repaint_flag,
                 term_ips,
                 stop_flag,
                 Arc::new(on_update),
@@ -81,6 +85,7 @@ impl NetworkMonitorHandle {
         Self {
             rx,
             experimental_enabled,
+            ui_repaint_enabled,
             terminal_ips,
             stop,
             task: Some(task),
@@ -91,6 +96,12 @@ impl NetworkMonitorHandle {
     #[must_use]
     pub fn latest(&self) -> Arc<NetworkSnapshot> {
         Arc::clone(&self.rx.borrow())
+    }
+
+    /// Gates UI repaint wakeups and `/proc/net/tcp*` peer scans when no network panel is visible
+    /// (e.g. `Zen` mode, collapsed Inspector Rail, or `FILES` tab).
+    pub fn set_ui_repaint_enabled(&self, enabled: bool) {
+        self.ui_repaint_enabled.store(enabled, Ordering::Relaxed);
     }
 
     /// Feeds terminal text into the opt-in `experimental_globe_features` IPv4 pin extractor.
@@ -218,6 +229,7 @@ async fn run_network_loop(
     tx: watch::Sender<Arc<NetworkSnapshot>>,
     config: NetworkMonitorConfig,
     experimental_enabled: Arc<AtomicBool>,
+    ui_repaint_enabled: Arc<AtomicBool>,
     terminal_ips: Arc<Mutex<BTreeMap<IpAddr, Instant>>>,
     stop: Arc<AtomicBool>,
     on_update: Arc<dyn Fn() + Send + Sync>,
@@ -276,7 +288,9 @@ async fn run_network_loop(
 
         let pref_iface = config.preferred_iface.clone();
         let cur_tick = tick;
-        let scan_peers = cur_tick.is_multiple_of(3);
+        let ui_visible = ui_repaint_enabled.load(Ordering::Relaxed);
+        let scan_peers = cur_tick.is_multiple_of(3)
+            && (ui_visible || experimental_enabled.load(Ordering::Relaxed));
         let Ok((next_networks, sample)) = tokio::task::spawn_blocking(move || {
             let sample = collect_network_tick_blocking(
                 &mut networks,
@@ -372,7 +386,9 @@ async fn run_network_loop(
         if tx.send(snapshot).is_err() {
             break;
         }
-        on_update();
+        if ui_visible {
+            on_update();
+        }
         tick = tick.wrapping_add(1);
     }
 }

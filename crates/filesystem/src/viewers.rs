@@ -381,6 +381,13 @@ pub fn save_text_atomic(path: &Path, content: &str) -> Result<(), FsError> {
             source,
         }
     })?;
+
+    // Sync parent directory entry so rename durability survives sudden power loss (`M3`).
+    #[cfg(unix)]
+    if let Ok(dir_handle) = File::open(parent) {
+        let _ = dir_handle.sync_all();
+    }
+
     Ok(())
 }
 

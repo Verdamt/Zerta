@@ -21,7 +21,7 @@ pub use session::{
 };
 pub use snapshot::{
     format_tab_label, resolve_xterm_256, CursorSnapshot, RenderCell, TermCellFlags, TermColor,
-    TermNamedColor, TerminalModeFlags, TerminalRenderSnapshot,
+    TermNamedColor, TerminalModeFlags, TerminalPalette, TerminalRenderSnapshot,
 };
 
 use serde::{Deserialize, Serialize};

@@ -7,7 +7,7 @@ use crate::linux_sys::{
 };
 use crate::processes::{aggregate_and_sort_processes, ProcessSortColumn, SortDirection};
 use crate::{CpuSnapshot, HardwareInfo, MemorySnapshot, ProcessEntry, SystemSnapshot};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -19,6 +19,10 @@ use tokio::sync::watch;
 
 /// Maximum per-core history samples retained (`120 × 500ms = 60s` sliding window).
 const MAX_CPU_HISTORY_SAMPLES: usize = 120;
+
+/// Maximum number of top candidate PIDs probed via `/proc/<pid>/smaps_rollup` when the full
+/// `Active Processes` modal is closed (keeps Top 5 PSS accurate while cutting >90% of kernel VMA walks).
+const TOP_PSS_CANDIDATE_LIMIT: usize = 24;
 
 /// Configuration options for spawning [`SystemMonitorHandle`].
 #[derive(Debug, Clone)]
@@ -39,6 +43,7 @@ impl Default for SystemMonitorConfig {
 pub struct SystemMonitorHandle {
     rx: watch::Receiver<Arc<SystemSnapshot>>,
     active_processes_open: Arc<AtomicBool>,
+    detailed_processes_visible: Arc<AtomicBool>,
     exclude_threads: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     task: Option<tokio::task::JoinHandle<()>>,
@@ -53,6 +58,7 @@ impl SystemMonitorHandle {
         on_update: impl Fn() + Send + Sync + 'static,
     ) -> Self {
         let active_processes_open = Arc::new(AtomicBool::new(false));
+        let detailed_processes_visible = Arc::new(AtomicBool::new(true));
         let exclude_threads = Arc::new(AtomicBool::new(config.exclude_threads_from_toplist));
         let stop = Arc::new(AtomicBool::new(false));
 
@@ -60,16 +66,26 @@ impl SystemMonitorHandle {
         let (tx, rx) = watch::channel(initial);
 
         let proc_flag = Arc::clone(&active_processes_open);
+        let detail_flag = Arc::clone(&detailed_processes_visible);
         let group_flag = Arc::clone(&exclude_threads);
         let stop_flag = Arc::clone(&stop);
 
         let task = rt.spawn(async move {
-            run_collector_loop(tx, proc_flag, group_flag, stop_flag, Arc::new(on_update)).await;
+            run_collector_loop(
+                tx,
+                proc_flag,
+                detail_flag,
+                group_flag,
+                stop_flag,
+                Arc::new(on_update),
+            )
+            .await;
         });
 
         Self {
             rx,
             active_processes_open,
+            detailed_processes_visible,
             exclude_threads,
             stop,
             task: Some(task),
@@ -85,6 +101,14 @@ impl SystemMonitorHandle {
     /// Raises process polling cadence from 2s to 1s while the `Active Processes` modal is open.
     pub fn set_active_processes_open(&self, open: bool) {
         self.active_processes_open.store(open, Ordering::Relaxed);
+    }
+
+    /// Controls whether the Top Processes list is visibly rendered (e.g. `SYS` rail tab open).
+    /// When `false` and the `Active Processes` modal is closed, per-process `/proc/<pid>/smaps_rollup`
+    /// walks are skipped to save CPU and kernel `mmap_lock` overhead.
+    pub fn set_detailed_processes_visible(&self, visible: bool) {
+        self.detailed_processes_visible
+            .store(visible, Ordering::Relaxed);
     }
 
     /// Updates thread/name grouping mode dynamically.
@@ -189,6 +213,7 @@ impl SystemCollectorState {
         tick: u64,
         elapsed_secs: f64,
         active_processes_open: bool,
+        detailed_processes_visible: bool,
         exclude_threads: bool,
     ) -> SystemSnapshot {
         // 1. CPU usage & frequency (every 500ms)
@@ -253,7 +278,7 @@ impl SystemCollectorState {
                 }
             }
             let total_mem_f = self.cached_memory.total_bytes.max(1) as f64;
-            let raw_procs: Vec<ProcessEntry> = self
+            let mut raw_procs: Vec<ProcessEntry> = self
                 .sys
                 .processes()
                 .values()
@@ -264,25 +289,49 @@ impl SystemCollectorState {
                         .user_id()
                         .and_then(|uid| self.users.as_ref().and_then(|u| u.get_user_by_id(uid)))
                         .map_or_else(|| "-".to_owned(), |u| u.name().to_owned());
-                    let (mem_bytes, mem_is_pss) = match read_process_pss_bytes(pid) {
-                        Some(pss) => (pss, true),
-                        None => (p.memory(), false),
-                    };
+                    let rss_bytes = p.memory();
                     let mem_pct =
-                        ((mem_bytes as f64 / total_mem_f) * 100.0).clamp(0.0, 100.0) as f32;
+                        ((rss_bytes as f64 / total_mem_f) * 100.0).clamp(0.0, 100.0) as f32;
                     ProcessEntry {
                         pid,
                         name: p.name().to_string_lossy().into_owned(),
                         user: user_name,
                         cpu_pct: p.cpu_usage().max(0.0),
                         mem_pct,
-                        mem_is_pss,
+                        mem_is_pss: false,
                         state: format!("{:?}", p.status()),
                         started_unix_secs: p.start_time(),
                         runtime_secs: p.run_time(),
                     }
                 })
                 .collect();
+
+            // Upgrade RSS -> Linux PSS via `/proc/<pid>/smaps_rollup` selectively:
+            // - Full modal open: probe all processes so every row in the 8-column table shows PSS.
+            // - Rail SYS tab visible (modal closed): probe only top candidate PIDs (<= 24) to avoid
+            //   walking page tables of hundreds of idle background processes every 2 seconds.
+            // - Zen mode / rail collapsed / non-SYS tab: skip `smaps_rollup` completely.
+            if active_processes_open {
+                for proc in &mut raw_procs {
+                    if let Some(pss) = read_process_pss_bytes(proc.pid) {
+                        proc.mem_pct =
+                            ((pss as f64 / total_mem_f) * 100.0).clamp(0.0, 100.0) as f32;
+                        proc.mem_is_pss = true;
+                    }
+                }
+            } else if detailed_processes_visible {
+                let candidates = select_pss_candidate_pids(&raw_procs, TOP_PSS_CANDIDATE_LIMIT);
+                for proc in &mut raw_procs {
+                    if candidates.contains(&proc.pid) {
+                        if let Some(pss) = read_process_pss_bytes(proc.pid) {
+                            proc.mem_pct =
+                                ((pss as f64 / total_mem_f) * 100.0).clamp(0.0, 100.0) as f32;
+                            proc.mem_is_pss = true;
+                        }
+                    }
+                }
+            }
+
             self.cached_total_tasks = raw_procs.len();
             self.cached_processes = aggregate_and_sort_processes(
                 &raw_procs,
@@ -324,6 +373,7 @@ impl SystemCollectorState {
 async fn run_collector_loop(
     tx: watch::Sender<Arc<SystemSnapshot>>,
     active_processes_open: Arc<AtomicBool>,
+    detailed_processes_visible: Arc<AtomicBool>,
     exclude_threads: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     on_update: Arc<dyn Fn() + Send + Sync>,
@@ -345,11 +395,13 @@ async fn run_collector_loop(
 
         let elapsed_secs = start_instant.elapsed().as_secs_f64();
         let active_open = active_processes_open.load(Ordering::Relaxed);
+        let detail_vis = detailed_processes_visible.load(Ordering::Relaxed);
         let exclude_now = exclude_threads.load(Ordering::Relaxed);
         let cur_tick = tick;
 
         let Ok((next_state, snapshot)) = tokio::task::spawn_blocking(move || {
-            let snap = state.collect_tick(cur_tick, elapsed_secs, active_open, exclude_now);
+            let snap =
+                state.collect_tick(cur_tick, elapsed_secs, active_open, detail_vis, exclude_now);
             (state, snap)
         })
         .await
@@ -364,6 +416,36 @@ async fn run_collector_loop(
         on_update();
         tick = tick.wrapping_add(1);
     }
+}
+
+/// Selects at most `limit` top candidate PIDs (union of top memory and top CPU consumers)
+/// for selective `/proc/<pid>/smaps_rollup` PSS upgrades when the full process modal is closed.
+#[must_use]
+fn select_pss_candidate_pids(procs: &[ProcessEntry], limit: usize) -> HashSet<u32> {
+    if limit == 0 || procs.is_empty() {
+        return HashSet::new();
+    }
+    let mut by_score: Vec<usize> = (0..procs.len()).collect();
+    by_score.sort_by(|&a, &b| {
+        let sa = procs[a].cpu_pct + procs[a].mem_pct;
+        let sb = procs[b].cpu_pct + procs[b].mem_pct;
+        sb.total_cmp(&sa)
+    });
+    let mut by_mem: Vec<usize> = (0..procs.len()).collect();
+    by_mem.sort_by(|&a, &b| procs[b].mem_pct.total_cmp(&procs[a].mem_pct));
+
+    let mut chosen = HashSet::with_capacity(limit.min(procs.len()));
+    let score_quota = (limit / 2).max(1);
+    for idx in by_score.into_iter().take(score_quota) {
+        chosen.insert(procs[idx].pid);
+    }
+    for idx in by_mem {
+        if chosen.len() >= limit {
+            break;
+        }
+        chosen.insert(procs[idx].pid);
+    }
+    chosen
 }
 
 fn read_memory_snapshot(sys: &System) -> MemorySnapshot {
@@ -427,6 +509,30 @@ mod tests {
         assert_eq!(avg_pct(&[20.0, 40.0, 60.0]), 40);
         assert_eq!(avg_pct(&[150.0, 200.0]), 100);
         assert_eq!(avg_pct(&[-10.0, -5.0]), 0);
+    }
+
+    #[test]
+    fn selective_pss_candidate_picker_bounds_count_and_keeps_top_cpu_and_mem() {
+        let mut procs: Vec<ProcessEntry> = (0..100)
+            .map(|i| ProcessEntry {
+                pid: 1000 + i,
+                name: format!("idle-{i}"),
+                user: "u".to_owned(),
+                cpu_pct: 0.1,
+                mem_pct: 0.1,
+                mem_is_pss: false,
+                state: "Sleep".to_owned(),
+                started_unix_secs: 0,
+                runtime_secs: 0,
+            })
+            .collect();
+        procs[77].cpu_pct = 85.0; // Hot CPU process
+        procs[42].mem_pct = 30.0; // Heavy RAM process
+
+        let chosen = select_pss_candidate_pids(&procs, 12);
+        assert_eq!(chosen.len(), 12);
+        assert!(chosen.contains(&1077));
+        assert!(chosen.contains(&1042));
     }
 
     #[test]

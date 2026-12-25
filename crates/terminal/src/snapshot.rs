@@ -95,6 +95,102 @@ impl From<AlacColor> for TermColor {
     }
 }
 
+/// RGB palette snapshot used to answer OSC 10/11/12/4 color queries (`AlacEvent::ColorRequest`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TerminalPalette {
+    pub foreground: Rgb,
+    pub background: Rgb,
+    pub cursor: Rgb,
+    pub ansi_16: [Rgb; 16],
+}
+
+impl Default for TerminalPalette {
+    fn default() -> Self {
+        // Matches default VERDAMT Obsidian dark surface so OSC 10/11 probes accurately report a
+        // dark terminal even before the UI hot-syncs the active theme.
+        Self {
+            foreground: Rgb::new(234, 239, 247),
+            background: Rgb::new(8, 11, 18),
+            cursor: Rgb::new(200, 175, 126),
+            ansi_16: [
+                Rgb::new(11, 15, 25),
+                Rgb::new(224, 92, 92),
+                Rgb::new(107, 191, 142),
+                Rgb::new(217, 178, 108),
+                Rgb::new(116, 166, 219),
+                Rgb::new(186, 134, 206),
+                Rgb::new(115, 198, 204),
+                Rgb::new(212, 220, 232),
+                Rgb::new(74, 86, 110),
+                Rgb::new(240, 118, 118),
+                Rgb::new(134, 214, 166),
+                Rgb::new(235, 198, 130),
+                Rgb::new(142, 188, 238),
+                Rgb::new(206, 158, 224),
+                Rgb::new(142, 218, 224),
+                Rgb::new(245, 248, 252),
+            ],
+        }
+    }
+}
+
+impl TerminalPalette {
+    /// Resolves an `alacritty_terminal` color index (`0..=255` or `NamedColor` discriminant)
+    /// into a concrete 24-bit [`Rgb`] color for OSC 4/10/11/12 query responses.
+    #[must_use]
+    pub fn resolve_alacritty_index(&self, index: usize) -> Rgb {
+        let dim = |c: Rgb| -> Rgb {
+            Rgb::new(
+                ((u16::from(c.r) * 165) / 255) as u8,
+                ((u16::from(c.g) * 165) / 255) as u8,
+                ((u16::from(c.b) * 165) / 255) as u8,
+            )
+        };
+        if index == NamedColor::Foreground as usize
+            || index == NamedColor::BrightForeground as usize
+        {
+            return self.foreground;
+        }
+        if index == NamedColor::Background as usize {
+            return self.background;
+        }
+        if index == NamedColor::Cursor as usize {
+            return self.cursor;
+        }
+        if index == NamedColor::DimForeground as usize {
+            return dim(self.foreground);
+        }
+        if index == NamedColor::DimBlack as usize {
+            return dim(self.ansi_16[0]);
+        }
+        if index == NamedColor::DimRed as usize {
+            return dim(self.ansi_16[1]);
+        }
+        if index == NamedColor::DimGreen as usize {
+            return dim(self.ansi_16[2]);
+        }
+        if index == NamedColor::DimYellow as usize {
+            return dim(self.ansi_16[3]);
+        }
+        if index == NamedColor::DimBlue as usize {
+            return dim(self.ansi_16[4]);
+        }
+        if index == NamedColor::DimMagenta as usize {
+            return dim(self.ansi_16[5]);
+        }
+        if index == NamedColor::DimCyan as usize {
+            return dim(self.ansi_16[6]);
+        }
+        if index == NamedColor::DimWhite as usize {
+            return dim(self.ansi_16[7]);
+        }
+        if let Ok(idx) = u8::try_from(index) {
+            return resolve_xterm_256(idx, &self.ansi_16);
+        }
+        self.foreground
+    }
+}
+
 /// Resolves an xterm-256 palette index (`0..=255`) using `ansi_16` for slots `0..=15`
 /// (preserving ZERTA's `colorFilter` pipeline for all standard & bright ANSI colors).
 #[must_use]

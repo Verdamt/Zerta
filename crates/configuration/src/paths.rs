@@ -1,6 +1,10 @@
 use crate::error::ConfigError;
 use directories::BaseDirs;
+use std::fs::OpenOptions;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static CONFIG_ATOMIC_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Resolved filesystem paths for ZERTA configuration, user fonts, themes, and state.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,7 +75,9 @@ impl AppPaths {
     }
 }
 
-/// Writes `content` atomically to `target` via a same-directory temporary file and `rename`.
+/// Writes `content` atomically to `target` via an exclusive same-directory temporary file
+/// (`create_new(true)` + restrictive `0o600` mode on Unix), `sync_all`, `rename`, and
+/// parent-directory `sync_all`.
 pub(crate) fn write_atomic(target: &Path, content: &str) -> Result<(), ConfigError> {
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent).map_err(|source| ConfigError::Io {
@@ -84,24 +90,55 @@ pub(crate) fn write_atomic(target: &Path, content: &str) -> Result<(), ConfigErr
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("zerta.toml");
-    let tmp_name = format!(".{file_name}.tmp.{}", std::process::id());
-    let tmp_path = target.with_file_name(tmp_name);
 
-    {
+    let mut chosen_tmp: Option<(PathBuf, std::fs::File)> = None;
+    for _ in 0..16 {
+        let seq = CONFIG_ATOMIC_SEQ.fetch_add(1, Ordering::Relaxed);
+        // Trailing `.tmp.<pid>` keeps temp files discoverable by `cleanup_orphan_temp_files`.
+        let tmp_name = format!(".{file_name}.{seq}.tmp.{}", std::process::id());
+        let candidate = target.with_file_name(tmp_name);
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        match opts.open(&candidate) {
+            Ok(file) => {
+                chosen_tmp = Some((candidate, file));
+                break;
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(source) => {
+                return Err(ConfigError::Io {
+                    path: candidate,
+                    source,
+                });
+            }
+        }
+    }
+
+    let (tmp_path, mut file) = chosen_tmp.ok_or_else(|| ConfigError::Io {
+        path: target.to_path_buf(),
+        source: std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "could not allocate unique temporary file for atomic config write",
+        ),
+    })?;
+
+    let write_res = {
         use std::io::Write;
-        let mut file = std::fs::File::create(&tmp_path).map_err(|source| ConfigError::Io {
-            path: tmp_path.clone(),
-            source,
-        })?;
         file.write_all(content.as_bytes())
-            .map_err(|source| ConfigError::Io {
-                path: tmp_path.clone(),
-                source,
-            })?;
-        file.sync_all().map_err(|source| ConfigError::Io {
-            path: tmp_path.clone(),
+            .and_then(|()| file.sync_all())
+    };
+    drop(file);
+    if let Err(source) = write_res {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(ConfigError::Io {
+            path: tmp_path,
             source,
-        })?;
+        });
     }
 
     std::fs::rename(&tmp_path, target).map_err(|source| {
@@ -216,18 +253,21 @@ mod tests {
         paths.ensure_directories().unwrap();
 
         let dead_orphan = paths.config_dir.join(".config.toml.tmp.4194303");
+        let dead_seq_orphan = paths.config_dir.join(".config.toml.7.tmp.4194303");
         let live_temp = paths
             .config_dir
-            .join(format!(".shortcuts.toml.tmp.{}", std::process::id()));
+            .join(format!(".shortcuts.toml.0.tmp.{}", std::process::id()));
         let regular = paths.config_file.clone();
 
         std::fs::write(&dead_orphan, "stale").unwrap();
+        std::fs::write(&dead_seq_orphan, "stale-seq").unwrap();
         std::fs::write(&live_temp, "in-flight").unwrap();
         std::fs::write(&regular, "real").unwrap();
 
         let removed = cleanup_orphan_temp_files(&paths);
-        assert_eq!(removed, 1);
+        assert_eq!(removed, 2);
         assert!(!dead_orphan.exists());
+        assert!(!dead_seq_orphan.exists());
         assert!(live_temp.exists());
         assert!(regular.exists());
     }

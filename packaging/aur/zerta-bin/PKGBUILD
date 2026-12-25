@@ -4,7 +4,7 @@
 # official SHA-256 from `SHA256SUMS.txt` (or run `updpkgsums && makepkg --printsrcinfo > .SRCINFO`).
 
 pkgname=zerta-bin
-pkgver=0.1.9
+pkgver=0.1.10
 pkgrel=1
 pkgdesc='Offline-first Rust-native security cockpit terminal with VERDAMT Obsidian HUD and 3D WGSL globe'
 arch=('x86_64')

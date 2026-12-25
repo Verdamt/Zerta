@@ -13,7 +13,7 @@
 [![Rust](https://img.shields.io/badge/rust-1.95%2B-orange?style=flat-square&logo=rust)](Cargo.toml)
 [![Unsafe Code: Forbid](https://img.shields.io/badge/unsafe__code-forbid-brightgreen?style=flat-square)](SECURITY.md)
 [![Platform](https://img.shields.io/badge/platform-Linux%20x86__64-lightgrey?style=flat-square&logo=linux)](docs/USER_GUIDE.md)
-[![Tests](https://img.shields.io/badge/tests-143%20passing-brightgreen?style=flat-square)](docs/VISUAL_PARITY_REPORT.md)
+[![Tests](https://img.shields.io/badge/tests-144%20passing-brightgreen?style=flat-square)](docs/VISUAL_PARITY_REPORT.md)
 
 [Website & Download Hub](https://verdamt.github.io/Zerta/) · [Install Guide](docs/INSTALL.md) · [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest) · [User Guide](docs/USER_GUIDE.md) · [Benchmarks](benchmarks/RESULTS.md) · [Security Audit](docs/SECURITY_ANALYSIS.md) · [Changelog](CHANGELOG.md)
 
@@ -92,7 +92,7 @@ Measured directly on a **low-power dual-core x86_64 · 4 GiB RAM class · Integr
 | **Terminal ANSI Throughput** | **57.4 MiB/s** sustained 24-bit TrueColor stream (parser) | xterm.js over WebSocket |
 | **Headless Render Frame Pacing** | **0.21 ms** terminal (1.25× HiDPI) / **0.75 ms** full 1080p HUD p50 | Electron Chromium repaint |
 | **RAM 440-Dot Update** | **34.1 ns/update** | 440 DOM element mutations |
-| **Quality & Supply Chain** | **143 / 143 tests** (+ 12 audio), `clippy -D warnings`, **0** `cargo audit` / `cargo deny` advisories | Archived / EOL dependencies |
+| **Quality & Supply Chain** | **144 / 144 tests** (+ 12 audio), `clippy -D warnings`, **0** `cargo audit` / `cargo deny` advisories | Archived / EOL dependencies |
 
 ---
 

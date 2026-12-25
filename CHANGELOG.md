@@ -2,6 +2,12 @@
 
 All notable changes to **ZERTA** will be documented in this file.
 
+## [0.1.10] - 2026-12-25
+
+### Fixed (Window Management UX Bugfix — `0.1.x` Patch)
+- **Windowed-first defaults & native titlebar decorations (`crates/configuration/src/config.rs`, `crates/core/src/state_db.rs`, `crates/app/src/main.rs`):** Changed fresh-install defaults from legacy kiosk fullscreen (`force_fullscreen = true`, `allow_windowed = false`, `keep_geometry = true`, `WindowState::default().use_fullscreen = true`) to normal resizable desktop windows (`force_fullscreen = false`, `allow_windowed = true`, `keep_geometry = false`, `use_fullscreen = false`) with OS window decorations always enabled when windowed.
+- **Never-trapped Fullscreen & Minimize controls (`crates/app/src/app.rs`, `crates/ui/src/{hud.rs, modals.rs}`):** Unlocked **`F11`** fullscreen/windowed toggle unconditionally (even for existing `0.1.0–0.1.9` configs that saved `allow_windowed = false`), added 1-click **`FS`/`WIN`** and **`_`** (Minimize) pills to the Top Tactical Bar in both `Command` and `Zen` layouts, added `Toggle Fullscreen / Windowed` and `Minimize Window` to the `Ctrl+Shift+P` Command Palette, and made Minimize cleanly exit fullscreen first so Wayland/X11 compositors never ignore minimize requests from fullscreen.
+
 ## [0.1.9] - 2026-12-25
 
 ### Stabilization Freeze (`0.1.x` Consolidation Complete)

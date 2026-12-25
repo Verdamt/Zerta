@@ -142,7 +142,7 @@ mod tests {
     }
 
     #[test]
-    fn aggregates_same_name_threads_and_sorts_by_edex_score() {
+    fn aggregates_same_name_processes_and_sorts_by_default_score() {
         let raw = vec![
             sample(200, "zerta", 1.5, 2.0),
             sample(150, "zerta", 2.5, 1.5),

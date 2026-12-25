@@ -701,15 +701,15 @@ impl CallbackTrait for GlobePaintCallback {
     }
 }
 
-/// Resolves theme tile color cleanly: when `theme.globe_base` is pure black (as in Tron/Blade),
-/// blends toward `theme.accent` to match `encom-globe.js`'s `pusherColor("#000000").hueSet()` look.
+/// Resolves theme tile color cleanly: when `theme.globe_base` is pure black,
+/// blends toward `theme.accent` for crisp wireframe-tile contrast.
 #[must_use]
 pub fn resolve_globe_tile_rgb(theme: &ResolvedVisualTheme) -> [f32; 3] {
     let base = c32_to_rgb_f32(theme.globe_base);
     let accent = c32_to_rgb_f32(theme.accent);
     let luma = base[0] * 0.299 + base[1] * 0.587 + base[2] * 0.114;
     if luma < 0.08 {
-        // Dark-base themes (Tron, Blade, Matrix, etc.): soft accent-tinted wireframe-tile fill
+        // Pure-black dark-base themes: soft accent-tinted wireframe-tile fill
         [accent[0] * 0.58, accent[1] * 0.58, accent[2] * 0.58]
     } else {
         base

@@ -1,13 +1,13 @@
-//! Phase 8 adversarial security verification & static policy audit suite (`TESTING_STRATEGY.md` §3).
+//! Adversarial security verification & static policy audit suite (`TESTING_STRATEGY.md` §3).
 //!
 //! Verifies:
-//! 1. Exact byte-for-byte POSIX shell quoting round-trip through real `/bin/sh` with zero command execution.
+//! 1. Exact byte-for-byte POSIX and fish shell quoting round-trips with zero command execution.
 //! 2. Adversarial directory resistance (hostile filenames, symlink cycle, FIFO pipe, oversized file,
 //!    binary file, executable `.sh`, and `.desktop` launcher).
 //! 3. Hostile ANSI/OSC/CSI/UTF-8 terminal stream fuzzing with bounded scrollback & recovery.
-//! 4. Zero listening TCP and bound UDP sockets while all 5 PTY tabs + System & Network actors run live.
-//! 5. Workspace-wide `#![forbid(unsafe_code)]`, zero `unsafe` blocks, and strict ZERTA branding hygiene.
-//! 6. Legacy eDEX-UI JSON theme importer strips hostile CSS and safely imports all 21 reference themes.
+//! 4. Zero listening TCP and bound UDP network ports while all 5 PTY tabs + System & Network actors run live.
+//! 5. Workspace-wide `#![forbid(unsafe_code)]`, zero `unsafe` blocks, strict ZERTA branding, and `< 0.9s` boot intro.
+//! 6. Legacy JSON theme importer strips hostile CSS and validates all 5 curated ZERTA themes.
 
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -352,7 +352,7 @@ fn zero_listening_tcp_and_udp_sockets_with_full_live_subsystems() {
 }
 
 #[test]
-fn workspace_enforces_forbid_unsafe_code_and_zero_edex_user_branding() {
+fn workspace_enforces_forbid_unsafe_code_and_strict_zerta_branding() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let repo_root = manifest_dir
         .parent()
@@ -402,15 +402,26 @@ fn workspace_enforces_forbid_unsafe_code_and_zero_edex_user_branding() {
         }
     }
 
-    // Branding hygiene: product/window identifiers and boot log must strictly say ZERTA
+    // Branding hygiene and sub-second boot intro verification (< 0.9s, no dead boot_log asset)
     assert_eq!(PRODUCT_NAME, "ZERTA");
     assert_eq!(WINDOW_TITLE, "ZERTA");
-    let boot_log = std::fs::read_to_string(repo_root.join("assets/misc/boot_log.txt")).unwrap();
-    assert!(boot_log.contains("ZERTA"));
     assert!(
-        !boot_log.to_ascii_lowercase().contains("edex"),
-        "boot_log.txt must contain zero eDEX branding"
+        !repo_root.join("assets/misc/boot_log.txt").exists(),
+        "dead legacy assets/misc/boot_log.txt asset should remain removed"
     );
+    let total_boot_secs =
+        zerta_ui::boot_screen::CALIBRATION_SECS + zerta_ui::boot_screen::REVEAL_SECS;
+    assert!(
+        total_boot_secs < 0.9,
+        "boot calibration intro must finish under 0.9s (got {total_boot_secs:.2}s)"
+    );
+    let mut boot = zerta_ui::BootChoreography::new(false, "operator".to_owned());
+    assert_eq!(boot.stage(), zerta_ui::BootStage::Calibrating);
+    let _ = boot.tick(1.0);
+    let _ = boot.tick(1.0 + zerta_ui::boot_screen::CALIBRATION_SECS + 0.01);
+    assert_eq!(boot.stage(), zerta_ui::BootStage::Reveal);
+    let _ = boot.tick(1.0 + total_boot_secs + 0.05);
+    assert!(boot.is_done());
 }
 
 #[test]

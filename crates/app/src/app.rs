@@ -660,7 +660,7 @@ impl ZertaApp {
                 });
                 let _ = self.audio.trigger(AudioCue::Panels, false, now_ms);
             }
-            AppShortcutAction::KbPassmode => {
+            AppShortcutAction::TogglePasswordAudioMask => {
                 self.hud.password_mode = !self.hud.password_mode;
                 let _ = self.audio.trigger(AudioCue::Info, false, now_ms);
                 tracing::info!(
@@ -935,7 +935,11 @@ impl ZertaApp {
                 self.dispatch_app_shortcut_action(ctx, AppShortcutAction::FsListView, None);
             }
             ModalAction::TogglePasswordMode => {
-                self.dispatch_app_shortcut_action(ctx, AppShortcutAction::KbPassmode, None);
+                self.dispatch_app_shortcut_action(
+                    ctx,
+                    AppShortcutAction::TogglePasswordAudioMask,
+                    None,
+                );
             }
             ModalAction::ToggleExcludeThreads => {
                 self.config.exclude_threads_from_toplist =

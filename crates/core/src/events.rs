@@ -23,7 +23,8 @@ pub enum AppShortcutAction {
     FuzzySearch,
     FsListView,
     FsDotfiles,
-    KbPassmode,
+    #[serde(alias = "KB_PASSMODE")]
+    TogglePasswordAudioMask,
     DevDebug,
     DevReload,
 }

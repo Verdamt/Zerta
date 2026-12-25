@@ -1,8 +1,8 @@
-//! Phase 7 cross-crate integration tests verifying:
+//! Cross-crate filesystem, viewer, Command Palette, boot choreography, and audio integration tests:
 //! - CWD filesystem browser, ZERTA special icons/files, 1,664 SVG icon rasterizer, fuzzy search
 //! - Safe Text Editor atomic save, Image/SVG decoding, pure-Rust `hayro` PDF rasterizer
-//! - All 19 Virtual Keyboard layouts (including repaired `en-WORKMAN`), 13 dead keys, hold-repeat, Password Mode
-//! - ZERTA Boot Choreography (zero eDEX branding)
+//! - Command Palette filtering & Inspector Rail visibility gating
+//! - ZERTA sub-second Boot Choreography (< 0.9s)
 //! - Audio SFX policy + all 13 embedded WAV cues (verified under both default & `--features audio`)
 
 #![forbid(unsafe_code)]
@@ -26,7 +26,7 @@ fn filesystem_browser_icons_fuzzy_search_and_safe_viewers_work_together() {
     paths.ensure_directories().unwrap();
 
     // Populate ZERTA config + hostile filename + image + PDF
-    std::fs::write(&paths.config_file, "theme = \"tron\"\n").unwrap();
+    std::fs::write(&paths.config_file, "theme = \"verdamt-obsidian\"\n").unwrap();
     std::fs::write(&paths.shortcuts_file, "shortcuts = []\n").unwrap();
     let hostile = paths.config_dir.join("evil$(touch pwn).txt");
     save_text_atomic(&hostile, "safe content").unwrap();

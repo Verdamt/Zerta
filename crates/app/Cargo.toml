@@ -18,11 +18,8 @@ path = "src/main.rs"
 
 [features]
 default = []
-# Optional native audio feature (disabled by default during initial development).
-# On Linux, activating native playback in Phase 7 requires `libasound2-dev`.
+# Optional native ALSA audio SFX feature (requires `libasound2-dev` on Linux).
 audio = ["zerta-core/audio"]
-# Optional embedded video playback via GStreamer/FFmpeg (never mandatory).
-video = []
 
 [dependencies]
 zerta-core.workspace = true

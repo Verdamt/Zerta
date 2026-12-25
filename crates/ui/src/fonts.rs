@@ -271,9 +271,9 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn loads_bundled_ofl_fonts_for_tron_and_cyborg_themes() {
-        let tron = Theme::default_tron();
-        let (defs, report) = build_font_definitions(&tron, None);
+    fn loads_bundled_ofl_fonts_for_obsidian_and_fira_code() {
+        let obsidian = Theme::default_verdamt_obsidian();
+        let (defs, report) = build_font_definitions(&obsidian, None);
         assert_eq!(report.active_ui_main, "saira_medium");
         assert_eq!(report.active_ui_light, "saira_light");
         assert_eq!(report.active_terminal_mono, "fira_mono");
@@ -282,7 +282,7 @@ mod tests {
         assert!(defs.font_data.contains_key("fira_mono"));
         assert!(defs.font_data.contains_key("fira_code"));
 
-        let mut code_theme = Theme::default_tron();
+        let mut code_theme = Theme::default_verdamt_obsidian();
         code_theme.terminal.font_family = "Fira Code".to_owned();
         let (_, code_report) = build_font_definitions(&code_theme, None);
         assert_eq!(code_report.active_terminal_mono, "fira_code");
@@ -295,7 +295,7 @@ mod tests {
         std::fs::write(dir.path().join("My Custom Sans.ttf"), SAIRA_MEDIUM_TTF).unwrap();
         std::fs::write(dir.path().join("Corrupt.ttf"), b"not-a-valid-ttf-header").unwrap();
 
-        let mut theme = Theme::default_tron();
+        let mut theme = Theme::default_verdamt_obsidian();
         theme.typography.font_main = "My Custom Sans".to_owned();
 
         let (_, report) = build_font_definitions(&theme, Some(dir.path()));

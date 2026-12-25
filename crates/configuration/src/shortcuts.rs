@@ -228,7 +228,7 @@ impl Default for ShortcutsConfig {
                 app("Ctrl+Shift+F", AppShortcutAction::FuzzySearch, true),
                 app("Ctrl+Shift+L", AppShortcutAction::FsListView, true),
                 app("Ctrl+Shift+H", AppShortcutAction::FsDotfiles, true),
-                app("Ctrl+Shift+M", AppShortcutAction::KbPassmode, true),
+                app("Ctrl+Shift+M", AppShortcutAction::TogglePasswordAudioMask, true),
                 app("Ctrl+Shift+I", AppShortcutAction::DevDebug, false),
                 app("Ctrl+Shift+F5", AppShortcutAction::DevReload, true),
                 ShortcutEntry {
@@ -518,7 +518,7 @@ linebreak = true
                 && matches!(
                     s.kind,
                     ShortcutKind::App {
-                        action: AppShortcutAction::KbPassmode
+                        action: AppShortcutAction::TogglePasswordAudioMask
                     }
                 )
         }));

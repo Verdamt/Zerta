@@ -40,7 +40,8 @@ pub struct MediaConfig {
     pub max_pdf_bytes: u64,
     /// Default video behavior: show preview and offer launching the system external media player.
     pub prefer_external_video_player: bool,
-    /// Enables optional embedded GStreamer/FFmpeg playback when compiled with `--features video`.
+    /// Reserved compatibility flag (embedded video playback is not compiled in `0.1.x`;
+    /// video files open with metadata preview and safe external player fallback).
     pub enable_embedded_video: bool,
 }
 

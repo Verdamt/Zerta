@@ -360,7 +360,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let paths = AppPaths::from_root(dir.path());
         paths.ensure_directories().unwrap();
-        std::fs::write(&paths.config_file, "theme = \"tron\"\n").unwrap();
+        std::fs::write(&paths.config_file, "theme = \"verdamt-obsidian\"\n").unwrap();
         std::fs::write(paths.config_dir.join(".hidden"), "secret").unwrap();
         std::fs::write(paths.config_dir.join("zebra.rs"), "fn main() {}").unwrap();
         std::fs::create_dir(paths.config_dir.join("alpha_dir")).unwrap();

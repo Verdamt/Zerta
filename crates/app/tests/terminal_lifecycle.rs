@@ -133,8 +133,8 @@ fn renders_ansi_256_truecolor_altscreen_scrollback_and_selection_accurately() {
     assert!(row0[2].flags.underline);
     assert_eq!(row0[2].fg, TermColor::Rgb(12, 34, 56));
 
-    // Verify theme colorFilter resolution maps ANSI red to Tron's color-filtered slot
-    let visual = ResolvedVisualTheme::from_theme(&Theme::default_tron()).unwrap();
+    // Verify theme colorFilter resolution maps ANSI red to the active theme's ANSI slot 1
+    let visual = ResolvedVisualTheme::from_theme(&Theme::default_verdamt_obsidian()).unwrap();
     assert_eq!(resolve_term_color(row0[0].fg, &visual), visual.ansi_16[1]);
     assert_eq!(
         resolve_term_color(row0[2].fg, &visual),

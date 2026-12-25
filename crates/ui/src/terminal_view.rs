@@ -1251,7 +1251,7 @@ mod tests {
 
     #[test]
     fn resolves_named_indexed_and_truecolor_through_active_theme() {
-        let theme = ResolvedVisualTheme::from_theme(&Theme::default_tron()).unwrap();
+        let theme = ResolvedVisualTheme::from_theme(&Theme::default_verdamt_obsidian()).unwrap();
         assert_eq!(
             resolve_term_color(TermColor::Named(TermNamedColor::Red), &theme),
             theme.ansi_16[1]

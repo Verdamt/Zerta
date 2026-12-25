@@ -272,12 +272,6 @@ impl Theme {
         }
     }
 
-    /// Backwards-compatible alias returning the default ZERTA signature theme.
-    #[must_use]
-    pub fn default_tron() -> Self {
-        Self::default_verdamt_obsidian()
-    }
-
     /// Validates all colors, typography fields, and terminal filter pipelines.
     pub fn validate(&self) -> Result<(), CoreError> {
         if self.name.trim().is_empty() {

@@ -565,9 +565,9 @@ mod tests {
 
     #[test]
     fn default_colorify_matches_grayscale_mix_30_percent() {
-        let tron = Rgb::new(170, 207, 209);
+        let accent = Rgb::new(170, 207, 209);
         let red = Rgb::new(0xcc, 0x00, 0x00); // Rec.601 gray = 204 * 0.299 = 60.996
-        let result = colorify(red, tron, None);
+        let result = colorify(red, accent, None);
         // 0.3 * 170 + 0.7 * 60.996 = 93.7 -> 94
         // 0.3 * 207 + 0.7 * 60.996 = 104.8 -> 105
         // 0.3 * 209 + 0.7 * 60.996 = 105.4 -> 105
@@ -575,14 +575,14 @@ mod tests {
     }
 
     #[test]
-    fn parses_and_applies_tron_colorfilter_chain() {
+    fn parses_and_applies_colorfilter_chain() {
         let ops: Vec<ColorFilterOp> = ["rotate(180)", "saturate(0.5)", "mix(0.7)"]
             .iter()
             .map(|s| s.parse().unwrap())
             .collect();
-        let tron = Rgb::new(170, 207, 209);
-        let out = colorify(Rgb::new(0xcc, 0x00, 0x00), tron, Some(&ops));
-        // Red rotated 180 deg becomes cyan (#00cccc), saturated stays cyan, mixed 70% toward tron
+        let accent = Rgb::new(170, 207, 209);
+        let out = colorify(Rgb::new(0xcc, 0x00, 0x00), accent, Some(&ops));
+        // Red rotated 180 deg becomes cyan (#00cccc), saturated stays cyan, mixed 70% toward accent
         // r: 0.7 * 170 + 0.3 * 0 = 119
         // g: 0.7 * 207 + 0.3 * 204 = 206.1 -> 206
         // b: 0.7 * 209 + 0.3 * 204 = 207.5 -> 208

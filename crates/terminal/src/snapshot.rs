@@ -341,7 +341,7 @@ mod tests {
     }
 
     #[test]
-    fn formats_tab_labels_matching_edex_convention() {
+    fn formats_tab_labels_for_main_empty_loading_and_active_slots() {
         assert_eq!(format_tab_label(0, &TabStatus::Empty), "MAIN SHELL");
         assert_eq!(format_tab_label(1, &TabStatus::Empty), "EMPTY");
         assert_eq!(format_tab_label(2, &TabStatus::Loading), "LOADING...");

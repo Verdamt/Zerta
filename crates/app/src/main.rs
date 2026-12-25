@@ -129,6 +129,63 @@ fn init_logging() {
         .try_init();
 }
 
+/// Formats a panic payload with best-effort secret redaction and actionable Linux dependency hints.
+fn format_redacted_panic_report(location: Option<(&str, u32, u32)>, raw_message: &str) -> String {
+    let safe_message = redact_text(raw_message);
+    let mut report = format!("{PRODUCT_NAME} v{VERSION} encountered an unexpected error:\n");
+    if let Some((file, line, col)) = location {
+        let safe_file = redact_text(file);
+        report.push_str(&format!("  location: {safe_file}:{line}:{col}\n"));
+    }
+    report.push_str(&format!("  details:  {safe_message}\n"));
+
+    let lower = safe_message.to_ascii_lowercase();
+    if lower.contains("libxkbcommon-x11") || lower.contains("xkbcommon") {
+        report.push_str(
+            "  hint:     missing X11 XKB runtime library. Install `libxkbcommon-x11-0` (Debian/Ubuntu/Mint), `libxkbcommon-x11` (Fedora/Arch), or run under Wayland.\n",
+        );
+    } else if lower.contains("libwayland") || lower.contains("wayland") {
+        report.push_str(
+            "  hint:     Wayland display initialization failed. Ensure Wayland runtime libraries are present or retry with `WINIT_UNIX_BACKEND=x11 zerta`.\n",
+        );
+    } else if lower.contains("vulkan") || lower.contains("wgpu") || lower.contains("adapter") {
+        report.push_str(
+            "  hint:     GPU graphics initialization failed. Retry with OpenGL fallback: `zerta --renderer opengl`.\n",
+        );
+    }
+    report
+}
+
+/// Installs a global panic hook that scrubs sensitive data before writing crash diagnostics.
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let raw_msg = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            (*s).to_owned()
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "non-string panic payload".to_owned()
+        };
+        let loc = info.location().map(|l| (l.file(), l.line(), l.column()));
+        let mut report = format_redacted_panic_report(loc, &raw_msg);
+
+        let bt = std::backtrace::Backtrace::capture();
+        if bt.status() == std::backtrace::BacktraceStatus::Captured {
+            let safe_bt = redact_text(&bt.to_string());
+            report.push_str("  backtrace (redacted, best-effort):\n");
+            report.push_str(&safe_bt);
+            if !report.ends_with('\n') {
+                report.push('\n');
+            }
+        } else {
+            report
+                .push_str("  note:     re-run with `RUST_BACKTRACE=1` for a redacted backtrace.\n");
+        }
+
+        let _ = io::stderr().lock().write_all(report.as_bytes());
+    }));
+}
+
 /// Embedded 256×256 transparent PNG application icon derived from `ZERTA-Logo.jpeg`.
 const APP_ICON_PNG: &[u8] = include_bytes!("../../../assets/icons/app/zerta-256.png");
 
@@ -321,13 +378,15 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() -> ExitCode {
+    install_panic_hook();
     init_logging();
     let cli = Cli::parse();
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            tracing::error!(error = %err, "ZERTA startup failed");
-            eprintln!("{PRODUCT_NAME} error: {err}");
+            let safe_err = redact_text(&err.to_string());
+            tracing::error!(error = %safe_err, "ZERTA startup failed");
+            eprintln!("{PRODUCT_NAME} error: {safe_err}");
             ExitCode::FAILURE
         }
     }
@@ -348,5 +407,16 @@ mod tests {
         assert_eq!(icon.rgba[3], 0);
         let center_alpha = icon.rgba[(128 * 256 + 128) * 4 + 3];
         assert_eq!(center_alpha, 255);
+    }
+
+    #[test]
+    fn panic_report_redacts_secrets_and_emits_xkbcommon_hint() {
+        let report = format_redacted_panic_report(
+            Some(("xkbcommon-dl-0.4.2/src/x11.rs", 59, 10)),
+            "failed to load libxkbcommon-x11.so with Bearer super_secret_token_1234567890",
+        );
+        assert!(report.contains("libxkbcommon-x11-0"));
+        assert!(!report.contains("super_secret_token_1234567890"));
+        assert!(report.contains("xkbcommon-dl-0.4.2/src/x11.rs:59:10"));
     }
 }

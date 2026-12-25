@@ -10,8 +10,8 @@ use zerta_configuration::{
     load_theme, parse_trigger, AppConfig, AppPaths, ShortcutKey, ShortcutKind, ShortcutsConfig,
 };
 use zerta_core::{
-    AppShortcutAction, AudioCue, AudioMediaPlayer, AudioService, LayoutPreset, ModalKind, StateDb,
-    Theme, WindowState, PRODUCT_NAME, VERSION,
+    AppShortcutAction, AudioCue, AudioMediaPlayer, AudioService, CursorStyle, LayoutPreset,
+    ModalKind, StateDb, Theme, WindowState, PRODUCT_NAME, VERSION,
 };
 use zerta_filesystem::{
     classify_file, decode_image_rgba, inspect_video_preview, list_block_devices,
@@ -29,7 +29,7 @@ use zerta_security::{
 use zerta_system_monitor::{SystemMonitorConfig, SystemMonitorHandle, SystemSnapshot};
 use zerta_terminal::{
     RepaintCallback, SessionSpec, TerminalBackend, TerminalLifecycleEvent, TerminalManager,
-    MAX_TERMINAL_TABS,
+    TerminalRenderSnapshot, MAX_TERMINAL_TABS,
 };
 use zerta_ui::{
     build_font_definitions_with_override, clamp_16x9_window_size, init_globe_gpu_resources,
@@ -143,6 +143,7 @@ pub(crate) struct ZertaApp {
     system_monitor: Option<SystemMonitorHandle>,
     network_monitor: Option<NetworkMonitorHandle>,
     pending_update_check: Option<mpsc::Receiver<UpdateCheckOutcome>>,
+    cached_term_snapshot: Option<(usize, u64, CursorStyle, TerminalRenderSnapshot)>,
     last_terminal_gen_scanned: u64,
     last_terminal_gen_audio: u64,
     audio: AudioService,
@@ -326,6 +327,7 @@ impl ZertaApp {
             system_monitor,
             network_monitor,
             pending_update_check: None,
+            cached_term_snapshot: None,
             last_terminal_gen_scanned: 0,
             last_terminal_gen_audio: 0,
             audio,
@@ -412,6 +414,7 @@ impl ZertaApp {
             report.custom_fonts_loaded.len()
         );
         self.hud.custom_font_keys = report.custom_fonts_loaded;
+        self.hud.terminal_view.font_revision = self.hud.terminal_view.font_revision.wrapping_add(1);
     }
 
     /// Hot-switches the active theme in memory without restarting sessions or recreating the window.
@@ -1339,12 +1342,27 @@ impl eframe::App for ZertaApp {
             sys.set_active_processes_open(self.hud.modals.has_active_processes_open());
         }
 
+        let cursor_style = self.visual_theme.cursor_style;
+        let current_gen = self.terminals.active_generation(active_tab);
+        let cache_valid = match (&self.cached_term_snapshot, current_gen) {
+            (Some((c_tab, c_gen, c_style, _)), Some(g)) => {
+                *c_tab == active_tab && *c_gen == g && *c_style == cursor_style
+            }
+            _ => false,
+        };
+        if !cache_valid {
+            self.cached_term_snapshot = self
+                .terminals
+                .snapshot(active_tab, cursor_style)
+                .map(|snap| (active_tab, snap.generation, cursor_style, snap));
+        }
         let term_snapshot = self
-            .terminals
-            .snapshot(active_tab, self.visual_theme.cursor_style);
+            .cached_term_snapshot
+            .as_ref()
+            .map(|(_, _, _, snap)| snap);
 
         // Trigger throttled `stdout.wav` SFX on terminal output updates (suppressed in Password Mode)
-        if let Some(ref snap) = term_snapshot {
+        if let Some(snap) = term_snapshot {
             if snap.generation != self.last_terminal_gen_audio && self.hud.boot.is_done() {
                 if self.last_terminal_gen_audio != 0 {
                     let _ = self
@@ -1357,7 +1375,7 @@ impl eframe::App for ZertaApp {
 
         // Opt-in terminal IPv4 extraction for temporary 3D globe pins (`TERM-14`, disabled by default)
         if self.config.experimental_globe_features {
-            if let (Some(ref snap), Some(ref net)) = (&term_snapshot, &self.network_monitor) {
+            if let (Some(snap), Some(ref net)) = (term_snapshot, &self.network_monitor) {
                 if snap.generation != self.last_terminal_gen_scanned {
                     self.last_terminal_gen_scanned = snap.generation;
                     if let Some(text) = self.terminals.visible_text(active_tab) {
@@ -1390,7 +1408,7 @@ impl eframe::App for ZertaApp {
                     &self.visual_theme,
                     &self.config,
                     &self.shortcuts,
-                    term_snapshot.as_ref(),
+                    term_snapshot,
                     sys_ref,
                     net_ref,
                 );

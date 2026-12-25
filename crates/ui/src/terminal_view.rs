@@ -80,13 +80,51 @@ pub fn grid_dims_for_rect(width: f32, height: f32, cell_w: f32, cell_h: f32) -> 
     (cols, rows)
 }
 
-/// Measures actual monospace glyph cell metrics from the active `egui` font stack.
+/// Snaps a logical coordinate or dimension onto the physical pixel grid for crisp Wayland/X11
+/// fractional HiDPI scaling (`1.25×`, `1.5×`, `1.75×`, `2.0×`).
+#[must_use]
+pub fn snap_to_physical_pixel(coord: f32, pixels_per_point: f32) -> f32 {
+    let ppp = pixels_per_point.max(1.0);
+    (coord * ppp).round() / ppp
+}
+
+/// Measures actual monospace glyph cell metrics from the active `egui` font stack, snapped to
+/// physical pixels to avoid fractional-DPI column drift and 1-px background seams.
 #[must_use]
 pub fn measure_cell_metrics(painter: &Painter, rect: Rect, font_size: f32) -> TerminalCellMetrics {
+    let ppp = painter.pixels_per_point().max(1.0);
     let font = font_mono(font_size);
     let sample = painter.layout_no_wrap("MMMMMMMMMM".to_owned(), font, Color32::WHITE);
-    let cell_w = (sample.size().x / 10.0).max(4.0);
-    let cell_h = (sample.size().y * 1.08).max(font_size * 1.15).max(8.0);
+    let raw_w = (sample.size().x / 10.0).max(4.0);
+    let raw_h = (sample.size().y * 1.08).max(font_size * 1.15).max(8.0);
+    let cell_w = snap_to_physical_pixel(raw_w, ppp).max(4.0);
+    let cell_h = snap_to_physical_pixel(raw_h, ppp).max(8.0);
+    let (cols, rows) = grid_dims_for_rect(rect.width(), rect.height(), cell_w, cell_h);
+    TerminalCellMetrics {
+        cell_w,
+        cell_h,
+        cols,
+        rows,
+    }
+}
+
+#[must_use]
+fn measure_cell_metrics_cached(
+    painter: &Painter,
+    rect: Rect,
+    font_size: f32,
+    view: &mut TerminalViewState,
+) -> TerminalCellMetrics {
+    let ppp = painter.pixels_per_point().max(1.0);
+    let key = (font_size.to_bits(), ppp.to_bits(), view.font_revision);
+    let (cell_w, cell_h) = match view.cached_cell_size {
+        Some((k_size, k_ppp, k_rev, cw, ch)) if (k_size, k_ppp, k_rev) == key => (cw, ch),
+        _ => {
+            let measured = measure_cell_metrics(painter, rect, font_size);
+            view.cached_cell_size = Some((key.0, key.1, key.2, measured.cell_w, measured.cell_h));
+            (measured.cell_w, measured.cell_h)
+        }
+    };
     let (cols, rows) = grid_dims_for_rect(rect.width(), rect.height(), cell_w, cell_h);
     TerminalCellMetrics {
         cell_w,
@@ -191,6 +229,10 @@ pub struct TerminalViewState {
     pub selecting_drag: bool,
     pub last_mouse_cell: Option<(u16, u16)>,
     pub startup_error: Option<String>,
+    /// Bumped whenever fonts reload so cached cell metrics invalidate automatically.
+    pub font_revision: u64,
+    /// Cached `(font_size_bits, ppp_bits, font_revision, cell_w, cell_h)` to skip per-frame galley layout.
+    cached_cell_size: Option<(u32, u32, u64, f32, f32)>,
 }
 
 impl Default for TerminalViewState {
@@ -203,6 +245,8 @@ impl Default for TerminalViewState {
             selecting_drag: false,
             last_mouse_cell: None,
             startup_error: None,
+            font_revision: 0,
+            cached_cell_size: None,
         }
     }
 }
@@ -227,7 +271,7 @@ pub fn render_terminal_viewport(
 
     let painter = ui.painter_at(rect);
     let mono_size = font_size.clamp(8.0, 36.0);
-    let metrics = measure_cell_metrics(&painter, rect, mono_size);
+    let metrics = measure_cell_metrics_cached(&painter, rect, mono_size, view);
 
     if (metrics.cols, metrics.rows) != view.last_grid_size {
         view.last_grid_size = (metrics.cols, metrics.rows);
@@ -297,12 +341,19 @@ fn paint_terminal_cells(
     let font = font_mono(mono_size);
     let cols = usize::from(snap.cols);
     let rows = usize::from(snap.rows);
-    let origin = rect.min;
+    let ppp = painter.pixels_per_point().max(1.0);
+    let origin = Pos2::new(
+        snap_to_physical_pixel(rect.min.x, ppp),
+        snap_to_physical_pixel(rect.min.y, ppp),
+    );
+    let bold_dx = (0.65 * ppp).round().max(1.0) / ppp;
 
     let mut bg_shapes = Vec::new();
     let mut deco_shapes = Vec::new();
     let mut ascii_run = String::with_capacity(cols);
+    let mut cluster_buf = String::with_capacity(8);
 
+    // Pass A: RLE-batched cell background rectangles across all rows in a single painter batch
     for row in 0..rows {
         let Some(row_cells) = snap.row_cells(row) else {
             break;
@@ -310,7 +361,6 @@ fn paint_terminal_cells(
         let y0 = origin.y + (row as f32) * metrics.cell_h;
         let y1 = y0 + metrics.cell_h;
 
-        // Pass A: RLE-batched cell background rectangles
         let mut span_start: Option<(usize, Color32)> = None;
         for (col, cell) in row_cells.iter().enumerate() {
             let bg = effective_cell_bg(cell, theme);
@@ -348,36 +398,44 @@ fn paint_terminal_cells(
             );
             bg_shapes.push(Shape::rect_filled(r, 0.0, s_color));
         }
+    }
 
-        // Flush background spans before foreground glyphs on each row? Better: accumulate all bg first,
-        // wait — painter draws in insertion order, so flush per-row bg right now before text!
-        if !bg_shapes.is_empty() {
-            painter.extend(bg_shapes.drain(..));
-        }
+    if !bg_shapes.is_empty() {
+        painter.extend(bg_shapes);
+    }
 
-        // Pass B: Hybrid ASCII-run batching + exact-column non-ASCII glyph painting
+    // Pass B: Hybrid ASCII-run batching (trimmed of trailing spaces) + exact-column non-ASCII glyphs
+    for row in 0..rows {
+        let Some(row_cells) = snap.row_cells(row) else {
+            break;
+        };
+        let y0 = origin.y + (row as f32) * metrics.cell_h;
+        let y1 = y0 + metrics.cell_h;
+
         let mut run_start_col: usize = 0;
         let mut run_fg = Color32::TRANSPARENT;
         let mut run_bold = false;
         ascii_run.clear();
 
         let flush_run = |buf: &mut String, start_col: usize, fg: Color32, bold: bool| {
-            if buf.is_empty() {
-                return;
-            }
-            // Skip pure whitespace runs to avoid pointless galley layout
-            if buf.bytes().all(|b| b == b' ') {
+            let trimmed = buf.trim_end_matches(' ');
+            if trimmed.is_empty() {
                 buf.clear();
                 return;
             }
-            let pos = Pos2::new(origin.x + (start_col as f32) * metrics.cell_w, y0);
-            painter.text(pos, Align2::LEFT_TOP, buf.as_str(), font.clone(), fg);
+            let leading_spaces = trimmed.bytes().take_while(|&b| b == b' ').count();
+            let text_slice = &trimmed[leading_spaces..];
+            let pos = Pos2::new(
+                origin.x + ((start_col + leading_spaces) as f32) * metrics.cell_w,
+                y0,
+            );
+            painter.text(pos, Align2::LEFT_TOP, text_slice, font.clone(), fg);
             if bold {
-                // Crisp synthetic bold emphasis for single-weight Fira Mono/Code
+                // Crisp physical-pixel synthetic bold emphasis for single-weight Fira Mono/Code
                 painter.text(
-                    Pos2::new(pos.x + 0.65, pos.y),
+                    Pos2::new(pos.x + bold_dx, pos.y),
                     Align2::LEFT_TOP,
-                    buf.as_str(),
+                    text_slice,
                     font.clone(),
                     fg,
                 );
@@ -455,18 +513,24 @@ fn paint_terminal_cells(
             } else {
                 flush_run(&mut ascii_run, run_start_col, run_fg, run_bold);
                 if cell.c != ' ' || cell.zerowidth.is_some() {
-                    let mut cluster = String::with_capacity(8);
-                    cluster.push(cell.c);
+                    cluster_buf.clear();
+                    cluster_buf.push(cell.c);
                     if let Some(ref zw) = cell.zerowidth {
-                        cluster.push_str(zw);
+                        cluster_buf.push_str(zw);
                     }
                     let pos = Pos2::new(origin.x + (col as f32) * metrics.cell_w, y0);
-                    painter.text(pos, Align2::LEFT_TOP, &cluster, font.clone(), fg);
+                    painter.text(
+                        pos,
+                        Align2::LEFT_TOP,
+                        cluster_buf.as_str(),
+                        font.clone(),
+                        fg,
+                    );
                     if cell.flags.bold {
                         painter.text(
-                            Pos2::new(pos.x + 0.65, pos.y),
+                            Pos2::new(pos.x + bold_dx, pos.y),
                             Align2::LEFT_TOP,
-                            &cluster,
+                            cluster_buf.as_str(),
                             font.clone(),
                             fg,
                         );
@@ -554,8 +618,11 @@ fn paint_terminal_cursor(
         return;
     }
 
-    let x0 = rect.left() + (snap.cursor.col as f32) * metrics.cell_w;
-    let y0 = rect.top() + (snap.cursor.row as f32) * metrics.cell_h;
+    let ppp = painter.pixels_per_point().max(1.0);
+    let origin_x = snap_to_physical_pixel(rect.left(), ppp);
+    let origin_y = snap_to_physical_pixel(rect.top(), ppp);
+    let x0 = origin_x + (snap.cursor.col as f32) * metrics.cell_w;
+    let y0 = origin_y + (snap.cursor.row as f32) * metrics.cell_h;
     let cell_rect =
         Rect::from_min_size(Pos2::new(x0, y0), Vec2::new(metrics.cell_w, metrics.cell_h));
 
@@ -1291,5 +1358,17 @@ mod tests {
             ),
             Some(TermKey::Char('c'))
         );
+    }
+
+    #[test]
+    fn snaps_coordinates_cleanly_across_fractional_hidpi_scales() {
+        for ppp in [1.0_f32, 1.25, 1.5, 1.75, 2.0] {
+            let snapped = snap_to_physical_pixel(9.37, ppp);
+            let phys = snapped * ppp;
+            assert!(
+                (phys - phys.round()).abs() < 1e-4,
+                "expected physical pixel alignment at ppp={ppp}, got phys={phys}"
+            );
+        }
     }
 }

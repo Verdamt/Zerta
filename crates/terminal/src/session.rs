@@ -831,6 +831,13 @@ impl TerminalManager {
         events
     }
 
+    /// Returns the lock-free monotonic render generation counter for `slot`, if active.
+    #[must_use]
+    pub fn active_generation(&self, slot: usize) -> Option<u64> {
+        let session = self.sessions.get(slot)?.as_ref()?;
+        Some(session.generation.load(Ordering::Acquire))
+    }
+
     /// Captures a render snapshot of `slot` (or `None` when empty).
     #[must_use]
     pub fn snapshot(

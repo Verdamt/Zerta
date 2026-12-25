@@ -46,6 +46,7 @@ pub use modals::{
 };
 pub use terminal_view::{
     grid_dims_for_rect, measure_cell_metrics, render_terminal_viewport, resolve_term_color,
-    shortcut_key_to_egui, TerminalAction, TerminalCellMetrics, TerminalViewState,
+    shortcut_key_to_egui, snap_to_physical_pixel, TerminalAction, TerminalCellMetrics,
+    TerminalViewState,
 };
 pub use theme_visuals::ResolvedVisualTheme;

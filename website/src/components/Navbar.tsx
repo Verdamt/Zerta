@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { ArrowUpRight, Menu, X } from 'lucide-react'
-import { useApp, ZERTA_THEMES } from '../context/AppContext'
+import { useApp } from '../context/AppContext'
 import { PORTAL_URL, REPO_URL } from '../data/releases'
 import { pick, SECTION_NAV, SECTION_ORDER, type SectionId } from '../i18n/translations'
 import { ScrollProgressBar } from './MotionPrimitives'
 
 export function Navbar() {
-  const { lang, toggleLang, theme, setTheme, activeSection, scrollToSection } = useApp()
+  const { lang, toggleLang, activeSection, scrollToSection } = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
 
   const handleNav = (id: SectionId) => {
@@ -92,35 +92,8 @@ export function Navbar() {
           })}
         </nav>
 
-        {/* Sharp Architectural Controls (5 Theme Dots + EN/ID + GitHub) */}
+        {/* Sharp Architectural Controls (EN/ID + GitHub — matching verdamt.github.io) */}
         <div className="flex shrink-0 items-center gap-2">
-          <div
-            className="hidden items-center gap-1.5 rounded-md border px-2.5 py-1.5 lg:flex"
-            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
-            role="group"
-            aria-label="Live ZERTA Theme"
-          >
-            {ZERTA_THEMES.map((t) => {
-              const selected = theme === t.id
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setTheme(t.id)}
-                  title={`${t.label} theme`}
-                  aria-label={`Switch to ${t.label} theme`}
-                  aria-pressed={selected}
-                  className="h-2.5 w-2.5 rounded-full transition-transform cursor-pointer"
-                  style={{
-                    backgroundColor: t.hex,
-                    opacity: selected ? 1 : 0.35,
-                    transform: selected ? 'scale(1.2)' : 'scale(1)',
-                  }}
-                />
-              )
-            })}
-          </div>
-
           <button
             type="button"
             onClick={toggleLang}
@@ -203,29 +176,16 @@ export function Navbar() {
                 {pick(SECTION_NAV[id], lang)}
               </a>
             ))}
-            <div
-              className="mt-2 flex items-center justify-between border-t px-3.5 pt-3.5 pb-1"
-              style={{ borderColor: 'var(--border)' }}
+            <a
+              href={REPO_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-2 inline-flex items-center justify-between border-t px-3.5 pt-3.5 pb-1 text-sm"
+              style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
             >
-              <span className="font-mono text-[11px] uppercase" style={{ color: 'var(--muted)' }}>
-                {lang === 'id' ? 'Tema' : 'Theme'}
-              </span>
-              <div className="flex items-center gap-2.5">
-                {ZERTA_THEMES.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTheme(t.id)}
-                    aria-label={`Switch to ${t.label} theme`}
-                    className="h-4 w-4 rounded-full cursor-pointer"
-                    style={{
-                      backgroundColor: t.hex,
-                      opacity: theme === t.id ? 1 : 0.4,
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
+              <span>GitHub (Verdamt/Zerta)</span>
+              <ArrowUpRight className="h-4 w-4" style={{ color: 'var(--gold)' }} />
+            </a>
           </div>
         </div>
       )}

@@ -3,64 +3,13 @@ import { type Lang, SECTION_ORDER, type SectionId } from '../i18n/translations'
 
 export type { Lang, SectionId }
 
-export type ZertaThemeId =
-  | 'verdamt-obsidian'
-  | 'nord-slate'
-  | 'midnight-amber'
-  | 'stealth-mono'
-  | 'crimson-watch'
-
-export interface ZertaThemeMeta {
-  id: ZertaThemeId
-  label: string
-  short: string
-  hex: string
-  brightHex: string
-  rgb: string
-}
-
-export const ZERTA_THEMES: ZertaThemeMeta[] = [
-  {
-    id: 'verdamt-obsidian',
-    label: 'Obsidian',
-    short: 'OBS',
-    hex: '#c8ae74',
-    brightHex: '#e3ce9d',
-    rgb: '200, 174, 116',
-  },
-  {
-    id: 'nord-slate',
-    label: 'Nord Slate',
-    short: 'NORD',
-    hex: '#88c0d0',
-    brightHex: '#b5dfea',
-    rgb: '136, 192, 208',
-  },
-  {
-    id: 'midnight-amber',
-    label: 'Amber',
-    short: 'AMB',
-    hex: '#e0a458',
-    brightHex: '#f2c484',
-    rgb: '224, 164, 88',
-  },
-  {
-    id: 'stealth-mono',
-    label: 'Stealth',
-    short: 'MONO',
-    hex: '#c2cbd4',
-    brightHex: '#e5ecf2',
-    rgb: '194, 203, 212',
-  },
-  {
-    id: 'crimson-watch',
-    label: 'Crimson',
-    short: 'CRIM',
-    hex: '#e05858',
-    brightHex: '#f48989',
-    rgb: '224, 88, 88',
-  },
-]
+export const OBSIDIAN_GOLD = {
+  id: 'verdamt-obsidian',
+  label: 'VERDAMT Obsidian',
+  hex: '#c8ae74',
+  brightHex: '#e3ce9d',
+  rgb: '200, 174, 116',
+} as const
 
 const LEGACY_HASH_MAP: Record<string, SectionId> = {
   '#cockpit': 'cockpit',
@@ -90,22 +39,9 @@ function readInitialLang(): Lang {
   return 'en'
 }
 
-function readInitialTheme(): ZertaThemeId {
-  try {
-    const saved = localStorage.getItem('zerta-theme') as ZertaThemeId | null
-    if (saved && ZERTA_THEMES.some((t) => t.id === saved)) return saved
-  } catch {
-    // ignore storage failures
-  }
-  return 'verdamt-obsidian'
-}
-
 interface AppContextValue {
   lang: Lang
   toggleLang: () => void
-  theme: ZertaThemeId
-  themeMeta: ZertaThemeMeta
-  setTheme: (next: ZertaThemeId) => void
   activeSection: SectionId
   scrollToSection: (id: SectionId) => void
 }
@@ -114,10 +50,7 @@ const AppContext = createContext<AppContextValue | null>(null)
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLang] = useState<Lang>(readInitialLang)
-  const [theme, setThemeState] = useState<ZertaThemeId>(readInitialTheme)
   const [activeSection, setActiveSection] = useState<SectionId>('cockpit')
-
-  const themeMeta = ZERTA_THEMES.find((t) => t.id === theme) ?? ZERTA_THEMES[0]
 
   const toggleLang = useCallback(() => {
     setLang((prev) => {
@@ -131,16 +64,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return next
     })
-  }, [])
-
-  const setTheme = useCallback((next: ZertaThemeId) => {
-    setThemeState(next)
-    document.documentElement.setAttribute('data-theme', next)
-    try {
-      localStorage.setItem('zerta-theme', next)
-    } catch {
-      // ignore
-    }
   }, [])
 
   const scrollToSection = useCallback((id: SectionId) => {
@@ -158,8 +81,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.setAttribute('lang', lang)
-    document.documentElement.setAttribute('data-theme', theme)
-  }, [lang, theme])
+    document.documentElement.removeAttribute('data-theme')
+  }, [lang])
 
   useEffect(() => {
     const raw = window.location.hash.trim().toLowerCase()
@@ -192,17 +115,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   return (
-    <AppContext.Provider
-      value={{
-        lang,
-        toggleLang,
-        theme,
-        themeMeta,
-        setTheme,
-        activeSection,
-        scrollToSection,
-      }}
-    >
+    <AppContext.Provider value={{ lang, toggleLang, activeSection, scrollToSection }}>
       {children}
     </AppContext.Provider>
   )

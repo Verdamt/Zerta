@@ -2,13 +2,13 @@ import { ArrowDown, ArrowUpRight } from 'lucide-react'
 import { motion } from 'motion/react'
 import { ChipDieBackground } from '../components/ChipDieBackground'
 import { handleSpotlight } from '../components/SiliconPrimitives'
-import { useApp, ZERTA_THEMES } from '../context/AppContext'
+import { OBSIDIAN_GOLD, useApp } from '../context/AppContext'
 import { REPO_URL, WORKSPACE_VERSION } from '../data/releases'
 
 const EASE_ATELIER: [number, number, number, number] = [0.22, 1, 0.36, 1]
 
 export function HeroSection() {
-  const { lang, theme, themeMeta, setTheme, scrollToSection } = useApp()
+  const { lang, scrollToSection } = useApp()
 
   const heroFacts = [
     {
@@ -186,14 +186,8 @@ export function HeroSection() {
 
               {/* Centered Beveled Winged Emblem Stage with Rotating Orbital Dial */}
               <div className="p-6 sm:p-8">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const idx = ZERTA_THEMES.findIndex((t) => t.id === theme)
-                    setTheme(ZERTA_THEMES[(idx + 1) % ZERTA_THEMES.length].id)
-                  }}
-                  title={lang === 'id' ? 'Klik untuk ganti tema live' : 'Click to cycle live themes'}
-                  className="group relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg border transition-colors duration-300 cursor-pointer"
+                <div
+                  className="group relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg border"
                   style={{
                     backgroundColor: '#07090e',
                     borderColor: 'var(--border)',
@@ -209,15 +203,15 @@ export function HeroSection() {
                       cy="160"
                       r="148"
                       fill="none"
-                      stroke={themeMeta.hex}
+                      stroke={OBSIDIAN_GOLD.hex}
                       strokeOpacity="0.28"
                       strokeWidth="0.8"
                       strokeDasharray="2 7"
                     />
-                    <line x1="160" y1="6" x2="160" y2="16" stroke={themeMeta.hex} strokeOpacity="0.55" strokeWidth="1" />
-                    <line x1="160" y1="304" x2="160" y2="314" stroke={themeMeta.hex} strokeOpacity="0.55" strokeWidth="1" />
-                    <line x1="6" y1="160" x2="16" y2="160" stroke={themeMeta.hex} strokeOpacity="0.55" strokeWidth="1" />
-                    <line x1="304" y1="160" x2="314" y2="160" stroke={themeMeta.hex} strokeOpacity="0.55" strokeWidth="1" />
+                    <line x1="160" y1="6" x2="160" y2="16" stroke={OBSIDIAN_GOLD.hex} strokeOpacity="0.55" strokeWidth="1" />
+                    <line x1="160" y1="304" x2="160" y2="314" stroke={OBSIDIAN_GOLD.hex} strokeOpacity="0.55" strokeWidth="1" />
+                    <line x1="6" y1="160" x2="16" y2="160" stroke={OBSIDIAN_GOLD.hex} strokeOpacity="0.55" strokeWidth="1" />
+                    <line x1="304" y1="160" x2="314" y2="160" stroke={OBSIDIAN_GOLD.hex} strokeOpacity="0.55" strokeWidth="1" />
                   </svg>
 
                   <img
@@ -227,13 +221,13 @@ export function HeroSection() {
                     height={512}
                     className="relative z-10 h-[78%] w-[78%] object-contain transition-transform duration-500 group-hover:scale-[1.03]"
                   />
-                </button>
+                </div>
 
-                <div className="mt-4 flex items-center justify-between gap-3">
+                <div className="mt-5 flex items-center justify-between gap-3">
                   <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
                     {lang === 'id'
-                      ? `Tema aktif: ${themeMeta.label} (${theme}.toml)`
-                      : `Active theme: ${themeMeta.label} (${theme}.toml)`}
+                      ? 'Workstation terminal Rust-native & telemetri Globe 3D WGSL · 0 unsafe.'
+                      : 'Rust-native desktop terminal & 3D WGSL telemetry workstation · 0 unsafe.'}
                   </p>
                   <button
                     type="button"
@@ -245,43 +239,6 @@ export function HeroSection() {
                     <ArrowDown className="h-3 w-3" />
                   </button>
                 </div>
-              </div>
-
-              {/* 5-Theme Hairline Index Selector */}
-              <div
-                className="grid grid-cols-5 divide-x border-t font-mono text-[10px]"
-                style={{ borderColor: 'var(--border)' }}
-                role="tablist"
-                aria-label="ZERTA Curated Themes"
-              >
-                {ZERTA_THEMES.map((t) => {
-                  const active = t.id === theme
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={active}
-                      onClick={() => setTheme(t.id)}
-                      className="relative flex items-center justify-center gap-1 px-1.5 py-3 transition-colors cursor-pointer hover:text-[var(--ink)]"
-                      style={{
-                        backgroundColor: active ? 'var(--gold-soft)' : 'transparent',
-                        color: active ? 'var(--gold-bright)' : 'var(--muted)',
-                        fontWeight: active ? 600 : 400,
-                      }}
-                    >
-                      {active && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute top-0 right-2 left-2 h-[1.5px]"
-                          style={{ backgroundColor: t.hex }}
-                        />
-                      )}
-                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: t.hex }} />
-                      <span>{t.short}</span>
-                    </button>
-                  )
-                })}
               </div>
             </div>
           </motion.div>

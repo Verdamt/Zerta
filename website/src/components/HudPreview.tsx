@@ -10,7 +10,7 @@ import {
   Terminal,
   X,
 } from 'lucide-react'
-import { useApp, ZERTA_THEMES, type ZertaThemeId } from '../context/AppContext'
+import { OBSIDIAN_GOLD, useApp } from '../context/AppContext'
 import { WORKSPACE_VERSION } from '../data/releases'
 
 type HudTab = 0 | 1 | 2 | 3 | 4
@@ -94,12 +94,12 @@ const TAB_DEFS: { label: string; fgProc: string; cwd: string; lines: TermLine[] 
   },
 ]
 
-const THEME_FILES: { name: string; themeId: ZertaThemeId; size: string }[] = [
-  { name: 'verdamt-obsidian.toml', themeId: 'verdamt-obsidian', size: '1.8K' },
-  { name: 'nord-slate.toml', themeId: 'nord-slate', size: '1.7K' },
-  { name: 'midnight-amber.toml', themeId: 'midnight-amber', size: '1.7K' },
-  { name: 'stealth-mono.toml', themeId: 'stealth-mono', size: '1.6K' },
-  { name: 'crimson-watch.toml', themeId: 'crimson-watch', size: '1.8K' },
+const CONFIG_FILES: { name: string; size: string; kind: string }[] = [
+  { name: 'config.toml', size: '2.4K', kind: 'TOML' },
+  { name: 'shortcuts.toml', size: '1.9K', kind: 'TOML' },
+  { name: 'verdamt-obsidian.toml', size: '1.8K', kind: 'THEME' },
+  { name: 'state.db', size: '36K', kind: 'SQLITE' },
+  { name: 'privacy.policy', size: '0.6K', kind: 'LOCAL' },
 ]
 
 function useClockString() {
@@ -238,15 +238,16 @@ function ObsidianGlobeCanvas({
 }
 
 export function HudPreview() {
-  const { lang, theme, themeMeta, setTheme, scrollToSection } = useApp()
+  const { lang, scrollToSection } = useApp()
   const [activeTab, setActiveTab] = useState<HudTab>(0)
-  const [railTab, setRailTab] = useState<RailTab>('SYS')
+  const [railTab, setRailTab] = useState<RailTab>('GLOBE')
   const [railOpen, setRailOpen] = useState(true)
   const [zenMode, setZenMode] = useState(false)
   const [isFullscreenSim, setIsFullscreenSim] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [paletteQuery, setPaletteQuery] = useState('')
   const [fsListMode, setFsListMode] = useState(false)
+  const [selectedFile, setSelectedFile] = useState('verdamt-obsidian.toml')
   const [notice, setNotice] = useState<string | null>(
     'Auto-GPU cache hit (<1ms DRM pre-probe) · 0 listening net ports',
   )
@@ -365,15 +366,6 @@ export function HudPreview() {
         hint: 'F11',
         run: toggleFullscreenSim,
       },
-      ...ZERTA_THEMES.map((t) => ({
-        id: `theme-${t.id}`,
-        label: `Theme: ${t.label} (${t.id}.toml)`,
-        hint: 'Ctrl+Shift+T',
-        run: () => {
-          setTheme(t.id)
-          setNotice(`Live theme switched -> ${t.id}.toml (zero restart)`)
-        },
-      })),
       {
         id: 'download',
         label: `Jump to Download ZERTA v${WORKSPACE_VERSION}`,
@@ -387,7 +379,7 @@ export function HudPreview() {
     return base.filter(
       (c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q),
     )
-  }, [zenMode, showRail, paletteQuery, setTheme, scrollToSection])
+  }, [zenMode, showRail, paletteQuery, scrollToSection])
 
   const lineColor = (tone?: TermLine['tone']) => {
     switch (tone) {
@@ -621,7 +613,7 @@ export function HudPreview() {
                   <span>user@linux:{activeTabDef.cwd}$</span>
                   <span
                     className="inline-block h-3.5 w-2 animate-pulse"
-                    style={{ backgroundColor: themeMeta.hex }}
+                    style={{ backgroundColor: OBSIDIAN_GOLD.hex }}
                   />
                 </div>
               </div>
@@ -739,7 +731,7 @@ export function HudPreview() {
                             <span
                               key={i}
                               className="block h-[3.5px] w-full rounded-[0.5px]"
-                              style={{ backgroundColor: themeMeta.hex, opacity: alpha }}
+                              style={{ backgroundColor: OBSIDIAN_GOLD.hex, opacity: alpha }}
                             />
                           ))}
                         </div>
@@ -778,8 +770,8 @@ export function HudPreview() {
 
                       <div className="rounded border py-1" style={{ backgroundColor: '#05070b', borderColor: 'var(--border)' }}>
                         <ObsidianGlobeCanvas
-                          accentHex={themeMeta.hex}
-                          brightHex={themeMeta.brightHex}
+                          accentHex={OBSIDIAN_GOLD.hex}
+                          brightHex={OBSIDIAN_GOLD.brightHex}
                           active={showRail && railTab === 'GLOBE'}
                         />
                       </div>
@@ -804,7 +796,7 @@ export function HudPreview() {
                   {railTab === 'FILES' && (
                     <div className="space-y-2.5 font-mono text-[10px]">
                       <div className="flex items-center justify-between" style={{ color: 'var(--muted)' }}>
-                        <span>~/.config/zerta/themes</span>
+                        <span>~/.config/zerta</span>
                         <button
                           type="button"
                           onClick={() => setFsListMode((v) => !v)}
@@ -816,15 +808,15 @@ export function HudPreview() {
                       </div>
 
                       <div className={fsListMode ? 'space-y-1' : 'grid grid-cols-2 gap-1.5'}>
-                        {THEME_FILES.map((tf) => {
-                          const selected = theme === tf.themeId
+                        {CONFIG_FILES.map((cf) => {
+                          const selected = selectedFile === cf.name
                           return (
                             <button
-                              key={tf.name}
+                              key={cf.name}
                               type="button"
                               onClick={() => {
-                                setTheme(tf.themeId)
-                                setNotice(`Live theme switched -> ${tf.name}`)
+                                setSelectedFile(cf.name)
+                                setNotice(`Safe viewer ready -> ~/.config/zerta/${cf.name} (${cf.size})`)
                               }}
                               className="flex items-center justify-between gap-1.5 truncate rounded border px-2 py-1.5 text-left transition-colors cursor-pointer"
                               style={{
@@ -833,15 +825,15 @@ export function HudPreview() {
                                 color: selected ? 'var(--ink)' : 'var(--ink-2)',
                               }}
                             >
-                              <span className="truncate">{tf.name}</span>
-                              {fsListMode && <span style={{ color: 'var(--muted)' }}>{tf.size}</span>}
+                              <span className="truncate">{cf.name}</span>
+                              {fsListMode && <span style={{ color: 'var(--muted)' }}>{cf.size}</span>}
                             </button>
                           )
                         })}
                       </div>
 
                       <div className="border-t pt-2 text-[9.5px]" style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--muted)' }}>
-                        <div>{lang === 'id' ? 'Klik file tema untuk ganti aksen live.' : 'Click any theme file to hot-switch accent.'}</div>
+                        <div>{lang === 'id' ? 'Viewer bawaan aman (atomic save · anti-TOCTOU).' : 'Hardened built-in viewers (atomic save · anti-TOCTOU).'}</div>
                         <div className="mt-1.5 flex flex-wrap gap-1">
                           {['1,664 SVGs', '64MiB Img', 'hayro PDF'].map((badge) => (
                             <span
@@ -975,7 +967,7 @@ export function HudPreview() {
         >
           <div className="flex flex-wrap items-center gap-3" style={{ color: 'var(--muted)' }}>
             <span>
-              THEME: <strong style={{ color: 'var(--accent)' }}>{theme}</strong>
+              THEME: <strong style={{ color: 'var(--accent)' }}>{OBSIDIAN_GOLD.id}</strong>
             </span>
             <span className="hidden sm:inline">9 CRATES · 0 UNSAFE · 149/149 TESTS</span>
           </div>

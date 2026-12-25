@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useApp } from '../context/AppContext'
+import { OBSIDIAN_GOLD } from '../context/AppContext'
 
 interface Point {
   x: number
@@ -38,14 +38,8 @@ interface ViaFlash {
  * + calm traveling clock pulses. Clean, restrained, zero clutter.
  */
 export function ChipDieBackground() {
-  const { themeMeta } = useApp()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const themeRef = useRef(themeMeta)
-
-  useEffect(() => {
-    themeRef.current = themeMeta
-  }, [themeMeta])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -231,7 +225,7 @@ export function ChipDieBackground() {
     }
 
     const drawFrame = (dt: number) => {
-      const { rgb, hex, brightHex } = themeRef.current
+      const { rgb, hex, brightHex } = OBSIDIAN_GOLD
       ctx.clearRect(0, 0, width, height)
 
       // Subtle architectural blueprint grid (matching verdamt.github.io 68px pitch)

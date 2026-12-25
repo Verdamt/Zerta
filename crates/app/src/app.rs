@@ -5,7 +5,9 @@ use egui::{
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
-use zerta_configuration::{load_theme, AppConfig, AppPaths, ShortcutKind, ShortcutsConfig};
+use zerta_configuration::{
+    load_theme, parse_trigger, AppConfig, AppPaths, ShortcutKey, ShortcutKind, ShortcutsConfig,
+};
 use zerta_core::{
     AppShortcutAction, AudioCue, AudioMediaPlayer, AudioService, LayoutPreset, ModalKind, StateDb,
     Theme, WindowState, PRODUCT_NAME, VERSION,
@@ -29,8 +31,8 @@ use zerta_terminal::{
 };
 use zerta_ui::{
     build_font_definitions, clamp_16x9_window_size, init_globe_gpu_resources, render_hud,
-    BootChoreography, FilesystemAction, HudActions, HudState, ModalAction, ModalContent,
-    ResolvedVisualTheme, TerminalAction,
+    shortcut_key_to_egui, BootChoreography, FilesystemAction, HudActions, HudState, ModalAction,
+    ModalContent, ResolvedVisualTheme, TerminalAction,
 };
 
 /// Startup dependencies handed into [`ZertaApp::new`] inside `eframe`'s `CreationContext`.
@@ -660,14 +662,13 @@ impl ZertaApp {
                 if !entry.enabled {
                     continue;
                 }
-                let parts: Vec<&str> = entry.trigger.split('+').collect();
-                let Some((key_tok, mod_parts)) = parts.split_last() else {
+                let Some(parsed) = parse_trigger(&entry.trigger) else {
                     continue;
                 };
-                let req_ctrl = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("ctrl"));
-                let req_shift = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("shift"));
-                let req_alt = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("alt"));
-                if req_ctrl != ctrl || req_shift != shift || req_alt != alt {
+                if parsed.modifiers.ctrl != ctrl
+                    || parsed.modifiers.shift != shift
+                    || parsed.modifiers.alt != alt
+                {
                     continue;
                 }
 
@@ -676,7 +677,7 @@ impl ZertaApp {
                     ShortcutKind::App {
                         action: AppShortcutAction::TabX
                     }
-                ) && key_tok.eq_ignore_ascii_case("x")
+                ) && parsed.key == ShortcutKey::X
                 {
                     let tab_keys = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
                     for (slot, k) in tab_keys.iter().enumerate() {
@@ -687,15 +688,14 @@ impl ZertaApp {
                     continue;
                 }
 
-                if let Some(egui_key) = parse_shortcut_key(key_tok) {
-                    if i.key_pressed(egui_key) {
-                        match &entry.kind {
-                            ShortcutKind::App { action } => {
-                                triggered_actions.push((action.clone(), None));
-                            }
-                            ShortcutKind::Shell { command, linebreak } => {
-                                triggered_shell.push((command.clone(), *linebreak));
-                            }
+                let egui_key = shortcut_key_to_egui(parsed.key);
+                if i.key_pressed(egui_key) {
+                    match &entry.kind {
+                        ShortcutKind::App { action } => {
+                            triggered_actions.push((action.clone(), None));
+                        }
+                        ShortcutKind::Shell { command, linebreak } => {
+                            triggered_shell.push((command.clone(), *linebreak));
                         }
                     }
                 }
@@ -1457,66 +1457,6 @@ fn build_session_spec(
         rows: rows.max(1),
         welcome_banner,
     }
-}
-
-fn parse_shortcut_key(tok: &str) -> Option<Key> {
-    Some(match tok.trim().to_ascii_lowercase().as_str() {
-        "a" => Key::A,
-        "b" => Key::B,
-        "c" => Key::C,
-        "d" => Key::D,
-        "e" => Key::E,
-        "f" => Key::F,
-        "g" => Key::G,
-        "h" => Key::H,
-        "i" => Key::I,
-        "j" => Key::J,
-        "k" => Key::K,
-        "l" => Key::L,
-        "m" => Key::M,
-        "n" => Key::N,
-        "o" => Key::O,
-        "p" => Key::P,
-        "q" => Key::Q,
-        "r" => Key::R,
-        "s" => Key::S,
-        "t" => Key::T,
-        "u" => Key::U,
-        "v" => Key::V,
-        "w" => Key::W,
-        "x" => Key::X,
-        "y" => Key::Y,
-        "z" => Key::Z,
-        "0" => Key::Num0,
-        "1" => Key::Num1,
-        "2" => Key::Num2,
-        "3" => Key::Num3,
-        "4" => Key::Num4,
-        "5" => Key::Num5,
-        "6" => Key::Num6,
-        "7" => Key::Num7,
-        "8" => Key::Num8,
-        "9" => Key::Num9,
-        "tab" => Key::Tab,
-        "space" => Key::Space,
-        "enter" | "return" => Key::Enter,
-        "esc" | "escape" => Key::Escape,
-        "backspace" => Key::Backspace,
-        "delete" => Key::Delete,
-        "f1" => Key::F1,
-        "f2" => Key::F2,
-        "f3" => Key::F3,
-        "f4" => Key::F4,
-        "f5" => Key::F5,
-        "f6" => Key::F6,
-        "f7" => Key::F7,
-        "f8" => Key::F8,
-        "f9" => Key::F9,
-        "f10" => Key::F10,
-        "f11" => Key::F11,
-        "f12" => Key::F12,
-        _ => return None,
-    })
 }
 
 #[cfg(test)]

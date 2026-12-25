@@ -6,7 +6,7 @@ use crate::theme_visuals::ResolvedVisualTheme;
 use egui::{
     Align2, Color32, Event, Key, Modifiers, Painter, Pos2, Rect, Sense, Shape, Stroke, Vec2,
 };
-use zerta_configuration::{ShortcutKind, ShortcutsConfig};
+use zerta_configuration::{parse_trigger, ShortcutKey, ShortcutKind, ShortcutsConfig};
 use zerta_core::{AppShortcutAction, CursorStyle, Rgb};
 use zerta_terminal::{
     resolve_xterm_256, SelectionKind, SelectionSide, TermColor, TermKey, TermModifiers,
@@ -984,14 +984,13 @@ fn is_zerta_reserved_shortcut(
         if !entry.enabled {
             continue;
         }
-        let parts: Vec<&str> = entry.trigger.split('+').collect();
-        let Some((key_tok, mod_parts)) = parts.split_last() else {
+        let Some(parsed) = parse_trigger(&entry.trigger) else {
             continue;
         };
-        let req_ctrl = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("ctrl"));
-        let req_shift = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("shift"));
-        let req_alt = mod_parts.iter().any(|m| m.eq_ignore_ascii_case("alt"));
-        if req_ctrl != ctrl || req_shift != shift || req_alt != alt {
+        if parsed.modifiers.ctrl != ctrl
+            || parsed.modifiers.shift != shift
+            || parsed.modifiers.alt != alt
+        {
             continue;
         }
         if matches!(
@@ -999,7 +998,7 @@ fn is_zerta_reserved_shortcut(
             ShortcutKind::App {
                 action: AppShortcutAction::TabX
             }
-        ) && key_tok.eq_ignore_ascii_case("x")
+        ) && parsed.key == ShortcutKey::X
         {
             if matches!(
                 key,
@@ -1009,72 +1008,72 @@ fn is_zerta_reserved_shortcut(
             }
             continue;
         }
-        if parse_shortcut_key_token(key_tok) == Some(key) {
+        if shortcut_key_to_egui(parsed.key) == key {
             return true;
         }
     }
     false
 }
 
+/// Maps a UI-agnostic [`ShortcutKey`] from `zerta-configuration` to an [`egui::Key`].
 #[must_use]
-fn parse_shortcut_key_token(tok: &str) -> Option<Key> {
-    Some(match tok.trim().to_ascii_lowercase().as_str() {
-        "a" => Key::A,
-        "b" => Key::B,
-        "c" => Key::C,
-        "d" => Key::D,
-        "e" => Key::E,
-        "f" => Key::F,
-        "g" => Key::G,
-        "h" => Key::H,
-        "i" => Key::I,
-        "j" => Key::J,
-        "k" => Key::K,
-        "l" => Key::L,
-        "m" => Key::M,
-        "n" => Key::N,
-        "o" => Key::O,
-        "p" => Key::P,
-        "q" => Key::Q,
-        "r" => Key::R,
-        "s" => Key::S,
-        "t" => Key::T,
-        "u" => Key::U,
-        "v" => Key::V,
-        "w" => Key::W,
-        "x" => Key::X,
-        "y" => Key::Y,
-        "z" => Key::Z,
-        "0" => Key::Num0,
-        "1" => Key::Num1,
-        "2" => Key::Num2,
-        "3" => Key::Num3,
-        "4" => Key::Num4,
-        "5" => Key::Num5,
-        "6" => Key::Num6,
-        "7" => Key::Num7,
-        "8" => Key::Num8,
-        "9" => Key::Num9,
-        "tab" => Key::Tab,
-        "space" => Key::Space,
-        "enter" | "return" => Key::Enter,
-        "esc" | "escape" => Key::Escape,
-        "backspace" => Key::Backspace,
-        "delete" => Key::Delete,
-        "f1" => Key::F1,
-        "f2" => Key::F2,
-        "f3" => Key::F3,
-        "f4" => Key::F4,
-        "f5" => Key::F5,
-        "f6" => Key::F6,
-        "f7" => Key::F7,
-        "f8" => Key::F8,
-        "f9" => Key::F9,
-        "f10" => Key::F10,
-        "f11" => Key::F11,
-        "f12" => Key::F12,
-        _ => return None,
-    })
+pub const fn shortcut_key_to_egui(key: ShortcutKey) -> Key {
+    match key {
+        ShortcutKey::A => Key::A,
+        ShortcutKey::B => Key::B,
+        ShortcutKey::C => Key::C,
+        ShortcutKey::D => Key::D,
+        ShortcutKey::E => Key::E,
+        ShortcutKey::F => Key::F,
+        ShortcutKey::G => Key::G,
+        ShortcutKey::H => Key::H,
+        ShortcutKey::I => Key::I,
+        ShortcutKey::J => Key::J,
+        ShortcutKey::K => Key::K,
+        ShortcutKey::L => Key::L,
+        ShortcutKey::M => Key::M,
+        ShortcutKey::N => Key::N,
+        ShortcutKey::O => Key::O,
+        ShortcutKey::P => Key::P,
+        ShortcutKey::Q => Key::Q,
+        ShortcutKey::R => Key::R,
+        ShortcutKey::S => Key::S,
+        ShortcutKey::T => Key::T,
+        ShortcutKey::U => Key::U,
+        ShortcutKey::V => Key::V,
+        ShortcutKey::W => Key::W,
+        ShortcutKey::X => Key::X,
+        ShortcutKey::Y => Key::Y,
+        ShortcutKey::Z => Key::Z,
+        ShortcutKey::Num0 => Key::Num0,
+        ShortcutKey::Num1 => Key::Num1,
+        ShortcutKey::Num2 => Key::Num2,
+        ShortcutKey::Num3 => Key::Num3,
+        ShortcutKey::Num4 => Key::Num4,
+        ShortcutKey::Num5 => Key::Num5,
+        ShortcutKey::Num6 => Key::Num6,
+        ShortcutKey::Num7 => Key::Num7,
+        ShortcutKey::Num8 => Key::Num8,
+        ShortcutKey::Num9 => Key::Num9,
+        ShortcutKey::Tab => Key::Tab,
+        ShortcutKey::Space => Key::Space,
+        ShortcutKey::Enter => Key::Enter,
+        ShortcutKey::Escape => Key::Escape,
+        ShortcutKey::Backspace => Key::Backspace,
+        ShortcutKey::Delete => Key::Delete,
+        ShortcutKey::F1 => Key::F1,
+        ShortcutKey::F2 => Key::F2,
+        ShortcutKey::F3 => Key::F3,
+        ShortcutKey::F4 => Key::F4,
+        ShortcutKey::F5 => Key::F5,
+        ShortcutKey::F6 => Key::F6,
+        ShortcutKey::F7 => Key::F7,
+        ShortcutKey::F8 => Key::F8,
+        ShortcutKey::F9 => Key::F9,
+        ShortcutKey::F10 => Key::F10,
+        ShortcutKey::F11 => Key::F11,
+        ShortcutKey::F12 => Key::F12,
+    }
 }
 
 #[must_use]

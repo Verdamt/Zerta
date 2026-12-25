@@ -5,7 +5,7 @@
 //! - Live 5-tab terminal cell renderer (`alacritty_terminal`)
 //! - On-demand 3D WGSL Obsidian Globe
 //! - Interactive CWD Filesystem Explorer & safe file viewers
-//! - Sub-second VERDAMT Obsidian boot choreography & `Ctrl+K` Command Palette
+//! - Sub-second VERDAMT Obsidian boot choreography & `Ctrl+Shift+P` Command Palette
 
 #![forbid(unsafe_code)]
 
@@ -46,6 +46,6 @@ pub use modals::{
 };
 pub use terminal_view::{
     grid_dims_for_rect, measure_cell_metrics, render_terminal_viewport, resolve_term_color,
-    TerminalAction, TerminalCellMetrics, TerminalViewState,
+    shortcut_key_to_egui, TerminalAction, TerminalCellMetrics, TerminalViewState,
 };
 pub use theme_visuals::ResolvedVisualTheme;

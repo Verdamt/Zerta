@@ -4,6 +4,162 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use zerta_core::AppShortcutAction;
 
+/// UI-agnostic modifier flags parsed from a shortcut trigger string (e.g. `Ctrl+Shift+P`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct ShortcutModifiers {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+}
+
+/// UI-agnostic key token parsed from a shortcut trigger string (zero `egui` dependency).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ShortcutKey {
+    A,
+    B,
+    C,
+    D,
+    E,
+    F,
+    G,
+    H,
+    I,
+    J,
+    K,
+    L,
+    M,
+    N,
+    O,
+    P,
+    Q,
+    R,
+    S,
+    T,
+    U,
+    V,
+    W,
+    X,
+    Y,
+    Z,
+    Num0,
+    Num1,
+    Num2,
+    Num3,
+    Num4,
+    Num5,
+    Num6,
+    Num7,
+    Num8,
+    Num9,
+    Tab,
+    Space,
+    Enter,
+    Escape,
+    Backspace,
+    Delete,
+    F1,
+    F2,
+    F3,
+    F4,
+    F5,
+    F6,
+    F7,
+    F8,
+    F9,
+    F10,
+    F11,
+    F12,
+}
+
+/// Canonical parsed representation of a shortcut trigger string (e.g. `Ctrl+Shift+P`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ParsedTrigger {
+    pub modifiers: ShortcutModifiers,
+    pub key: ShortcutKey,
+}
+
+/// Parses a single key token (case-insensitive) into a UI-agnostic [`ShortcutKey`].
+#[must_use]
+pub fn parse_trigger_key(tok: &str) -> Option<ShortcutKey> {
+    Some(match tok.trim().to_ascii_lowercase().as_str() {
+        "a" => ShortcutKey::A,
+        "b" => ShortcutKey::B,
+        "c" => ShortcutKey::C,
+        "d" => ShortcutKey::D,
+        "e" => ShortcutKey::E,
+        "f" => ShortcutKey::F,
+        "g" => ShortcutKey::G,
+        "h" => ShortcutKey::H,
+        "i" => ShortcutKey::I,
+        "j" => ShortcutKey::J,
+        "k" => ShortcutKey::K,
+        "l" => ShortcutKey::L,
+        "m" => ShortcutKey::M,
+        "n" => ShortcutKey::N,
+        "o" => ShortcutKey::O,
+        "p" => ShortcutKey::P,
+        "q" => ShortcutKey::Q,
+        "r" => ShortcutKey::R,
+        "s" => ShortcutKey::S,
+        "t" => ShortcutKey::T,
+        "u" => ShortcutKey::U,
+        "v" => ShortcutKey::V,
+        "w" => ShortcutKey::W,
+        "x" => ShortcutKey::X,
+        "y" => ShortcutKey::Y,
+        "z" => ShortcutKey::Z,
+        "0" => ShortcutKey::Num0,
+        "1" => ShortcutKey::Num1,
+        "2" => ShortcutKey::Num2,
+        "3" => ShortcutKey::Num3,
+        "4" => ShortcutKey::Num4,
+        "5" => ShortcutKey::Num5,
+        "6" => ShortcutKey::Num6,
+        "7" => ShortcutKey::Num7,
+        "8" => ShortcutKey::Num8,
+        "9" => ShortcutKey::Num9,
+        "tab" => ShortcutKey::Tab,
+        "space" => ShortcutKey::Space,
+        "enter" | "return" => ShortcutKey::Enter,
+        "esc" | "escape" => ShortcutKey::Escape,
+        "backspace" => ShortcutKey::Backspace,
+        "delete" => ShortcutKey::Delete,
+        "f1" => ShortcutKey::F1,
+        "f2" => ShortcutKey::F2,
+        "f3" => ShortcutKey::F3,
+        "f4" => ShortcutKey::F4,
+        "f5" => ShortcutKey::F5,
+        "f6" => ShortcutKey::F6,
+        "f7" => ShortcutKey::F7,
+        "f8" => ShortcutKey::F8,
+        "f9" => ShortcutKey::F9,
+        "f10" => ShortcutKey::F10,
+        "f11" => ShortcutKey::F11,
+        "f12" => ShortcutKey::F12,
+        _ => return None,
+    })
+}
+
+/// Parses a full shortcut trigger (e.g. `Ctrl+Shift+P`) into normalized modifiers and key.
+#[must_use]
+pub fn parse_trigger(trigger: &str) -> Option<ParsedTrigger> {
+    let parts: Vec<&str> = trigger.split('+').collect();
+    let (key_tok, mod_parts) = parts.split_last()?;
+    let key = parse_trigger_key(key_tok)?;
+    let modifiers = ShortcutModifiers {
+        ctrl: mod_parts
+            .iter()
+            .any(|m| m.trim().eq_ignore_ascii_case("ctrl")),
+        shift: mod_parts
+            .iter()
+            .any(|m| m.trim().eq_ignore_ascii_case("shift")),
+        alt: mod_parts
+            .iter()
+            .any(|m| m.trim().eq_ignore_ascii_case("alt")),
+    };
+    Some(ParsedTrigger { modifiers, key })
+}
+
 /// Action executed when a shortcut trigger fires.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -154,5 +310,19 @@ mod tests {
 
         let reloaded = ShortcutsConfig::load_from_file(&paths.shortcuts_file).unwrap();
         assert_eq!(sc, reloaded);
+    }
+
+    #[test]
+    fn parses_all_default_triggers_and_normalizes_modifier_order() {
+        let sc = ShortcutsConfig::default();
+        for entry in &sc.shortcuts {
+            assert!(
+                parse_trigger(&entry.trigger).is_some(),
+                "failed to parse default trigger: {}",
+                entry.trigger
+            );
+        }
+        assert_eq!(parse_trigger("Ctrl+Shift+P"), parse_trigger("shift+ctrl+p"));
+        assert_eq!(parse_trigger("Ctrl+UnknownKey"), None);
     }
 }

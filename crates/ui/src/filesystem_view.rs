@@ -202,7 +202,15 @@ pub fn render_filesystem_panel(
         draw_border,
     );
 
-    let active_notice = state.active_notice(now_secs);
+    let active_notice = state.active_notice(now_secs).or_else(|| {
+        state.snapshot.truncated.then(|| {
+            let cap = state.snapshot.truncated_limit.unwrap_or(10_000);
+            (
+                format!("Directory listing capped at {cap} entries for memory safety."),
+                0.0,
+            )
+        })
+    });
     let notice_h = if active_notice.is_some() {
         (2.3 * units.vh).clamp(16.0, 26.0)
     } else {
@@ -229,8 +237,10 @@ pub fn render_filesystem_panel(
                 font_light((1.15 * units.vh).clamp(8.5, 12.5)),
                 theme.yellow,
             );
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_secs_f64(remaining.min(1.0)));
+        if remaining > 0.0 {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(remaining.min(1.0)));
+        }
     }
 
     let bar_h = if hide_space_bar { 0.0 } else { 2.8 * units.vh };

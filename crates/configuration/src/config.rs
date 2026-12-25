@@ -226,14 +226,22 @@ impl AppConfig {
     }
 }
 
-/// Ensures theme/keyboard identifiers cannot traverse directories.
+/// Ensures theme/resource identifiers are strictly safe filename tokens (`L1`):
+/// ASCII `[A-Za-z0-9][A-Za-z0-9._-]*`, max 128 bytes, rejecting leading `.` or `-`
+/// (`.hidden`, `-rf`, `--foo`), `..`, path separators, `$`, whitespace, control chars,
+/// and Unicode bidirectional override characters.
 pub(crate) fn validate_safe_identifier(ident: &str) -> Result<(), ConfigError> {
-    if ident.is_empty()
-        || ident.contains('/')
-        || ident.contains('\\')
-        || ident.contains("..")
-        || ident.bytes().any(|b| b < 0x20 || b == 0x7f)
-    {
+    if ident.is_empty() || ident.len() > 128 || ident.contains("..") {
+        return Err(ConfigError::InvalidIdentifier(ident.to_owned()));
+    }
+    let mut chars = ident.chars();
+    let Some(first) = chars.next() else {
+        return Err(ConfigError::InvalidIdentifier(ident.to_owned()));
+    };
+    if !first.is_ascii_alphanumeric() {
+        return Err(ConfigError::InvalidIdentifier(ident.to_owned()));
+    }
+    if !chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-')) {
         return Err(ConfigError::InvalidIdentifier(ident.to_owned()));
     }
     Ok(())
@@ -319,5 +327,44 @@ enable_embedded_video = false
             traversal.validate(),
             Err(ConfigError::InvalidIdentifier(_))
         ));
+    }
+
+    #[test]
+    fn identifier_validator_rejects_hostile_prefixes_metachars_and_bidi_overrides() {
+        for valid in [
+            "verdamt-obsidian",
+            "nord_slate",
+            "custom.v2",
+            "Theme01",
+            "a",
+        ] {
+            assert!(
+                validate_safe_identifier(valid).is_ok(),
+                "expected `{valid}` to be accepted"
+            );
+        }
+
+        for invalid in [
+            "",
+            ".hidden",
+            "-rf",
+            "--foo",
+            "$HOME",
+            "bad space",
+            "foo..bar",
+            "dir/theme",
+            "dir\\theme",
+            "evil\u{202E}txt",
+            "null\0byte",
+            &"a".repeat(129),
+        ] {
+            assert!(
+                matches!(
+                    validate_safe_identifier(invalid),
+                    Err(ConfigError::InvalidIdentifier(_))
+                ),
+                "expected `{invalid:?}` to be rejected"
+            );
+        }
     }
 }

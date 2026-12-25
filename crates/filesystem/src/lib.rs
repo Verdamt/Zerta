@@ -9,7 +9,10 @@ pub mod icons;
 pub mod viewers;
 pub mod watcher;
 
-pub use browser::{compute_mount_usage, format_human_bytes, list_block_devices, read_directory};
+pub use browser::{
+    compute_mount_usage, format_human_bytes, list_block_devices, read_directory,
+    read_directory_with_limit, MAX_DIRECTORY_ENTRIES,
+};
 pub use fuzzy::fuzzy_search_entries;
 pub use icons::{
     icon_catalog_count, match_filename_icon, rasterize_icon, render_svg_to_rgba, RasterizedIcon,
@@ -120,6 +123,12 @@ pub struct DirSnapshot {
     pub mount_usage: Option<MountUsage>,
     #[serde(default)]
     pub error_message: Option<String>,
+    /// `true` when the directory contained more entries than [`MAX_DIRECTORY_ENTRIES`].
+    #[serde(default)]
+    pub truncated: bool,
+    /// Active cap applied when `truncated` is `true`.
+    #[serde(default)]
+    pub truncated_limit: Option<usize>,
 }
 
 #[cfg(test)]

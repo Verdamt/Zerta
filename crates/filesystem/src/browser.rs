@@ -8,7 +8,11 @@ use std::time::UNIX_EPOCH;
 use sysinfo::Disks;
 use zerta_configuration::AppPaths;
 
-/// Reads a directory cleanly into a sorted [`DirSnapshot`].
+/// Maximum filesystem entries loaded per directory scan (`M1`) to prevent unbounded RAM growth
+/// when navigating directories containing hundreds of thousands of files.
+pub const MAX_DIRECTORY_ENTRIES: usize = 10_000;
+
+/// Reads a directory cleanly into a sorted [`DirSnapshot`] capped at [`MAX_DIRECTORY_ENTRIES`].
 ///
 /// Unreadable individual entries are marked as [`FsEntryKind::System`] rather than
 /// failing the entire directory listing; unreadable directories return [`FsError::Io`]
@@ -18,17 +22,36 @@ pub fn read_directory(
     paths: Option<&AppPaths>,
     detached_from_tty: bool,
 ) -> Result<DirSnapshot, FsError> {
+    read_directory_with_limit(dir, paths, detached_from_tty, MAX_DIRECTORY_ENTRIES)
+}
+
+/// Reads a directory into a sorted [`DirSnapshot`] bounded to at most `max_entries` items.
+///
+/// When additional entries exist beyond `max_entries`, iteration stops immediately and
+/// `snapshot.truncated` is set to `true` with `snapshot.truncated_limit = Some(max_entries)`.
+pub fn read_directory_with_limit(
+    dir: &Path,
+    paths: Option<&AppPaths>,
+    detached_from_tty: bool,
+    max_entries: usize,
+) -> Result<DirSnapshot, FsError> {
     let canonical = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
     let read_dir = std::fs::read_dir(&canonical).map_err(|source| FsError::Io {
         path: canonical.clone(),
         source,
     })?;
 
+    let cap = max_entries.max(1);
     let mut entries: Vec<FsEntry> = Vec::new();
+    let mut truncated = false;
     for item in read_dir {
         let Ok(entry) = item else {
             continue;
         };
+        if entries.len() >= cap {
+            truncated = true;
+            break;
+        }
         let name = entry.file_name().to_string_lossy().into_owned();
         let entry_path = entry.path();
         let mut hidden = name.starts_with('.');
@@ -127,6 +150,8 @@ pub fn read_directory(
         entries: final_entries,
         mount_usage,
         error_message: None,
+        truncated,
+        truncated_limit: truncated.then_some(cap),
     })
 }
 
@@ -191,6 +216,8 @@ pub fn list_block_devices(current_dir: &Path, detached_from_tty: bool) -> DirSna
         entries,
         mount_usage: compute_mount_usage(current_dir),
         error_message: None,
+        truncated: false,
+        truncated_limit: None,
     }
 }
 
@@ -404,5 +431,27 @@ mod tests {
         let disks = list_block_devices(Path::new("/"), false);
         assert!(disks.is_disk_view);
         assert!(!disks.entries.is_empty());
+    }
+
+    #[test]
+    fn caps_directory_scan_and_reports_truncation() {
+        let dir = tempdir().unwrap();
+        for idx in 0..12 {
+            std::fs::write(dir.path().join(format!("item_{idx:02}.txt")), "x").unwrap();
+        }
+
+        let capped = read_directory_with_limit(dir.path(), None, false, 5).unwrap();
+        assert!(capped.truncated);
+        assert_eq!(capped.truncated_limit, Some(5));
+        let file_count = capped
+            .entries
+            .iter()
+            .filter(|e| e.kind == FsEntryKind::File)
+            .count();
+        assert_eq!(file_count, 5);
+
+        let full = read_directory_with_limit(dir.path(), None, false, 20).unwrap();
+        assert!(!full.truncated);
+        assert_eq!(full.truncated_limit, None);
     }
 }

@@ -33,8 +33,8 @@ use zerta_terminal::{
 };
 use zerta_ui::{
     build_font_definitions_with_override, clamp_16x9_window_size, init_globe_gpu_resources,
-    render_hud, shortcut_key_to_egui, BootChoreography, FilesystemAction, HudActions, HudState,
-    ModalAction, ModalContent, ResolvedVisualTheme, TerminalAction,
+    render_hud, shortcut_key_to_egui, BootChoreography, FilesystemAction, HudActions,
+    HudNoticeSeverity, HudState, ModalAction, ModalContent, ResolvedVisualTheme, TerminalAction,
 };
 
 /// Startup dependencies handed into [`ZertaApp::new`] inside `eframe`'s `CreationContext`.
@@ -50,6 +50,7 @@ pub(crate) struct ZertaAppInit {
     pub(crate) cli_windowed: bool,
     pub(crate) app_icon: Option<Arc<IconData>>,
     pub(crate) auto_gpu_fingerprint: Option<String>,
+    pub(crate) startup_notices: Vec<(HudNoticeSeverity, String)>,
     pub(crate) instance_lock: SingleInstanceLock,
 }
 
@@ -167,6 +168,7 @@ impl ZertaApp {
             cli_windowed,
             app_icon,
             auto_gpu_fingerprint,
+            mut startup_notices,
             instance_lock,
         } = init;
         let renderer_label = cc.wgpu_render_state.as_ref().map_or_else(
@@ -176,7 +178,12 @@ impl ZertaApp {
                 if let Some(ref fp) = auto_gpu_fingerprint {
                     if let Some(encoded) = encode_cached_backend(fp, info.backend) {
                         if let Err(err) = state_db.set_kv(AUTO_WGPU_BACKEND_KV_KEY, &encoded) {
-                            tracing::warn!(error = %err, "Failed to persist auto wgpu backend cache");
+                            let safe = redact_text(&err.to_string());
+                            tracing::warn!(error = %safe, "Failed to persist auto wgpu backend cache");
+                            startup_notices.push((
+                                HudNoticeSeverity::Warning,
+                                format!("SQLite GPU cache save failed: {safe}"),
+                            ));
                         }
                     }
                 }
@@ -226,6 +233,9 @@ impl ZertaApp {
             emblem_texture,
         );
         hud.custom_font_keys = custom_font_keys;
+        for (severity, message) in startup_notices {
+            hud.push_notice(severity, redact_text(&message), None, Some(12.0));
+        }
 
         // Initialize native 3D WGSL ENCOM Globe GPU pipeline once in CallbackResources
         hud.globe_gpu_ready = cc
@@ -281,9 +291,15 @@ impl ZertaApp {
             .thread_name("zerta-telemetry")
             .enable_all()
             .build()
-            .map_err(|err| {
-                tracing::error!(error = %err, "Failed to start Tokio telemetry runtime");
-                err
+            .inspect_err(|err| {
+                let safe = redact_text(&err.to_string());
+                tracing::error!(error = %safe, "Failed to start Tokio telemetry runtime");
+                hud.push_notice(
+                    HudNoticeSeverity::Error,
+                    format!("Telemetry runtime unavailable: {safe}"),
+                    None,
+                    None,
+                );
             })
             .ok();
 
@@ -438,11 +454,25 @@ impl ZertaApp {
                     tracing::info!(theme = %self.active_theme.name, "Live theme hot-switch applied");
                 }
                 Err(err) => {
-                    tracing::error!(theme = name, error = %err, "Failed to resolve theme visuals");
+                    let safe = redact_text(&err.to_string());
+                    tracing::error!(theme = name, error = %safe, "Failed to resolve theme visuals");
+                    self.hud.push_notice(
+                        HudNoticeSeverity::Error,
+                        format!("Theme `{}` invalid: {safe}", redact_text(name)),
+                        Some(ctx.input(|i| i.time)),
+                        Some(10.0),
+                    );
                 }
             },
             Err(err) => {
-                tracing::error!(theme = name, error = %err, "Failed to load theme");
+                let safe = redact_text(&err.to_string());
+                tracing::error!(theme = name, error = %safe, "Failed to load theme");
+                self.hud.push_notice(
+                    HudNoticeSeverity::Error,
+                    format!("Failed to load theme `{}`: {safe}", redact_text(name)),
+                    Some(ctx.input(|i| i.time)),
+                    Some(10.0),
+                );
             }
         }
     }
@@ -754,7 +784,14 @@ impl ZertaApp {
                 .toggle_fullscreen(&mut self.window_state);
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(new_fs));
             if let Err(err) = self.state_db.save_window_state(&self.window_state) {
-                tracing::warn!(error = %err, "Failed to persist fullscreen toggle to SQLite");
+                let safe = redact_text(&err.to_string());
+                tracing::warn!(error = %safe, "Failed to persist fullscreen toggle to SQLite");
+                self.hud.push_notice(
+                    HudNoticeSeverity::Warning,
+                    format!("Window state save to SQLite failed: {safe}"),
+                    Some(ctx.input(|i| i.time)),
+                    Some(10.0),
+                );
             }
         }
     }
@@ -948,11 +985,18 @@ impl ZertaApp {
             ModalAction::ApplyAndSaveConfig(new_cfg) => {
                 let new_cfg = *new_cfg;
                 if let Err(err) = new_cfg.save_to_file(&self.paths.config_file) {
+                    let safe = redact_text(&err.to_string());
+                    self.hud.push_notice(
+                        HudNoticeSeverity::Error,
+                        format!("Config save failed: {safe}"),
+                        Some(now_secs),
+                        Some(10.0),
+                    );
                     self.hud.modals.open(
                         ModalKind::Error,
                         "Config Save Error",
                         None,
-                        ModalContent::Message(err.to_string()),
+                        ModalContent::Message(safe),
                     );
                     return;
                 }
@@ -998,11 +1042,18 @@ impl ZertaApp {
             }
             ModalAction::SaveShortcuts(new_sc) => {
                 if let Err(err) = new_sc.save_to_file(&self.paths.shortcuts_file) {
+                    let safe = redact_text(&err.to_string());
+                    self.hud.push_notice(
+                        HudNoticeSeverity::Error,
+                        format!("Shortcuts save failed: {safe}"),
+                        Some(now_secs),
+                        Some(10.0),
+                    );
                     self.hud.modals.open(
                         ModalKind::Error,
                         "Shortcuts Save Error",
                         None,
-                        ModalContent::Message(err.to_string()),
+                        ModalContent::Message(safe),
                     );
                 } else {
                     self.shortcuts = new_sc;
@@ -1088,7 +1139,14 @@ impl ZertaApp {
             TerminalAction::CloseTab(slot) => {
                 if slot > 0 && self.terminals.is_slot_active(slot) {
                     if let Err(err) = self.terminals.close_tab(slot) {
-                        tracing::warn!(slot, error = %err, "Failed to close terminal tab");
+                        let safe = redact_text(&err.to_string());
+                        tracing::warn!(slot, error = %safe, "Failed to close terminal tab");
+                        self.hud.push_notice(
+                            HudNoticeSeverity::Warning,
+                            format!("Failed to close tab #{}: {safe}", slot + 1),
+                            Some(ctx.input(|i| i.time)),
+                            Some(8.0),
+                        );
                     }
                 }
             }

@@ -32,7 +32,7 @@ use zerta_core::{
     audio::is_audio_feature_compiled, StateDb, BINARY_NAME, PRODUCT_NAME, VERSION, WINDOW_TITLE,
 };
 use zerta_security::redact_text;
-use zerta_ui::ResolvedVisualTheme;
+use zerta_ui::{HudNoticeSeverity, ResolvedVisualTheme};
 
 /// CLI override for GPU rendering backend.
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -236,6 +236,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         config.renderer_backend = renderer.into();
     }
 
+    let mut startup_notices: Vec<(HudNoticeSeverity, String)> = Vec::new();
     let (shortcuts, shortcuts_migration) = ShortcutsConfig::load_or_create_with_migration(&paths)?;
     if !shortcuts_migration.added.is_empty() {
         tracing::info!(
@@ -249,15 +250,30 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             default_trigger = %trigger,
             "Skipped adding default shortcut because an existing binding already uses this trigger; existing binding preserved (rebind via Ctrl+Shift+K)"
         );
+        startup_notices.push((
+            HudNoticeSeverity::Warning,
+            format!(
+                "Shortcut conflict on {trigger}: preserved existing binding (rebind via Ctrl+Shift+K)"
+            ),
+        ));
     }
+    let configured_theme = config.theme.clone();
     let (theme, used_theme_fallback) =
-        load_theme_with_fallback(&config.theme, Some(&paths.themes_dir))?;
+        load_theme_with_fallback(&configured_theme, Some(&paths.themes_dir))?;
     if used_theme_fallback {
         tracing::info!(
-            configured = %config.theme,
+            configured = %configured_theme,
             fallback = %theme.name,
             "Configured legacy theme not found; falling back to curated default"
         );
+        startup_notices.push((
+            HudNoticeSeverity::Info,
+            format!(
+                "Legacy theme `{}` unavailable — using `{}`",
+                redact_text(&configured_theme),
+                theme.name
+            ),
+        ));
         config.theme = theme.name.clone();
     }
     let visual_theme = ResolvedVisualTheme::from_theme(&theme)?;
@@ -387,6 +403,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     cli_windowed,
                     app_icon,
                     auto_gpu_fingerprint,
+                    startup_notices,
                     instance_lock,
                 },
             )))

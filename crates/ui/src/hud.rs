@@ -15,6 +15,7 @@ use egui::{
     TextureHandle, Vec2,
 };
 use jiff::ZonedDateTime;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use zerta_configuration::{AppConfig, ClockFormat, ShortcutsConfig};
 use zerta_core::{AudioCue, LayoutPreset, PRODUCT_NAME, VERSION};
@@ -55,6 +56,25 @@ pub struct HudActions {
     pub audio_cues: Vec<AudioCue>,
 }
 
+/// Severity classification for non-fatal GUI notices displayed in the bottom status strip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HudNoticeSeverity {
+    Info,
+    Warning,
+    Error,
+}
+
+/// Non-fatal diagnostic notice surfaced inside the HUD (already secret-redacted by callers).
+#[derive(Debug, Clone, PartialEq)]
+pub struct HudNotice {
+    pub severity: HudNoticeSeverity,
+    pub message: String,
+    ttl_secs: Option<f64>,
+    expires_at: Option<f64>,
+}
+
+const MAX_HUD_NOTICES: usize = 8;
+
 /// Runtime visual state owned by ZERTA's **VERDAMT Obsidian** HUD.
 pub struct HudState {
     pub active_tab: usize,
@@ -80,6 +100,8 @@ pub struct HudState {
     pub emblem_texture: Option<TextureHandle>,
     /// Set `true` when the native 3D WGSL Obsidian Globe GPU pipeline initialized successfully.
     pub globe_gpu_ready: bool,
+    /// Queue of non-fatal persistence/runtime status notices displayed in the HUD (`M6`).
+    notices: VecDeque<HudNotice>,
     /// Deterministic pseudo-shuffled permutation for the 40×11 (440-dot) RAM matrix.
     ram_permutation: [u16; 440],
 }
@@ -147,8 +169,79 @@ impl HudState {
             boot,
             emblem_texture,
             globe_gpu_ready: false,
+            notices: VecDeque::new(),
             ram_permutation: perm,
         }
+    }
+
+    /// Enqueues a single-line non-fatal GUI notice (deduplicating back-to-back repeats).
+    ///
+    /// Pass `now_secs = None` for notices generated before the first UI frame; their TTL
+    /// begins ticking once the notice becomes visible.
+    pub fn push_notice(
+        &mut self,
+        severity: HudNoticeSeverity,
+        message: impl Into<String>,
+        now_secs: Option<f64>,
+        ttl_secs: Option<f64>,
+    ) {
+        let single_line: String = message
+            .into()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if single_line.is_empty() {
+            return;
+        }
+        let clamped_ttl = ttl_secs.map(|t| t.max(1.0));
+        if let Some(last) = self.notices.back_mut() {
+            if last.severity == severity && last.message == single_line {
+                last.ttl_secs = clamped_ttl;
+                last.expires_at = match (now_secs, clamped_ttl) {
+                    (Some(now), Some(ttl)) => Some(now + ttl),
+                    _ => None,
+                };
+                return;
+            }
+        }
+        while self.notices.len() >= MAX_HUD_NOTICES {
+            self.notices.pop_front();
+        }
+        let expires_at = match (now_secs, clamped_ttl) {
+            (Some(now), Some(ttl)) => Some(now + ttl),
+            _ => None,
+        };
+        self.notices.push_back(HudNotice {
+            severity,
+            message: single_line,
+            ttl_secs: clamped_ttl,
+            expires_at,
+        });
+    }
+
+    /// Returns the currently active notice and number of additional queued notices, pruning expired items.
+    pub fn active_notice(&mut self, now_secs: f64) -> Option<(HudNotice, usize)> {
+        while let Some(front) = self.notices.front_mut() {
+            if front.expires_at.is_none() {
+                if let Some(ttl) = front.ttl_secs {
+                    front.expires_at = Some(now_secs + ttl);
+                }
+            }
+            if let Some(exp) = front.expires_at {
+                if now_secs >= exp {
+                    self.notices.pop_front();
+                    continue;
+                }
+            }
+            let remaining = self.notices.len().saturating_sub(1);
+            return self.notices.front().cloned().map(|n| (n, remaining));
+        }
+        None
+    }
+
+    /// Dismisses the currently displayed notice, revealing the next queued notice if any.
+    pub fn dismiss_notice(&mut self) {
+        self.notices.pop_front();
     }
 
     /// Returns `true` ONLY when the 3D WGSL Obsidian Globe is visibly displayed on screen.
@@ -250,7 +343,7 @@ pub fn render_hud(
         );
     }
 
-    // 5. Slim Bottom Tactical Status Strip (Command mode)
+    // 5. Slim Bottom Tactical Status Strip (Command mode) or floating notice pill (Zen mode)
     if let Some(bot_panel) = geom.bottom_bar {
         render_bottom_status_bar(
             ui,
@@ -261,6 +354,19 @@ pub fn render_hud(
             units,
             &mut modal_actions,
         );
+    } else {
+        let now_secs = ui.input(|i| i.time);
+        if let Some((notice, extra)) = state.active_notice(now_secs) {
+            let pill_w = (viewport.width() * 0.58).clamp(240.0, 560.0);
+            let pill_h = (2.8 * units.vh).clamp(22.0, 28.0);
+            let pill_rect = Rect::from_center_size(
+                Pos2::new(viewport.center().x, viewport.bottom() - pill_h * 0.8),
+                Vec2::new(pill_w, pill_h),
+            );
+            if render_hud_notice_pill(ui, pill_rect, &notice, extra, theme, units) {
+                state.dismiss_notice();
+            }
+        }
     }
 
     // 6. Floating VERDAMT Obsidian modals & Command Palette
@@ -1573,11 +1679,68 @@ fn render_radar_tab(
     });
 }
 
+fn render_hud_notice_pill(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    notice: &HudNotice,
+    extra_queued: usize,
+    theme: &ResolvedVisualTheme,
+    units: ViewportUnits,
+) -> bool {
+    let accent = match notice.severity {
+        HudNoticeSeverity::Info => theme.accent,
+        HudNoticeSeverity::Warning => theme.yellow,
+        HudNoticeSeverity::Error => theme.red,
+    };
+    let tag = match notice.severity {
+        HudNoticeSeverity::Info => "INFO",
+        HudNoticeSeverity::Warning => "WARN",
+        HudNoticeSeverity::Error => "ERR",
+    };
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, CornerRadius::same(3), accent.gamma_multiply(0.16));
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(3),
+        Stroke::new(1.0, accent.gamma_multiply(0.75)),
+        StrokeKind::Inside,
+    );
+
+    let suffix = if extra_queued > 0 {
+        format!(" (+{extra_queued})  [×]")
+    } else {
+        "  [×]".to_owned()
+    };
+    let label = format!("[{tag}] {}{suffix}", notice.message);
+    let f_mono = font_mono((1.0 * units.vh).clamp(8.5, 11.0));
+    painter
+        .with_clip_rect(rect.shrink2(Vec2::new(6.0, 0.0)))
+        .text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            &label,
+            f_mono,
+            accent,
+        );
+
+    let resp = ui.interact(
+        rect,
+        ui.scope_id().with("zerta_hud_notice_pill"),
+        Sense::click(),
+    );
+    if resp.hovered() {
+        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+    }
+    let tooltip = format!("{}\n(Click to dismiss)", notice.message);
+    resp.clone().on_hover_text(tooltip);
+    resp.clicked()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_bottom_status_bar(
     ui: &mut egui::Ui,
     rect: Rect,
-    state: &HudState,
+    state: &mut HudState,
     theme: &ResolvedVisualTheme,
     config: &AppConfig,
     units: ViewportUnits,
@@ -1639,7 +1802,8 @@ fn render_bottom_status_bar(
         },
     );
 
-    // Center: Password Mode warning badge when toggled
+    // Center: Password Mode badge or active non-fatal persistence/runtime notice (`M6`)
+    let now_secs = ui.input(|i| i.time);
     if state.password_mode {
         painter.text(
             rect.center(),
@@ -1648,6 +1812,18 @@ fn render_bottom_status_bar(
             f_mono.clone(),
             theme.red,
         );
+    } else if let Some((notice, extra)) = state.active_notice(now_secs) {
+        let center_left = (rect.left() + 300.0).min(rect.center().x);
+        let center_right = (rect.right() - 270.0).max(rect.center().x);
+        if center_right - center_left >= 90.0 {
+            let notice_rect = Rect::from_min_max(
+                Pos2::new(center_left, rect.top() + 2.0),
+                Pos2::new(center_right, rect.bottom() - 2.0),
+            );
+            if render_hud_notice_pill(ui, notice_rect, &notice, extra, theme, units) {
+                state.dismiss_notice();
+            }
+        }
     }
 
     // Right: Active theme + quick hints (clickable -> Theme Matrix)
@@ -1710,6 +1886,7 @@ fn compact_cwd_display(path: &std::path::Path) -> String {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -1736,5 +1913,58 @@ mod tests {
         // Open rail again, but switch to Zen mode -> paused
         hud.rail_collapsed = false;
         assert!(!hud.is_globe_visible(LayoutPreset::Zen));
+    }
+
+    #[test]
+    fn hud_notice_queue_anchors_startup_ttl_deduplicates_and_dismisses() {
+        let mut hud = HudState::new(
+            "test-gpu".to_owned(),
+            "Saira".to_owned(),
+            "silent".to_owned(),
+            BootChoreography::new(true, "operator".to_owned()),
+            None,
+        );
+        // Startup notice (now_secs = None) with 10s TTL + consecutive duplicate collapsed
+        hud.push_notice(
+            HudNoticeSeverity::Warning,
+            "SQLite state\nwarning",
+            None,
+            Some(10.0),
+        );
+        hud.push_notice(
+            HudNoticeSeverity::Warning,
+            "SQLite state warning",
+            None,
+            Some(10.0),
+        );
+        hud.push_notice(
+            HudNoticeSeverity::Error,
+            "Theme load failed",
+            None,
+            Some(8.0),
+        );
+
+        // First visible frame at t=5.0 anchors the 10s TTL -> expires at t=15.0
+        let (first, extra) = hud
+            .active_notice(5.0)
+            .expect("first startup notice must be active");
+        assert_eq!(first.severity, HudNoticeSeverity::Warning);
+        assert_eq!(first.message, "SQLite state warning");
+        assert_eq!(extra, 1);
+
+        // Still visible before expiry
+        assert!(hud.active_notice(14.9).is_some());
+
+        // After expiry, advances to second queued notice and anchors its 8s TTL at t=15.0
+        let (second, extra2) = hud
+            .active_notice(15.0)
+            .expect("second notice must become active after first expires");
+        assert_eq!(second.severity, HudNoticeSeverity::Error);
+        assert_eq!(second.message, "Theme load failed");
+        assert_eq!(extra2, 0);
+
+        // Manual click dismissal clears it immediately
+        hud.dismiss_notice();
+        assert!(hud.active_notice(15.5).is_none());
     }
 }

@@ -85,6 +85,7 @@ pub struct HudState {
     pub active_shell_supported: bool,
     pub password_mode: bool,
     pub rail_collapsed: bool,
+    pub is_fullscreen: bool,
     pub active_rail_tab: InspectorTab,
     pub layout_override: Option<LayoutPreset>,
     pub solid_background: bool,
@@ -156,6 +157,7 @@ impl HudState {
             active_shell_supported: true,
             password_mode: false,
             rail_collapsed: false,
+            is_fullscreen: false,
             active_rail_tab: InspectorTab::Telemetry,
             layout_override: None,
             solid_background: false,
@@ -467,6 +469,39 @@ fn render_top_tactical_bar(
 
     // Right-side controls laid out right-to-left so center breadcrumb never collides
     let mut right_x = rect.right() - 8.0;
+
+    // Native-independent window controls: [_] Minimize and [WIN/FS] Fullscreen toggle
+    // Always visible in both Command and Zen modes so users are never trapped in fullscreen.
+    let min_w = 24.0;
+    right_x -= min_w;
+    let min_rect = Rect::from_min_max(
+        Pos2::new(right_x, rect.top() + 5.0),
+        Pos2::new(right_x + min_w, rect.bottom() - 5.0),
+    );
+    if draw_bar_pill(ui, &painter, min_rect, "_", false, theme, "zerta_bar_min") {
+        modal_actions.push(ModalAction::MinimizeWindow);
+    }
+    right_x -= 4.0;
+
+    let fs_w = 36.0;
+    right_x -= fs_w;
+    let fs_rect = Rect::from_min_max(
+        Pos2::new(right_x, rect.top() + 5.0),
+        Pos2::new(right_x + fs_w, rect.bottom() - 5.0),
+    );
+    let fs_label = if state.is_fullscreen { "WIN" } else { "FS" };
+    if draw_bar_pill(
+        ui,
+        &painter,
+        fs_rect,
+        fs_label,
+        state.is_fullscreen,
+        theme,
+        "zerta_bar_fullscreen",
+    ) {
+        modal_actions.push(ModalAction::ToggleFullscreen);
+    }
+    right_x -= 8.0;
 
     // Live compact clock
     let now = ZonedDateTime::now();

@@ -354,10 +354,10 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     let cli_windowed = cli.windowed;
     let start_fullscreen = if cli_windowed {
         false
-    } else if config.allow_windowed {
-        window_state.use_fullscreen
+    } else if config.force_fullscreen {
+        true
     } else {
-        config.force_fullscreen
+        window_state.use_fullscreen
     };
 
     let init_w = window_state.width.unwrap_or(1280).max(640) as f32;
@@ -368,7 +368,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         .with_title(WINDOW_TITLE)
         .with_app_id(BINARY_NAME)
         .with_fullscreen(start_fullscreen)
-        .with_decorations(config.allow_windowed)
+        .with_decorations(true)
         .with_inner_size([init_w, init_h])
         .with_min_inner_size([640.0, 360.0]);
     if let Some(ref icon) = app_icon {

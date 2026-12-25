@@ -76,6 +76,10 @@ impl WindowGeometryTracker {
         }
     }
 
+    pub(crate) const fn is_fullscreen(&self) -> bool {
+        self.is_fullscreen
+    }
+
     pub(crate) fn toggle_fullscreen(&mut self, window_state: &mut WindowState) -> bool {
         self.is_fullscreen = !self.is_fullscreen;
         self.user_toggled_fullscreen = true;
@@ -232,6 +236,7 @@ impl ZertaApp {
             boot,
             emblem_texture,
         );
+        hud.is_fullscreen = start_fullscreen;
         hud.custom_font_keys = custom_font_keys;
         for (severity, message) in startup_notices {
             hud.push_notice(severity, redact_text(&message), None, Some(12.0));
@@ -713,7 +718,7 @@ impl ZertaApp {
                     ctx.send_viewport_cmd(ViewportCommand::RequestPaste);
                 }
             }
-            if self.config.allow_windowed && i.key_pressed(Key::F11) {
+            if i.key_pressed(Key::F11) {
                 toggle_fullscreen = true;
             }
 
@@ -779,21 +784,38 @@ impl ZertaApp {
             let _ = self.terminals.send_text(active, &payload);
         }
         if toggle_fullscreen {
-            let new_fs = self
-                .geometry_tracker
-                .toggle_fullscreen(&mut self.window_state);
-            ctx.send_viewport_cmd(ViewportCommand::Fullscreen(new_fs));
-            if let Err(err) = self.state_db.save_window_state(&self.window_state) {
-                let safe = redact_text(&err.to_string());
-                tracing::warn!(error = %safe, "Failed to persist fullscreen toggle to SQLite");
-                self.hud.push_notice(
-                    HudNoticeSeverity::Warning,
-                    format!("Window state save to SQLite failed: {safe}"),
-                    Some(ctx.input(|i| i.time)),
-                    Some(10.0),
-                );
-            }
+            self.toggle_fullscreen_mode(ctx);
         }
+    }
+
+    fn toggle_fullscreen_mode(&mut self, ctx: &egui::Context) {
+        let new_fs = self
+            .geometry_tracker
+            .toggle_fullscreen(&mut self.window_state);
+        self.hud.is_fullscreen = new_fs;
+        ctx.send_viewport_cmd(ViewportCommand::Fullscreen(new_fs));
+        if !new_fs {
+            ctx.send_viewport_cmd(ViewportCommand::Decorations(true));
+        }
+        if let Err(err) = self.state_db.save_window_state(&self.window_state) {
+            let safe = redact_text(&err.to_string());
+            tracing::warn!(error = %safe, "Failed to persist fullscreen toggle to SQLite");
+            self.hud.push_notice(
+                HudNoticeSeverity::Warning,
+                format!("Window state save to SQLite failed: {safe}"),
+                Some(ctx.input(|i| i.time)),
+                Some(10.0),
+            );
+        }
+    }
+
+    fn minimize_window(&mut self, ctx: &egui::Context) {
+        // Many Linux Wayland/X11 compositors ignore minimize requests while fullscreen;
+        // leave fullscreen cleanly first so `_` reliably minimizes from any state.
+        if self.geometry_tracker.is_fullscreen() {
+            self.toggle_fullscreen_mode(ctx);
+        }
+        ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
     }
 
     fn apply_filesystem_action(&mut self, ctx: &egui::Context, action: FilesystemAction) {
@@ -1126,6 +1148,12 @@ impl ZertaApp {
                     );
                 }
             }
+            ModalAction::ToggleFullscreen => {
+                self.toggle_fullscreen_mode(ctx);
+            }
+            ModalAction::MinimizeWindow => {
+                self.minimize_window(ctx);
+            }
             ModalAction::OpenModal { kind, title, body } => {
                 self.hud
                     .modals
@@ -1249,6 +1277,7 @@ impl ZertaApp {
         ) {
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(target_w, target_h)));
         }
+        self.hud.is_fullscreen = self.geometry_tracker.is_fullscreen();
     }
 }
 

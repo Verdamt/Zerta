@@ -7,7 +7,7 @@ use std::path::Path;
 const CURRENT_SCHEMA_VERSION: i32 = 1;
 
 /// Persisted desktop window geometry and fullscreen state.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct WindowState {
     pub use_fullscreen: bool,
     pub width: Option<u32>,
@@ -15,19 +15,6 @@ pub struct WindowState {
     pub pos_x: Option<i32>,
     pub pos_y: Option<i32>,
     pub monitor_index: Option<u32>,
-}
-
-impl Default for WindowState {
-    fn default() -> Self {
-        Self {
-            use_fullscreen: true,
-            width: None,
-            height: None,
-            pos_x: None,
-            pos_y: None,
-            monitor_index: None,
-        }
-    }
 }
 
 /// Version launch audit entry (replacing eDEX-UI's `versions_log.json`).
@@ -259,7 +246,7 @@ mod tests {
             assert_eq!(db.load_window_state().unwrap(), WindowState::default());
 
             let ws = WindowState {
-                use_fullscreen: false,
+                use_fullscreen: true,
                 width: Some(1280),
                 height: Some(720),
                 pos_x: Some(100),
@@ -283,7 +270,7 @@ mod tests {
 
         // Reopen existing database and confirm idempotent migration & persistence
         let db = StateDb::open(&db_path).unwrap();
-        assert!(!db.load_window_state().unwrap().use_fullscreen);
+        assert!(db.load_window_state().unwrap().use_fullscreen);
         assert_eq!(db.version_history().unwrap().len(), 1);
         assert_eq!(db.version_history().unwrap()[0].launch_count, 2);
     }

@@ -81,6 +81,8 @@ pub enum ModalAction {
     OpenPrivacyInspector,
     OpenConfigFileExternal,
     CheckForUpdates,
+    ToggleFullscreen,
+    MinimizeWindow,
     OpenModal {
         kind: ModalKind,
         title: String,
@@ -112,6 +114,18 @@ pub fn filter_command_palette_items(query: &str) -> Vec<CommandPaletteItem> {
             title: "Toggle Zen Focus Mode".to_owned(),
             shortcut: "Ctrl+Shift+Z",
             action: ModalAction::ToggleZen,
+        },
+        CommandPaletteItem {
+            category: "WINDOW",
+            title: "Toggle Fullscreen / Windowed".to_owned(),
+            shortcut: "F11",
+            action: ModalAction::ToggleFullscreen,
+        },
+        CommandPaletteItem {
+            category: "WINDOW",
+            title: "Minimize Window".to_owned(),
+            shortcut: "",
+            action: ModalAction::MinimizeWindow,
         },
         CommandPaletteItem {
             category: "RAIL",
@@ -1584,5 +1598,18 @@ mod tests {
         mgr.request_close(id, 3.0);
         let m = mgr.modals.iter().find(|m| m.id == id).unwrap();
         assert!(m.closing_since.is_some());
+    }
+
+    #[test]
+    fn command_palette_exposes_fullscreen_and_minimize_window_actions() {
+        let min_items = filter_command_palette_items("minimize");
+        assert!(min_items
+            .iter()
+            .any(|item| matches!(item.action, ModalAction::MinimizeWindow)));
+
+        let fs_items = filter_command_palette_items("fullscreen");
+        assert!(fs_items
+            .iter()
+            .any(|item| matches!(item.action, ModalAction::ToggleFullscreen)));
     }
 }

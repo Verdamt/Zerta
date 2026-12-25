@@ -132,9 +132,9 @@ impl Default for AppConfig {
             nointro: false,
             nocursor: false,
             iface: None,
-            force_fullscreen: true,
-            allow_windowed: false,
-            keep_geometry: true,
+            force_fullscreen: false,
+            allow_windowed: true,
+            keep_geometry: false,
             exclude_threads_from_toplist: true,
             hide_dotfiles: false,
             fs_list_view: false,
@@ -266,6 +266,9 @@ mod tests {
         assert!(cfg.privacy.geoip_db_path.is_none());
         assert!(cfg.media.prefer_external_video_player);
         assert!(!cfg.media.enable_embedded_video);
+        assert!(!cfg.force_fullscreen);
+        assert!(cfg.allow_windowed);
+        assert!(!cfg.keep_geometry);
         assert_eq!(cfg.theme, "verdamt-obsidian");
 
         let reloaded = AppConfig::load_from_file(&paths.config_file).unwrap();

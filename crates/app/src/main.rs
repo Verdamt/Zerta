@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 mod app;
+mod gpu_probe;
 mod instance_lock;
 
 use crate::app::{ZertaApp, ZertaAppInit};
@@ -200,13 +201,9 @@ fn load_app_icon() -> Option<Arc<IconData>> {
     }
 }
 
-fn build_wgpu_configuration(backend: RendererBackend) -> WgpuConfiguration {
+fn build_wgpu_configuration(backends: wgpu::Backends) -> WgpuConfiguration {
     let mut setup = WgpuSetupCreateNew::without_display_handle();
-    setup.instance_descriptor.backends = match backend {
-        RendererBackend::Auto => wgpu::Backends::PRIMARY | wgpu::Backends::GL,
-        RendererBackend::Vulkan => wgpu::Backends::VULKAN,
-        RendererBackend::OpenGl => wgpu::Backends::GL,
-    };
+    setup.instance_descriptor.backends = backends;
 
     WgpuConfiguration {
         wgpu_setup: WgpuSetup::CreateNew(setup),
@@ -354,14 +351,23 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         viewport = viewport.with_icon(Arc::clone(icon));
     }
 
+    let backend_selection = gpu_probe::select_wgpu_backends(config.renderer_backend, &state_db);
+    tracing::info!(
+        backends = ?backend_selection.backends,
+        reason = backend_selection.reason,
+        "Selected wgpu graphics backend"
+    );
+
     let native_options = eframe::NativeOptions {
         viewport,
         renderer: eframe::Renderer::Wgpu,
-        wgpu_options: build_wgpu_configuration(config.renderer_backend),
+        wgpu_options: build_wgpu_configuration(backend_selection.backends),
         // Keep Ctrl+C/X/V routed to the terminal PTY; ZERTA binds Ctrl+Shift+C/V for clipboard.
         clipboard_shortcuts: false,
         ..eframe::NativeOptions::default()
     };
+
+    let auto_gpu_fingerprint = backend_selection.fingerprint;
 
     eframe::run_native(
         WINDOW_TITLE,
@@ -380,6 +386,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                     start_fullscreen,
                     cli_windowed,
                     app_icon,
+                    auto_gpu_fingerprint,
                     instance_lock,
                 },
             )))

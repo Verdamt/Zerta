@@ -1,3 +1,4 @@
+use crate::gpu_probe::{encode_cached_backend, AUTO_WGPU_BACKEND_KV_KEY};
 use crate::instance_lock::SingleInstanceLock;
 use egui::{
     CentralPanel, ColorImage, CursorIcon, Frame, IconData, Key, TextureOptions, ViewportCommand,
@@ -48,6 +49,7 @@ pub(crate) struct ZertaAppInit {
     pub(crate) start_fullscreen: bool,
     pub(crate) cli_windowed: bool,
     pub(crate) app_icon: Option<Arc<IconData>>,
+    pub(crate) auto_gpu_fingerprint: Option<String>,
     pub(crate) instance_lock: SingleInstanceLock,
 }
 
@@ -163,12 +165,20 @@ impl ZertaApp {
             start_fullscreen,
             cli_windowed,
             app_icon,
+            auto_gpu_fingerprint,
             instance_lock,
         } = init;
         let renderer_label = cc.wgpu_render_state.as_ref().map_or_else(
             || "wgpu (adapter unknown)".to_owned(),
             |rs| {
                 let info = rs.adapter.get_info();
+                if let Some(ref fp) = auto_gpu_fingerprint {
+                    if let Some(encoded) = encode_cached_backend(fp, info.backend) {
+                        if let Err(err) = state_db.set_kv(AUTO_WGPU_BACKEND_KV_KEY, &encoded) {
+                            tracing::warn!(error = %err, "Failed to persist auto wgpu backend cache");
+                        }
+                    }
+                }
                 format!("{} [{:?}]", info.name, info.backend)
             },
         );

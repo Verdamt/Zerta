@@ -241,7 +241,7 @@ export function Navbar() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               onClick={() => setMenuOpen(false)}
-              className="fixed inset-0 top-[64px] z-40 bg-black/50 backdrop-blur-[5px] md:hidden"
+              className="fixed inset-0 top-[64px] z-40 bg-black/60 backdrop-blur-[6px] md:hidden"
               aria-hidden="true"
             />
             <motion.div

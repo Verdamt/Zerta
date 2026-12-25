@@ -18,7 +18,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use zerta_security::{read_validated_utf8_text, validate_open_file};
+use zerta_security::{
+    read_validated_bytes, read_validated_utf8_text, validate_open_file,
+    DEFAULT_MAX_VIDEO_PREVIEW_BYTES,
+};
 
 /// Maximum pre-decode image width/height allowed before rejecting potential decompression bombs.
 const MAX_DECODE_IMAGE_DIM: u32 = 16_384;
@@ -85,11 +88,7 @@ impl std::fmt::Debug for PdfDocument {
 impl PdfDocument {
     /// Validates and parses a local PDF file up to `max_bytes`.
     pub fn open(path: &Path, max_bytes: u64) -> Result<Self, FsError> {
-        let validated = validate_open_file(path, max_bytes)?;
-        let bytes = std::fs::read(&validated.canonical_path).map_err(|source| FsError::Io {
-            path: validated.canonical_path.clone(),
-            source,
-        })?;
+        let (validated, bytes) = read_validated_bytes(path, max_bytes)?;
         let pdf = Pdf::new(Arc::new(bytes))
             .map_err(|err| FsError::Viewer(format!("failed to parse PDF: {err:?}")))?;
         let page_count = pdf.pages().len();
@@ -392,11 +391,16 @@ pub fn decode_image_rgba(
     max_bytes: u64,
     max_dim: u32,
 ) -> Result<DecodedRgbaImage, FsError> {
-    let validated = validate_open_file(path, max_bytes)?;
-    let bytes = std::fs::read(&validated.canonical_path).map_err(|source| FsError::Io {
-        path: validated.canonical_path.clone(),
-        source,
-    })?;
+    let is_svg_hint = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+    let read_cap = if is_svg_hint {
+        max_bytes.min(MAX_SVG_VIEWER_BYTES as u64)
+    } else {
+        max_bytes
+    };
+    let (validated, bytes) = read_validated_bytes(path, read_cap)?;
 
     let is_svg = validated
         .canonical_path
@@ -473,8 +477,10 @@ pub fn decode_image_rgba(
 }
 
 /// Inspects metadata for a video file under the default `PreviewAndExternal` mode (`FS-13`).
+///
+/// Only file metadata and MIME type are inspected; video bytes are never loaded into memory.
 pub fn inspect_video_preview(path: &Path) -> Result<VideoPreviewInfo, FsError> {
-    let validated = validate_open_file(path, u64::MAX)?;
+    let validated = validate_open_file(path, DEFAULT_MAX_VIDEO_PREVIEW_BYTES)?;
     let file_name = validated
         .canonical_path
         .file_name()

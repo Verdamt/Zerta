@@ -22,7 +22,8 @@ use zerta_network_monitor::{
     UpdateCheckOutcome, DEFAULT_RELEASES_LATEST_URL,
 };
 use zerta_security::{
-    build_cd_command_for_shell, quote_path_for_shell, redact_text, validate_open_file, ShellDialect,
+    build_cd_command_for_shell, quote_path_for_shell, redact_text, validate_open_file,
+    ShellDialect, DEFAULT_MAX_AUDIO_BYTES,
 };
 use zerta_system_monitor::{SystemMonitorConfig, SystemMonitorHandle, SystemSnapshot};
 use zerta_terminal::{
@@ -453,7 +454,9 @@ impl ZertaApp {
                 }
                 Err(err) => self.report_file_error(path, &err.to_string(), now_ms),
             },
-            FileViewerKind::Audio => match validate_open_file(path, u64::MAX) {
+            // AudioMediaPlayer::open streams from disk rather than buffering full bytes into RAM,
+            // bounded by DEFAULT_MAX_AUDIO_BYTES to reject anomalous/special files cleanly.
+            FileViewerKind::Audio => match validate_open_file(path, DEFAULT_MAX_AUDIO_BYTES) {
                 Ok(validated) => {
                     let player = AudioMediaPlayer::open(&validated.canonical_path);
                     self.hud

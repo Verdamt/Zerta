@@ -15,8 +15,9 @@ pub mod url_guard;
 
 pub use error::SecurityError;
 pub use fs_guard::{
-    read_validated_utf8_text, validate_local_geoip_db, validate_open_file, ValidatedFile,
-    DEFAULT_MAX_IMAGE_BYTES, DEFAULT_MAX_PDF_BYTES, DEFAULT_MAX_TEXT_EDIT_BYTES,
+    read_validated_bytes, read_validated_utf8_text, validate_local_geoip_db, validate_open_file,
+    ValidatedFile, DEFAULT_MAX_AUDIO_BYTES, DEFAULT_MAX_IMAGE_BYTES, DEFAULT_MAX_PDF_BYTES,
+    DEFAULT_MAX_TEXT_EDIT_BYTES, DEFAULT_MAX_VIDEO_PREVIEW_BYTES,
 };
 pub use privacy::{NetworkActivityDescriptor, NetworkActivityKind, PrivacyPolicy};
 pub use redaction::{is_sensitive_key, redact_env_entry, redact_text};

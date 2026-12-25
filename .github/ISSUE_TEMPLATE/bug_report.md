@@ -18,10 +18,10 @@ What should have happened instead?
 
 ### Environment
 - **ZERTA version (`zerta --version`):**
-- **Install method:** `.deb` / `.tar.gz` / `AppImage` / built from source
-- **OS & Display Server:** (e.g., Ubuntu 24.04 Wayland / Debian 12 X11)
+- **Install method:** `.deb` / `.tar.gz` / `AppImage` / AUR (`zerta-bin` or `zerta-git`) / built from source
+- **OS & Display Server:** (e.g., Ubuntu 24.04 Wayland / Arch Linux X11)
 - **GPU & Renderer:** (`--renderer auto` / `opengl` / `vulkan`)
 - **Audio feature:** (`audio_feature=true` / `false` from `zerta --check-config`)
 
 ### Logs / Diagnostics
-Paste relevant output from `RUST_LOG=info zerta ...` (ensure no sensitive tokens/paths are included).
+Paste relevant output from `RUST_LOG=info zerta ...` (or `RUST_BACKTRACE=1 zerta ...` for panics — ZERTA applies best-effort redaction, but double-check that no sensitive tokens/paths remain).

@@ -30,6 +30,11 @@
   </developer>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="0.1.7" date="2026-12-25">
+      <description>
+        <p>Configuration hygiene, GUI persistence diagnostics, naming cleanup, and contributor readiness: surfaces non-fatal SQLite/config/theme/migration warnings via dismissible redacted HUD notices in both Command and Zen modes, removes legacy default_tron() and empty video feature stub, renames KbPassmode to TogglePasswordAudioMask with backward-compatible KB_PASSMODE serde alias, renames phase* integration tests to domain names, adds comprehensive legacy config migration tests, and refreshes PR/issue templates and CONTRIBUTING.md.</p>
+      </description>
+    </release>
     <release version="0.1.6" date="2026-12-25">
       <description>
         <p>Linux packaging polish and installation documentation: adds Arch Linux AUR PKGBUILD templates (zerta-bin and zerta-git), adds libxkbcommon-x11-0 to Debian package recommendations, ships per-distro docs/INSTALL.md with SHA-256 verification and troubleshooting, and aligns README and desktop metadata with the VERDAMT Obsidian release.</p>

@@ -2,6 +2,30 @@
 
 All notable changes to **ZERTA** will be documented in this file.
 
+## [0.1.7] - 2026-12-25
+
+### Added
+- **GUI persistence & runtime notice queue (`M6`, `crates/ui/src/{hud.rs, lib.rs}`, `crates/app/src/{main.rs, app.rs}`):** Non-fatal SQLite (`StateDb` window state & auto GPU cache), shortcut migration conflict, legacy theme fallback, runtime theme loading, tab-close, and telemetry runtime errors now surface directly inside the HUD as secret-redacted, severity-colored, click-to-dismiss notices (in the Command bottom status strip and as a slim floating pill in Zen mode), backed by startup-TTL unit tests.
+- **Legacy configuration & alias migration tests (`crates/configuration/src/{config.rs, theme_loader.rs, shortcuts.rs}`):** Added automated verification for full `v0.1.0`/`v0.1.2` `config.toml` snapshots (including removed `keyboard` and `blade` theme fallback), all 6 legacy `LayoutPreset` serde aliases (`standard`, `no_type`, `disrupted`, `full_type`, `type_left`, `focus`), and `KB_PASSMODE` → `TOGGLE_PASSWORD_AUDIO_MASK` upgrade round-trips.
+
+### Changed
+- **API, feature & test naming hygiene (`§4.5`, `L8`):**
+  - Removed deprecated `Theme::default_tron()` helper from `zerta-core` (use `Theme::default_verdamt_obsidian()`).
+  - Renamed `AppShortcutAction::KbPassmode` → `AppShortcutAction::TogglePasswordAudioMask` with `#[serde(alias = "KB_PASSMODE")]` so existing `shortcuts.toml` files remain 100% compatible.
+  - Removed the empty `video = []` Cargo feature stub in `crates/app/Cargo.toml` and clarified `MediaConfig::enable_embedded_video` as a reserved compatibility flag (`0.1.x` uses preview + external player fallback).
+  - Removed unused legacy asset `assets/misc/boot_log.txt` and replaced its check with a live `< 0.9s` `BootChoreography` integration check.
+  - Renamed integration test files from `phase*.rs` to domain names (`foundation_integration.rs`, `terminal_lifecycle.rs`, `monitoring_integration.rs`, `filesystem_integration.rs`, `security_policy.rs`) and replaced legacy upstream names in unit tests.
+- **Contributor & community readiness (`.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/`, `CONTRIBUTING.md`):** Documented `0.1.x` vs `0.2.x+` SemVer scope, `good first issue` / `help wanted` starter areas, commit hygiene, and updated verification checklists.
+
+### Migration Notes
+- **Breaking Rust API (internal crates only):** `Theme::default_tron()` was removed and `AppShortcutAction::KbPassmode` was renamed to `AppShortcutAction::TogglePasswordAudioMask`.
+- **Zero-breakage user configs:** Existing `~/.config/zerta/config.toml` files with removed keys (`keyboard = ...`) or removed legacy theme names (`theme = "tron"` / `"blade"`) load cleanly with automatic fallback to `verdamt-obsidian` and a non-intrusive HUD notice. Existing `~/.config/zerta/shortcuts.toml` files referencing `action = "KB_PASSMODE"` deserialize transparently via serde alias and save using canonical `TOGGLE_PASSWORD_AUDIO_MASK`.
+
+### Known Issues
+- Folder-click pending-input detection (`BUG-1`) uses a conservative fail-closed PTY grid heuristic until OSC 133 shell integration lands in `v0.2.1` (ambiguous prompts open detached in the Filesystem pane rather than injecting `cd`).
+- Directory scans (`browser.rs`), parent-dir `fsync`, non-blocking shutdown teardown, PTY process-group cleanup, and ANSI fuzzing are scheduled for `v0.1.8` security hardening.
+- Split Panes and opt-in workspace tab/CWD restore are deferred to `v0.2.2`; live detach/reattach sessions remain delegated to `tmux`/`zellij`.
+
 ## [0.1.6] - 2026-12-25
 
 ### Packaging & Installation Documentation

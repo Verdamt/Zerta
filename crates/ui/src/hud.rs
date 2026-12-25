@@ -1715,13 +1715,7 @@ fn render_hud_notice_pill(
     let f_mono = font_mono((1.0 * units.vh).clamp(8.5, 11.0));
     painter
         .with_clip_rect(rect.shrink2(Vec2::new(6.0, 0.0)))
-        .text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            &label,
-            f_mono,
-            accent,
-        );
+        .text(rect.center(), Align2::CENTER_CENTER, &label, f_mono, accent);
 
     let resp = ui.interact(
         rect,

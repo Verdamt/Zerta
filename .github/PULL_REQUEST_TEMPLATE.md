@@ -11,7 +11,8 @@
 ## Verification Checklist
 - [ ] `cargo fmt --all -- --check` passes cleanly
 - [ ] `cargo clippy --workspace --all-targets -- -D warnings` passes with zero warnings
-- [ ] `cargo test --workspace` passes (including `phase8_security_audit` and `fish` quoting tests)
-- [ ] `#![forbid(unsafe_code)]` preserved across all workspace crates
-- [ ] Strict offline-first invariant preserved (`0` unsolicited outbound network requests, `0` listening sockets)
+- [ ] `cargo test --workspace` passes (including `security_policy` and `fish` quoting tests)
+- [ ] `#![forbid(unsafe_code)]` preserved across all 9 workspace crates
+- [ ] Strict offline-first invariant preserved (`0` unsolicited outbound network requests, `0` listening network ports)
+- [ ] Matches current SemVer scope (`0.1.x` stability/polish/hardening vs `0.2.x+` new features)
 - [ ] No personal paths, usernames, workstation specs, or credentials included

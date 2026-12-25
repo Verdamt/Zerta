@@ -1,4 +1,4 @@
-# ZERTA — User & Administrator Guide (v0.1.6)
+# ZERTA — User & Administrator Guide (v0.1.7)
 
 **ZERTA** is an independent, Rust-native, offline-first security cockpit terminal with the VERDAMT Obsidian HUD, collapsible Inspector Rail (`SYS | GLOBE | FILES | RADAR`), on-demand 3D WGSL globe, CWD-synchronized filesystem browser with safe viewers, and terminal-safe Command Palette.
 
@@ -164,3 +164,4 @@ Existing `shortcuts.toml` files from older releases are migrated conflict-safely
 - **Missing `libxkbcommon-x11.so` on X11:** Install `libxkbcommon-x11-0` (Debian/Ubuntu/Mint) or `libxkbcommon-x11` (Fedora/Arch), or run under Wayland.
 - **Slow startup on older integrated GPUs:** Run `zerta --renderer opengl` or set `renderer = "opengl"` in `~/.config/zerta/config.toml`.
 - **Single-instance lock error:** Only one ZERTA instance runs per config directory; pass `--config-dir /tmp/zerta-alt` to launch an isolated second instance.
+- **Non-fatal persistence / migration warnings:** Starting in `v0.1.7`, SQLite state save errors, legacy theme fallbacks, and shortcut conflict warnings appear directly in the bottom status strip (or as a floating pill in `Zen` mode) — hover to read the full redacted message or click `[×]` to dismiss.

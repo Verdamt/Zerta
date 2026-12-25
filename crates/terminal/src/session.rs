@@ -587,23 +587,96 @@ impl TerminalSession {
         }
     }
 
-    fn shutdown(&mut self) {
+    /// Begins non-blocking teardown: signals the PTY process group(s), closes master/writer,
+    /// kills the child process, and returns the reader thread handle for bounded joining (`M4`/`M5`).
+    fn begin_shutdown(&mut self) -> Option<std::thread::JoinHandle<()>> {
         self.exited.store(true, Ordering::Release);
-        // Close writer & master first so any blocked shell/reader receives EOF/SIGHUP.
+
+        #[cfg(unix)]
+        let pgrp_hint = self
+            .master
+            .lock()
+            .as_ref()
+            .and_then(|m| m.process_group_leader())
+            .and_then(|pgid| u32::try_from(pgid).ok())
+            .filter(|&pgid| pgid > 1);
+        #[cfg(not(unix))]
+        let pgrp_hint: Option<u32> = None;
+
+        // Close writer first so shells reading stdin observe EOF immediately.
         let _ = self.writer.lock().take();
+
+        // Signal foreground process group and child session group before dropping master (`M5`).
+        signal_pty_process_groups(pgrp_hint, self.child_pid, false);
+
         let _ = self.killer.lock().kill();
+        signal_pty_process_groups(pgrp_hint, self.child_pid, true);
+
         let _ = self.master.lock().take();
         let _ = self.child.lock().try_wait();
-        if let Some(handle) = self.reader_thread.take() {
-            // Brief non-blocking courtesy wait; reader terminates promptly once master drops.
-            let start = Instant::now();
-            while !handle.is_finished() && start.elapsed() < Duration::from_millis(120) {
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            if handle.is_finished() {
+
+        self.reader_thread.take()
+    }
+
+    fn shutdown(&mut self) {
+        if let Some(handle) = self.begin_shutdown() {
+            join_reader_handles(vec![handle], Duration::from_millis(80));
+        }
+    }
+}
+
+/// Sends safe Unix process-group termination signals (`SIGHUP`/`SIGTERM` or `SIGKILL`) to
+/// active PTY foreground/session groups without ever touching `PID 0`, `PID 1`, or ZERTA itself.
+#[cfg(unix)]
+fn signal_pty_process_groups(pgrp_hint: Option<u32>, child_pid: Option<u32>, force_kill: bool) {
+    let self_pid = std::process::id();
+    let mut targets = [0_u32; 2];
+    let mut count = 0usize;
+    for candidate in [pgrp_hint, child_pid].into_iter().flatten() {
+        if candidate > 1 && candidate != self_pid && !targets[..count].contains(&candidate) {
+            targets[count] = candidate;
+            count += 1;
+        }
+    }
+    for &pgid in &targets[..count] {
+        let Ok(raw) = i32::try_from(pgid) else {
+            continue;
+        };
+        let Some(pid) = rustix::process::Pid::from_raw(raw) else {
+            continue;
+        };
+        if force_kill {
+            let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
+        } else {
+            let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::HUP);
+            let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::TERM);
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn signal_pty_process_groups(_pgrp_hint: Option<u32>, _child_pid: Option<u32>, _force_kill: bool) {}
+
+/// Concurrently waits for PTY reader threads within a single shared timeout budget (`M4`).
+fn join_reader_handles(mut handles: Vec<std::thread::JoinHandle<()>>, budget: Duration) {
+    if handles.is_empty() {
+        return;
+    }
+    let start = Instant::now();
+    loop {
+        let mut idx = 0;
+        while idx < handles.len() {
+            if handles[idx].is_finished() {
+                let handle = handles.swap_remove(idx);
                 let _ = handle.join();
+            } else {
+                idx += 1;
             }
         }
+        if handles.is_empty() || start.elapsed() >= budget {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(4));
     }
 }
 
@@ -1101,13 +1174,17 @@ impl TerminalManager {
         Some(term.bounds_to_string(start, end))
     }
 
-    /// Terminates all open PTY sessions cleanly on application exit.
+    /// Terminates all open PTY sessions in parallel within a single bounded timeout budget (`M4`).
     pub fn close_all(&mut self) {
+        let mut reader_handles = Vec::with_capacity(MAX_TERMINAL_TABS);
         for slot in &mut self.sessions {
             if let Some(mut session) = slot.take() {
-                session.shutdown();
+                if let Some(handle) = session.begin_shutdown() {
+                    reader_handles.push(handle);
+                }
             }
         }
+        join_reader_handles(reader_handles, Duration::from_millis(120));
     }
 }
 
@@ -1413,5 +1490,87 @@ mod tests {
             3,
             false
         ));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn close_tab_terminates_grandchild_process_group_cleanly() {
+        let dir = tempdir().unwrap();
+        let mut mgr = TerminalManager::new(RepaintCallback::noop());
+        mgr.spawn_tab(
+            0,
+            SessionSpec {
+                shell: PathBuf::from("/bin/sh"),
+                args: vec![
+                    "-c".to_owned(),
+                    "sleep 30 & echo GRANDCHILD_PID=$!; wait".to_owned(),
+                ],
+                cwd: dir.path().to_path_buf(),
+                env: BTreeMap::new(),
+                cols: 80,
+                rows: 24,
+                welcome_banner: None,
+            },
+        )
+        .unwrap();
+
+        let text = wait_for_text(&mgr, 0, "GRANDCHILD_PID=", Duration::from_secs(3));
+        let pid: u32 = text
+            .split("GRANDCHILD_PID=")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|tok| tok.parse().ok())
+            .expect("expected grandchild PID printed by PTY shell");
+
+        mgr.close_tab(0).unwrap();
+
+        // Wait briefly for kernel process reaping after process-group SIGKILL
+        let proc_dir = PathBuf::from(format!("/proc/{pid}"));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while proc_dir.exists() && Instant::now() < deadline {
+            // Check zombie state as well (reaped by init/subreaper)
+            if let Ok(stat) = std::fs::read_to_string(proc_dir.join("stat")) {
+                if stat.contains(") Z ") {
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let still_running = proc_dir.exists()
+            && std::fs::read_to_string(proc_dir.join("stat"))
+                .map(|s| !s.contains(") Z "))
+                .unwrap_or(false);
+        assert!(
+            !still_running,
+            "grandchild PID {pid} survived tab shutdown without process-group termination"
+        );
+    }
+
+    #[test]
+    fn close_all_five_tabs_finishes_within_parallel_budget() {
+        let dir = tempdir().unwrap();
+        let mut mgr = TerminalManager::new(RepaintCallback::noop());
+        for slot in 0..MAX_TERMINAL_TABS {
+            mgr.spawn_tab(
+                slot,
+                SessionSpec {
+                    shell: PathBuf::from("/bin/sh"),
+                    args: Vec::new(),
+                    cwd: dir.path().to_path_buf(),
+                    env: BTreeMap::new(),
+                    cols: 80,
+                    rows: 24,
+                    welcome_banner: None,
+                },
+            )
+            .unwrap();
+        }
+        let start = Instant::now();
+        mgr.close_all();
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < Duration::from_millis(450),
+            "parallel 5-tab close_all took too long: {elapsed:?}"
+        );
     }
 }

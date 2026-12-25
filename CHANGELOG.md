@@ -2,6 +2,13 @@
 
 All notable changes to **ZERTA** will be documented in this file.
 
+## [0.1.6] - 2026-12-25
+
+### Packaging & Installation Documentation
+- **Arch Linux AUR `PKGBUILD` templates (`packaging/aur/{zerta-bin,zerta-git}/PKGBUILD`, `packaging/aur/README.md`):** Added upstream Arch Linux binary (`zerta-bin`) and git-main (`zerta-git`) packaging templates with `GPL-3.0-only` license metadata, `libxkbcommon-x11` optdepends, multi-resolution icons, and `.SRCINFO`/checksum release checklist. (Fedora COPR and Debian/Ubuntu PPA pipelines remain intentionally deferred until community demand justifies multi-repo maintenance.)
+- **Debian, AppStream & local desktop metadata polish (`packaging/build-deb.sh`, `packaging/build-tarball.sh`, `packaging/build-appimage.sh`, `packaging/io.github.verdamt.zerta.metainfo.xml`, `scripts/install-local-desktop.sh`, `.github/workflows/ci.yml`):** Added `libxkbcommon0` and `libxkbcommon-x11-0` to `.deb` `Recommends`, removed stale virtual-keyboard and "zero listening network sockets" descriptions in favor of accurate VERDAMT Obsidian + zero listening network ports copy, added `<developer>` and `<content_rating type="oars-1.1" />` (0 infos/warnings in `appstreamcli validate --no-net`), bundled `docs/INSTALL.md` across all package formats, and added `bash -n packaging/aur/*/PKGBUILD` to CI.
+- **Per-distro installation guide & README roadmap (`docs/INSTALL.md`, `README.md`, `docs/USER_GUIDE.md`):** Added dedicated per-distro installation instructions (Debian/Ubuntu/Mint, Arch AUR, Fedora/openSUSE AppImage & tarball, source + 4 GiB RAM build recipe, SHA-256 verification, troubleshooting) and documented ZERTA's honest `0.1.x` → `0.2.x` roadmap in `README.md`.
+
 ## [0.1.5] - 2026-12-25
 
 ### Performance & Rendering (Wayland/X11, HiDPI, Vulkan Fallback `L2`, Theme `M7`)

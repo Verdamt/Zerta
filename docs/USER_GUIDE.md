@@ -1,4 +1,4 @@
-# ZERTA — User & Administrator Guide (v0.1.5)
+# ZERTA — User & Administrator Guide (v0.1.6)
 
 **ZERTA** is an independent, Rust-native, offline-first security cockpit terminal with the VERDAMT Obsidian HUD, collapsible Inspector Rail (`SYS | GLOBE | FILES | RADAR`), on-demand 3D WGSL globe, CWD-synchronized filesystem browser with safe viewers, and terminal-safe Command Palette.
 
@@ -6,10 +6,12 @@
 
 ## 1. Installation (Linux x86_64)
 
+See [`docs/INSTALL.md`](INSTALL.md) for the complete per-distro installation guide (Debian/Ubuntu/Mint, Arch Linux AUR `zerta-bin` / `zerta-git`, Fedora/openSUSE, SHA-256 verification, and runtime packages).
+
 ### Option A — Debian / Ubuntu / Linux Mint (`.deb`)
-Download `zerta_0.1.0_amd64.deb` from [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest) (or build locally into `dist/`), then install:
+Download `zerta_<VERSION>_amd64.deb` from [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest) (or build locally into `dist/`), then install:
 ```bash
-sudo apt install ./zerta_0.1.0_amd64.deb
+sudo apt install ./zerta_<VERSION>_amd64.deb
 ```
 Uninstall:
 ```bash
@@ -17,10 +19,10 @@ sudo apt remove zerta
 ```
 
 ### Option B — Portable Tarball (`.tar.gz`, no `sudo` required)
-Download `zerta-0.1.0-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest):
+Download `zerta-<VERSION>-linux-x86_64.tar.gz` from [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest):
 ```bash
-tar -xzf zerta-0.1.0-linux-x86_64.tar.gz
-cd zerta-0.1.0-linux-x86_64
+tar -xzf zerta-<VERSION>-linux-x86_64.tar.gz
+cd zerta-<VERSION>-linux-x86_64
 ./install.sh          # Installs to ~/.local (override with PREFIX=/custom/path)
 ```
 Uninstall:
@@ -30,14 +32,14 @@ Uninstall:
 Ensure `~/.local/bin` is in your `$PATH`.
 
 ### Option C — AppImage / Portable `AppDir`
-If you have `dist/zerta-0.1.0-x86_64.AppImage`:
+If you have `dist/zerta-<VERSION>-x86_64.AppImage`:
 ```bash
-chmod +x zerta-0.1.0-x86_64.AppImage
-./zerta-0.1.0-x86_64.AppImage
+chmod +x zerta-<VERSION>-x86_64.AppImage
+./zerta-<VERSION>-x86_64.AppImage
 ```
 Or run directly from `dist/ZERTA.AppDir/AppRun`, or wrap `ZERTA.AppDir` with `appimagetool`:
 ```bash
-ARCH=x86_64 appimagetool dist/ZERTA.AppDir dist/zerta-0.1.0-x86_64.AppImage
+ARCH=x86_64 appimagetool dist/ZERTA.AppDir dist/zerta-<VERSION>-x86_64.AppImage
 ```
 
 ### Option D — Building From Source

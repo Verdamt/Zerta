@@ -15,7 +15,7 @@
 [![Platform](https://img.shields.io/badge/platform-Linux%20x86__64-lightgrey?style=flat-square&logo=linux)](docs/USER_GUIDE.md)
 [![Tests](https://img.shields.io/badge/tests-126%20passing-brightgreen?style=flat-square)](docs/VISUAL_PARITY_REPORT.md)
 
-[Website & Download Hub](https://verdamt.github.io/Zerta/) · [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest) · [User Guide](docs/USER_GUIDE.md) · [Benchmarks](benchmarks/RESULTS.md) · [Security Audit](docs/SECURITY_ANALYSIS.md) · [Changelog](CHANGELOG.md)
+[Website & Download Hub](https://verdamt.github.io/Zerta/) · [Install Guide](docs/INSTALL.md) · [GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest) · [User Guide](docs/USER_GUIDE.md) · [Benchmarks](benchmarks/RESULTS.md) · [Security Audit](docs/SECURITY_ANALYSIS.md) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -40,19 +40,24 @@ ZERTA faithfully recreates the classic **eDEX-UI** sci-fi desktop experience as 
 
 ## Quick Download & Install (Linux x86_64)
 
-Download the latest release assets from **[GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest)**:
+Download the latest release assets and `SHA256SUMS.txt` from **[GitHub Releases](https://github.com/Verdamt/Zerta/releases/latest)** (full per-distro instructions & troubleshooting in [`docs/INSTALL.md`](docs/INSTALL.md)):
 
 ### Debian / Ubuntu / Linux Mint (`.deb`, ~15 MB)
 ```bash
-sudo apt install ./zerta_0.1.0_amd64.deb
+sha256sum --ignore-missing -c SHA256SUMS.txt
+sudo apt install ./zerta_<VERSION>_amd64.deb
 ```
 
 ### Portable Tarball (`.tar.gz`, ~19 MB — no `sudo` required)
 ```bash
-tar -xzf zerta-0.1.0-linux-x86_64.tar.gz
-cd zerta-0.1.0-linux-x86_64
+tar -xzf zerta-<VERSION>-linux-x86_64.tar.gz
+cd zerta-<VERSION>-linux-x86_64
 ./install.sh
 ```
+
+### AppImage & Arch Linux (AUR Templates)
+- **AppImage (Fedora / openSUSE / universal):** `chmod +x zerta-<VERSION>-x86_64.AppImage && ./zerta-<VERSION>-x86_64.AppImage`
+- **Arch Linux:** upstream `PKGBUILD` templates for `zerta-bin` and `zerta-git` are maintained in [`packaging/aur/`](packaging/aur/README.md).
 
 ### Build From Source
 ```bash
@@ -145,9 +150,19 @@ ZERTA operates **strictly offline by default**:
 
 ---
 
+## Roadmap (`0.1.x` Consolidation → `0.2.x` AI Agent Guardrails)
+
+ZERTA follows strict SemVer discipline:
+
+- **`0.1.x` (Current — Foundation & Consolidation):** Stability, crash handling, security audit hardening, Wayland/X11/HiDPI rendering performance, reproducible benchmarks, Linux packaging, and clean contributor docs — no large new feature expansions inside `0.1.x`.
+- **`0.2.x+` (Next Major Line — Defensive Terminal for AI Agents):** Local `0600` Unix-socket agent hook gate (starting with Claude Code `PreToolUse`, fail-closed inside ZERTA sessions), human-vs-agent attribution & policy engine, in-window Split Panes + opt-in workspace CWD/tab restore, and later (`0.3.x`–`0.4.x`) causal lineage graphs and optional kernel enforcement.
+
+---
+
 ## Documentation
 
-- [User & Administrator Guide](docs/USER_GUIDE.md) — installation, CLI flags, themes, custom fonts, viewers & troubleshooting
+- [Installation Guide (Per-Distro)](docs/INSTALL.md) — `.deb`, Arch AUR `PKGBUILD`s, AppImage, tarball, SHA-256 checks & troubleshooting
+- [User & Administrator Guide](docs/USER_GUIDE.md) — CLI flags, themes, custom fonts, viewers & troubleshooting
 - [Benchmark Results](benchmarks/RESULTS.md) — measured workstation microbenchmarks, live GUI RSS/PSS & startup data
 - [Visual Parity & Phase 8 Audit Report](docs/VISUAL_PARITY_REPORT.md) — 64-feature parity matrix & reference screenshot audit
 - [Security Policy](SECURITY.md) & [Security Architecture Audit](docs/SECURITY_ANALYSIS.md)

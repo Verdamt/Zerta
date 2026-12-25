@@ -288,7 +288,9 @@ pub(crate) fn render_text_editor_body(
     content: &mut String,
     status: &mut Option<String>,
     dirty: &mut bool,
+    confirm_close: &mut bool,
     actions: &mut Vec<ModalAction>,
+    close_req: &mut Vec<ModalId>,
 ) {
     let mono = font_mono((1.35 * units.vh).clamp(10.5, 15.0));
     let sub = font_light((1.25 * units.vh).clamp(9.5, 14.0));
@@ -318,6 +320,7 @@ pub(crate) fn render_text_editor_body(
     );
     if edit_resp.changed() {
         *dirty = true;
+        *confirm_close = false;
     }
 
     ui.add_space(0.6 * units.vh);
@@ -327,6 +330,7 @@ pub(crate) fn render_text_editor_body(
                 modal_id,
                 path: path.to_path_buf(),
                 content: content.clone(),
+                close_after_save: false,
             });
             *status = Some("Saving...".to_owned());
         }
@@ -336,11 +340,39 @@ pub(crate) fn render_text_editor_body(
         if let Some(ref msg) = status {
             ui.label(
                 egui::RichText::new(msg.as_str())
-                    .font(sub)
+                    .font(sub.clone())
                     .color(theme.accent_alpha(0.8)),
             );
         }
     });
+
+    if *confirm_close && *dirty {
+        ui.add_space(0.6 * units.vh);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                egui::RichText::new("Unsaved changes — save before closing?")
+                    .font(font_main((1.22 * units.vh).clamp(9.5, 13.5)))
+                    .color(theme.yellow),
+            );
+            if modal_button(ui, "SAVE & CLOSE", theme, units).clicked() {
+                actions.push(ModalAction::SaveTextFile {
+                    modal_id,
+                    path: path.to_path_buf(),
+                    content: content.clone(),
+                    close_after_save: true,
+                });
+                *status = Some("Saving...".to_owned());
+            }
+            if modal_button(ui, "DISCARD", theme, units).clicked() {
+                *dirty = false;
+                *confirm_close = false;
+                close_req.push(modal_id);
+            }
+            if modal_button(ui, "CANCEL", theme, units).clicked() {
+                *confirm_close = false;
+            }
+        });
+    }
 }
 
 /// Renders the built-in Image Viewer modal (`FS-12`, capped to `50vw × 50vh`).

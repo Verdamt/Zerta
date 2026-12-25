@@ -818,7 +818,8 @@ impl ZertaApp {
     }
 
     fn apply_modal_action(&mut self, ctx: &egui::Context, action: ModalAction) {
-        let now_ms = (ctx.input(|i| i.time) * 1000.0) as u64;
+        let now_secs = ctx.input(|i| i.time);
+        let now_ms = (now_secs * 1000.0) as u64;
         match action {
             ModalAction::SwitchTheme(name) => self.apply_theme_by_name(ctx, &name),
             ModalAction::OverrideLayout(preset) => self.hud.layout_override = preset,
@@ -890,11 +891,15 @@ impl ZertaApp {
                 modal_id,
                 path,
                 content,
+                close_after_save,
             } => match save_text_atomic(&path, &content) {
                 Ok(()) => {
                     self.hud
                         .modals
                         .set_text_editor_save_result(modal_id, Ok(()));
+                    if close_after_save {
+                        self.hud.modals.request_close(modal_id, now_secs);
+                    }
                     let _ = self.audio.trigger(AudioCue::Granted, false, now_ms);
                 }
                 Err(err) => {

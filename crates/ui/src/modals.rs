@@ -71,6 +71,7 @@ pub enum ModalAction {
         modal_id: ModalId,
         path: PathBuf,
         content: String,
+        close_after_save: bool,
     },
     OpenExternalPath(PathBuf),
     ApplyAndSaveConfig(Box<AppConfig>),
@@ -266,6 +267,7 @@ pub enum ModalContent {
         content: String,
         status: Option<String>,
         dirty: bool,
+        confirm_close: bool,
     },
     ImageViewer {
         path: PathBuf,
@@ -323,10 +325,16 @@ impl std::fmt::Debug for ModalContent {
                 .field("query", query)
                 .field("selected", selected)
                 .finish(),
-            Self::TextEditor { path, dirty, .. } => f
+            Self::TextEditor {
+                path,
+                dirty,
+                confirm_close,
+                ..
+            } => f
                 .debug_struct("TextEditor")
                 .field("path", path)
                 .field("dirty", dirty)
+                .field("confirm_close", confirm_close)
                 .finish(),
             Self::ImageViewer { path, image, .. } => f
                 .debug_struct("ImageViewer")
@@ -446,8 +454,19 @@ impl ModalManager {
     }
 
     /// Initiates the `100ms` close-blink animation for `id` (and immediately stops any media audio).
+    ///
+    /// For dirty `TextEditor` modals, sets `confirm_close = true` instead of discarding edits.
     pub fn request_close(&mut self, id: ModalId, now_secs: f64) {
         if let Some(m) = self.modals.iter_mut().find(|m| m.id == id) {
+            if let ModalContent::TextEditor {
+                dirty: true,
+                confirm_close,
+                ..
+            } = &mut m.content
+            {
+                *confirm_close = true;
+                return;
+            }
             if let ModalContent::MediaPlayer {
                 audio_player: Some(ref player),
                 ..
@@ -474,13 +493,21 @@ impl ModalManager {
     /// Updates the dirty flag and status banner of a `TextEditor` modal after a disk save attempt.
     pub fn set_text_editor_save_result(&mut self, id: ModalId, result: Result<(), String>) {
         if let Some(modal) = self.modals.iter_mut().find(|m| m.id == id) {
-            if let ModalContent::TextEditor { status, dirty, .. } = &mut modal.content {
+            if let ModalContent::TextEditor {
+                status,
+                dirty,
+                confirm_close,
+                ..
+            } = &mut modal.content
+            {
                 match result {
                     Ok(()) => {
                         *dirty = false;
+                        *confirm_close = false;
                         *status = Some("Saved atomically to disk.".to_owned());
                     }
                     Err(err) => {
+                        *confirm_close = false;
                         *status = Some(format!("Save failed: {err}"));
                     }
                 }
@@ -717,6 +744,7 @@ impl ModalManager {
                                     content,
                                     status,
                                     dirty,
+                                    confirm_close,
                                 } => {
                                     render_text_editor_body(
                                         ui,
@@ -727,7 +755,9 @@ impl ModalManager {
                                         content,
                                         status,
                                         dirty,
+                                        confirm_close,
                                         &mut actions,
+                                        &mut close_req,
                                     );
                                 }
                                 ModalContent::ImageViewer {
@@ -931,6 +961,7 @@ impl ModalManager {
                 content,
                 status: None,
                 dirty: false,
+                confirm_close: false,
             },
         )
     }
@@ -1505,5 +1536,38 @@ mod tests {
             &item.action,
             ModalAction::SwitchTheme(name) if name == "verdamt-obsidian"
         )));
+    }
+
+    #[test]
+    fn dirty_text_editor_requires_confirmation_before_closing() {
+        let mut mgr = ModalManager::default();
+        let id = mgr.open_text_editor(PathBuf::from("/tmp/note.txt"), "hello".to_owned());
+
+        // Mark dirty like TextEdit::changed()
+        if let Some(m) = mgr.modals.iter_mut().find(|m| m.id == id) {
+            if let ModalContent::TextEditor { dirty, .. } = &mut m.content {
+                *dirty = true;
+            }
+        }
+
+        // First and repeated CLOSE requests must keep the editor open with confirm_close = true
+        mgr.request_close(id, 1.0);
+        mgr.request_close(id, 2.0);
+        let m = mgr.modals.iter().find(|m| m.id == id).unwrap();
+        assert!(m.closing_since.is_none());
+        assert!(matches!(
+            m.content,
+            ModalContent::TextEditor {
+                dirty: true,
+                confirm_close: true,
+                ..
+            }
+        ));
+
+        // After save succeeds, dirty & confirm_close reset and CLOSE proceeds
+        mgr.set_text_editor_save_result(id, Ok(()));
+        mgr.request_close(id, 3.0);
+        let m = mgr.modals.iter().find(|m| m.id == id).unwrap();
+        assert!(m.closing_since.is_some());
     }
 }

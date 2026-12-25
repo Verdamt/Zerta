@@ -133,6 +133,87 @@ impl Drop for NetworkMonitorHandle {
     }
 }
 
+struct NetworkTickSample {
+    available_ifaces: Vec<String>,
+    selected_iface: Option<String>,
+    online: bool,
+    local_ipv4: Option<IpAddr>,
+    tx_total: u64,
+    rx_total: u64,
+    tx_mbps: f32,
+    rx_mbps: f32,
+    peer_ips: Option<Vec<IpAddr>>,
+}
+
+fn collect_network_tick_blocking(
+    networks: &mut Networks,
+    preferred_iface: Option<&str>,
+    tick: u64,
+    dt_secs: f64,
+    scan_peers: bool,
+) -> NetworkTickSample {
+    networks.refresh(true);
+
+    let mut available_ifaces: Vec<String> = networks
+        .keys()
+        .map(|k| k.to_string_lossy().into_owned())
+        .collect();
+    available_ifaces.sort();
+
+    let selected = pick_interface(networks, preferred_iface);
+    let (selected_iface, online, local_ipv4, tx_total, rx_total, tx_mbps, rx_mbps) =
+        if let Some(iface_name) = selected {
+            if let Some(data) = networks.get(OsStr::new(&iface_name)) {
+                let ipv4 = pick_ipv4(data);
+                let is_up = matches!(
+                    data.operational_state(),
+                    InterfaceOperationalState::Up | InterfaceOperationalState::Unknown
+                ) && ipv4.is_some();
+                let tx_bps = if tick == 0 {
+                    0.0
+                } else {
+                    data.transmitted() as f64 / dt_secs
+                };
+                let rx_bps = if tick == 0 {
+                    0.0
+                } else {
+                    data.received() as f64 / dt_secs
+                };
+                (
+                    Some(iface_name),
+                    is_up,
+                    ipv4,
+                    data.total_transmitted(),
+                    data.total_received(),
+                    bytes_per_sec_to_mbps(tx_bps),
+                    bytes_per_sec_to_mbps(rx_bps),
+                )
+            } else {
+                (None, false, None, 0, 0, 0.0, 0.0)
+            }
+        } else {
+            (None, false, None, 0, 0, 0.0, 0.0)
+        };
+
+    let peer_ips = if scan_peers {
+        Some(read_established_remote_peers())
+    } else {
+        None
+    };
+
+    NetworkTickSample {
+        available_ifaces,
+        selected_iface,
+        online,
+        local_ipv4,
+        tx_total,
+        rx_total,
+        tx_mbps,
+        rx_mbps,
+        peer_ips,
+    }
+}
+
 async fn run_network_loop(
     tx: watch::Sender<Arc<NetworkSnapshot>>,
     config: NetworkMonitorConfig,
@@ -141,19 +222,16 @@ async fn run_network_loop(
     stop: Arc<AtomicBool>,
     on_update: Arc<dyn Fn() + Send + Sync>,
 ) {
-    let mut networks = match Networks::new_with_refreshed_list() {
-        Ok(n) => n,
-        Err(err) => {
-            tracing::error!(error = %err, "Failed to initialize sysinfo::Networks");
-            return;
-        }
-    };
-
-    let geoip = config
-        .privacy
-        .geoip_db_path
-        .as_deref()
-        .and_then(|path| match LocalGeoIp::open(path) {
+    let geoip_path = config.privacy.geoip_db_path.clone();
+    let Ok(Some((mut networks, geoip))) = tokio::task::spawn_blocking(move || {
+        let networks = match Networks::new_with_refreshed_list() {
+            Ok(n) => n,
+            Err(err) => {
+                tracing::error!(error = %err, "Failed to initialize sysinfo::Networks");
+                return None;
+            }
+        };
+        let geoip = geoip_path.as_deref().and_then(|path| match LocalGeoIp::open(path) {
             Ok(db) => {
                 tracing::info!(path = %path.display(), "Loaded local offline GeoIP database");
                 Some(db)
@@ -163,6 +241,12 @@ async fn run_network_loop(
                 None
             }
         });
+        Some((networks, geoip))
+    })
+    .await
+    else {
+        return;
+    };
 
     let start_instant = Instant::now();
     let mut last_sample_time = Instant::now();
@@ -189,48 +273,36 @@ async fn run_network_loop(
         last_sample_time = now;
         let elapsed_secs = start_instant.elapsed().as_secs_f64();
 
-        networks.refresh(true);
+        let pref_iface = config.preferred_iface.clone();
+        let cur_tick = tick;
+        let scan_peers = cur_tick.is_multiple_of(3);
+        let Ok((next_networks, sample)) = tokio::task::spawn_blocking(move || {
+            let sample = collect_network_tick_blocking(
+                &mut networks,
+                pref_iface.as_deref(),
+                cur_tick,
+                dt_secs,
+                scan_peers,
+            );
+            (networks, sample)
+        })
+        .await
+        else {
+            break;
+        };
+        networks = next_networks;
 
-        let mut available_ifaces: Vec<String> = networks
-            .keys()
-            .map(|k| k.to_string_lossy().into_owned())
-            .collect();
-        available_ifaces.sort();
-
-        let selected = pick_interface(&networks, config.preferred_iface.as_deref());
-        let (selected_iface, online, local_ipv4, tx_total, rx_total, tx_mbps, rx_mbps) =
-            if let Some(iface_name) = selected {
-                if let Some(data) = networks.get(OsStr::new(&iface_name)) {
-                    let ipv4 = pick_ipv4(data);
-                    let is_up = matches!(
-                        data.operational_state(),
-                        InterfaceOperationalState::Up | InterfaceOperationalState::Unknown
-                    ) && ipv4.is_some();
-                    let tx_bps = if tick == 0 {
-                        0.0
-                    } else {
-                        data.transmitted() as f64 / dt_secs
-                    };
-                    let rx_bps = if tick == 0 {
-                        0.0
-                    } else {
-                        data.received() as f64 / dt_secs
-                    };
-                    (
-                        Some(iface_name),
-                        is_up,
-                        ipv4,
-                        data.total_transmitted(),
-                        data.total_received(),
-                        bytes_per_sec_to_mbps(tx_bps),
-                        bytes_per_sec_to_mbps(rx_bps),
-                    )
-                } else {
-                    (None, false, None, 0, 0, 0.0, 0.0)
-                }
-            } else {
-                (None, false, None, 0, 0, 0.0, 0.0)
-            };
+        let NetworkTickSample {
+            available_ifaces,
+            selected_iface,
+            online,
+            local_ipv4,
+            tx_total,
+            rx_total,
+            tx_mbps,
+            rx_mbps,
+            peer_ips,
+        } = sample;
 
         if traffic_history.len() >= MAX_TRAFFIC_HISTORY_SAMPLES {
             traffic_history.pop_front();
@@ -255,8 +327,7 @@ async fn run_network_loop(
         }
 
         // Local `/proc/net/tcp*` established peer scan + opt-in terminal IP markers every 3s
-        if tick.is_multiple_of(3) {
-            let mut peer_ips = read_established_remote_peers();
+        if let Some(mut peer_ips) = peer_ips {
             if experimental_enabled.load(Ordering::Relaxed) {
                 if let Ok(mut guard) = terminal_ips.lock() {
                     guard.retain(|_, ts| now.duration_since(*ts) <= TERMINAL_IP_TTL);

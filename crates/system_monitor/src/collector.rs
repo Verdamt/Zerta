@@ -107,83 +107,101 @@ impl Drop for SystemMonitorHandle {
     }
 }
 
-async fn run_collector_loop(
-    tx: watch::Sender<Arc<SystemSnapshot>>,
-    active_processes_open: Arc<AtomicBool>,
-    exclude_threads: Arc<AtomicBool>,
-    stop: Arc<AtomicBool>,
-    on_update: Arc<dyn Fn() + Send + Sync>,
-) {
-    let mut sys = match System::new_with_specifics(
-        RefreshKind::nothing()
-            .with_cpu(CpuRefreshKind::everything())
-            .with_memory(MemoryRefreshKind::everything()),
-    ) {
-        Ok(s) => s,
-        Err(err) => {
-            tracing::error!(error = %err, "Failed to initialize sysinfo::System");
-            return;
-        }
-    };
+struct SystemCollectorState {
+    sys: System,
+    components: Option<Components>,
+    users: Option<Users>,
+    hardware: HardwareInfo,
+    max_speed_ghz: f32,
+    per_core_history: Vec<VecDeque<(f64, f32)>>,
+    cached_memory: MemorySnapshot,
+    cached_power: crate::PowerState,
+    cached_gpu: Option<crate::GpuSnapshot>,
+    cached_processes: Vec<ProcessEntry>,
+    cached_total_tasks: usize,
+}
 
-    let mut components = Components::new_with_refreshed_list().ok();
-    let mut users = Users::new_with_refreshed_list().ok();
+impl SystemCollectorState {
+    /// Initializes synchronous `sysinfo` and Linux `/sys` probes on a blocking worker thread.
+    fn init() -> Option<Self> {
+        let sys = match System::new_with_specifics(
+            RefreshKind::nothing()
+                .with_cpu(CpuRefreshKind::everything())
+                .with_memory(MemoryRefreshKind::everything()),
+        ) {
+            Ok(s) => s,
+            Err(err) => {
+                tracing::error!(error = %err, "Failed to initialize sysinfo::System");
+                return None;
+            }
+        };
 
-    // Cached static hardware info (queried ONCE at startup, fixing eDEX-UI's 20s DMI polling)
-    let (manufacturer, model, chassis) = read_dmi_strings();
-    let raw_cpu_brand = sys
-        .cpus()
-        .first()
-        .map_or_else(|| "CPU".to_owned(), |c| c.brand().to_owned());
-    let cpu_brand = format_cpu_brand_short(&raw_cpu_brand);
-    let logical_cores = sys.cpus().len().max(1);
-    let max_speed_ghz = read_cpu_max_freq_ghz().unwrap_or_else(|| {
-        let max_mhz = sys.cpus().iter().map(|c| c.frequency()).max().unwrap_or(0);
-        (max_mhz as f32) / 1000.0
-    });
-    let os_label = std::env::consts::OS.to_owned();
+        let components = Components::new_with_refreshed_list().ok();
+        let users = Users::new_with_refreshed_list().ok();
 
-    let hardware = HardwareInfo {
-        manufacturer,
-        model,
-        chassis,
-        cpu_brand,
-        logical_cores,
-        os_label,
-    };
+        // Cached static hardware info (queried ONCE at startup, fixing eDEX-UI's 20s DMI polling)
+        let (manufacturer, model, chassis) = read_dmi_strings();
+        let raw_cpu_brand = sys
+            .cpus()
+            .first()
+            .map_or_else(|| "CPU".to_owned(), |c| c.brand().to_owned());
+        let cpu_brand = format_cpu_brand_short(&raw_cpu_brand);
+        let logical_cores = sys.cpus().len().max(1);
+        let max_speed_ghz = read_cpu_max_freq_ghz().unwrap_or_else(|| {
+            let max_mhz = sys.cpus().iter().map(|c| c.frequency()).max().unwrap_or(0);
+            (max_mhz as f32) / 1000.0
+        });
+        let os_label = std::env::consts::OS.to_owned();
 
-    let start_instant = Instant::now();
-    let mut per_core_history: Vec<VecDeque<(f64, f32)>> =
-        vec![VecDeque::with_capacity(MAX_CPU_HISTORY_SAMPLES); logical_cores];
+        let hardware = HardwareInfo {
+            manufacturer,
+            model,
+            chassis,
+            cpu_brand,
+            logical_cores,
+            os_label,
+        };
 
-    let mut cached_memory = read_memory_snapshot(&sys);
-    let mut cached_power = read_power_state();
-    let mut cached_gpu = read_linux_gpu_snapshot();
-    let mut cached_processes: Vec<ProcessEntry> = Vec::new();
-    let mut cached_total_tasks: usize = 0;
+        let per_core_history =
+            vec![VecDeque::with_capacity(MAX_CPU_HISTORY_SAMPLES); logical_cores];
+        let cached_memory = read_memory_snapshot(&sys);
+        let cached_power = read_power_state();
+        let cached_gpu = read_linux_gpu_snapshot();
 
-    let mut tick: u64 = 0;
-    let mut interval = tokio::time::interval(Duration::from_millis(500));
-    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        Some(Self {
+            sys,
+            components,
+            users,
+            hardware,
+            max_speed_ghz,
+            per_core_history,
+            cached_memory,
+            cached_power,
+            cached_gpu,
+            cached_processes: Vec::new(),
+            cached_total_tasks: 0,
+        })
+    }
 
-    while !stop.load(Ordering::Acquire) {
-        interval.tick().await;
-        if stop.load(Ordering::Acquire) {
-            break;
-        }
-
-        let elapsed_secs = start_instant.elapsed().as_secs_f64();
-
+    /// Executes one blocking telemetry collection tick off the Tokio async worker pool.
+    fn collect_tick(
+        &mut self,
+        tick: u64,
+        elapsed_secs: f64,
+        active_processes_open: bool,
+        exclude_threads: bool,
+    ) -> SystemSnapshot {
         // 1. CPU usage & frequency (every 500ms)
-        sys.refresh_cpu_specifics(CpuRefreshKind::nothing().with_usage().with_frequency());
-        let cpus = sys.cpus();
+        self.sys
+            .refresh_cpu_specifics(CpuRefreshKind::nothing().with_usage().with_frequency());
+        let cpus = self.sys.cpus();
         let mut loads = Vec::with_capacity(cpus.len());
         let mut freq_sum_mhz: u64 = 0;
         for (idx, cpu) in cpus.iter().enumerate() {
             let load = cpu.usage().clamp(0.0, 100.0);
             loads.push(load);
             freq_sum_mhz = freq_sum_mhz.saturating_add(cpu.frequency());
-            if let Some(hist) = per_core_history.get_mut(idx) {
+            if let Some(hist) = self.per_core_history.get_mut(idx) {
                 if hist.len() >= MAX_CPU_HISTORY_SAMPLES {
                     hist.pop_front();
                 }
@@ -195,7 +213,7 @@ async fn run_collector_loop(
         } else {
             (freq_sum_mhz as f32 / cpus.len() as f32) / 1000.0
         };
-        let effective_max_ghz = max_speed_ghz.max(speed_ghz);
+        let effective_max_ghz = self.max_speed_ghz.max(speed_ghz);
 
         let split = (loads.len() / 2).max(1);
         let bank_0_avg_pct = avg_pct(&loads[..split.min(loads.len())]);
@@ -207,37 +225,36 @@ async fn run_collector_loop(
 
         // 2. Memory, Swap, Battery, Temperature & GPU (every 1.5s = every 3 ticks, plus tick 0)
         if tick == 0 || tick.is_multiple_of(3) {
-            sys.refresh_memory_specifics(MemoryRefreshKind::everything());
-            cached_memory = read_memory_snapshot(&sys);
-            cached_power = read_power_state();
-            cached_gpu = read_linux_gpu_snapshot();
-            if let Some(ref mut comps) = components {
+            self.sys
+                .refresh_memory_specifics(MemoryRefreshKind::everything());
+            self.cached_memory = read_memory_snapshot(&self.sys);
+            self.cached_power = read_power_state();
+            self.cached_gpu = read_linux_gpu_snapshot();
+            if let Some(ref mut comps) = self.components {
                 comps.refresh(false);
             }
         }
 
-        let temp_celsius = components.as_ref().and_then(pick_cpu_temp_celsius);
+        let temp_celsius = self.components.as_ref().and_then(pick_cpu_temp_celsius);
 
         // 3. Processes (every 1s when Active Processes modal open, else every 2s, plus tick 0)
-        let proc_period = if active_processes_open.load(Ordering::Relaxed) {
-            2
-        } else {
-            4
-        };
+        let proc_period = if active_processes_open { 2 } else { 4 };
         if tick == 0 || tick.is_multiple_of(proc_period) {
             let proc_kind = ProcessRefreshKind::nothing()
                 .with_cpu()
                 .with_memory()
                 .with_user(UpdateKind::OnlyIfNotSet)
                 .without_tasks();
-            sys.refresh_processes_specifics(ProcessesToUpdate::All, true, proc_kind);
+            self.sys
+                .refresh_processes_specifics(ProcessesToUpdate::All, true, proc_kind);
             if tick.is_multiple_of(40) {
-                if let Some(ref mut u) = users {
+                if let Some(ref mut u) = self.users {
                     u.refresh();
                 }
             }
-            let total_mem_f = cached_memory.total_bytes.max(1) as f64;
-            let raw_procs: Vec<ProcessEntry> = sys
+            let total_mem_f = self.cached_memory.total_bytes.max(1) as f64;
+            let raw_procs: Vec<ProcessEntry> = self
+                .sys
                 .processes()
                 .values()
                 .filter(|p| p.thread_kind().is_none())
@@ -245,7 +262,7 @@ async fn run_collector_loop(
                     let pid = p.pid().as_u32();
                     let user_name = p
                         .user_id()
-                        .and_then(|uid| users.as_ref().and_then(|u| u.get_user_by_id(uid)))
+                        .and_then(|uid| self.users.as_ref().and_then(|u| u.get_user_by_id(uid)))
                         .map_or_else(|| "-".to_owned(), |u| u.name().to_owned());
                     let (mem_bytes, mem_is_pss) = match read_process_pss_bytes(pid) {
                         Some(pss) => (pss, true),
@@ -266,25 +283,26 @@ async fn run_collector_loop(
                     }
                 })
                 .collect();
-            cached_total_tasks = raw_procs.len();
-            cached_processes = aggregate_and_sort_processes(
+            self.cached_total_tasks = raw_procs.len();
+            self.cached_processes = aggregate_and_sort_processes(
                 &raw_procs,
-                exclude_threads.load(Ordering::Relaxed),
+                exclude_threads,
                 ProcessSortColumn::DefaultScore,
                 SortDirection::Descending,
             );
         }
 
         let uptime_secs = System::uptime().unwrap_or(0);
-        let cpu_history = per_core_history
+        let cpu_history = self
+            .per_core_history
             .iter()
             .map(|dq| dq.iter().copied().collect())
             .collect();
 
-        let snapshot = Arc::new(SystemSnapshot {
-            hardware: hardware.clone(),
+        SystemSnapshot {
+            hardware: self.hardware.clone(),
             uptime_secs,
-            power: cached_power,
+            power: self.cached_power,
             cpu: CpuSnapshot {
                 per_core_load_pct: loads,
                 bank_0_avg_pct,
@@ -292,16 +310,55 @@ async fn run_collector_loop(
                 temp_celsius,
                 speed_ghz,
                 max_speed_ghz: effective_max_ghz,
-                total_tasks: cached_total_tasks,
+                total_tasks: self.cached_total_tasks,
             },
             cpu_history,
             sample_clock_secs: elapsed_secs,
-            memory: cached_memory.clone(),
-            gpu: cached_gpu.clone(),
-            processes: cached_processes.clone(),
-        });
+            memory: self.cached_memory.clone(),
+            gpu: self.cached_gpu.clone(),
+            processes: self.cached_processes.clone(),
+        }
+    }
+}
 
-        if tx.send(snapshot).is_err() {
+async fn run_collector_loop(
+    tx: watch::Sender<Arc<SystemSnapshot>>,
+    active_processes_open: Arc<AtomicBool>,
+    exclude_threads: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    on_update: Arc<dyn Fn() + Send + Sync>,
+) {
+    let Ok(Some(mut state)) = tokio::task::spawn_blocking(SystemCollectorState::init).await else {
+        return;
+    };
+
+    let start_instant = Instant::now();
+    let mut tick: u64 = 0;
+    let mut interval = tokio::time::interval(Duration::from_millis(500));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+
+    while !stop.load(Ordering::Acquire) {
+        interval.tick().await;
+        if stop.load(Ordering::Acquire) {
+            break;
+        }
+
+        let elapsed_secs = start_instant.elapsed().as_secs_f64();
+        let active_open = active_processes_open.load(Ordering::Relaxed);
+        let exclude_now = exclude_threads.load(Ordering::Relaxed);
+        let cur_tick = tick;
+
+        let Ok((next_state, snapshot)) = tokio::task::spawn_blocking(move || {
+            let snap = state.collect_tick(cur_tick, elapsed_secs, active_open, exclude_now);
+            (state, snap)
+        })
+        .await
+        else {
+            break;
+        };
+        state = next_state;
+
+        if tx.send(Arc::new(snapshot)).is_err() {
             break;
         }
         on_update();

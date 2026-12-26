@@ -149,19 +149,10 @@ function ObsidianGlobeCanvas({
     let raf = 0
     let angle = 0.4
     let lastDraw = 0
+    let inView = false
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-    const draw = (now: number) => {
-      if (document.hidden) {
-        raf = window.requestAnimationFrame(draw)
-        return
-      }
-      if (!reduced && now - lastDraw < 33) {
-        raf = window.requestAnimationFrame(draw)
-        return
-      }
-      lastDraw = now
-
+    const renderGlobe = () => {
       const w = canvas.width
       const h = canvas.height
       const cx = w / 2
@@ -223,15 +214,66 @@ function ObsidianGlobeCanvas({
         ctx.fill()
       }
       ctx.globalAlpha = 1
+    }
 
-      if (!reduced) {
+    const draw = (now: number) => {
+      if (document.hidden || !inView || reduced) {
+        raf = 0
+        return
+      }
+      const interval = window.innerWidth < 768 ? 50 : 33
+      if (now - lastDraw >= interval) {
+        lastDraw = now
+        renderGlobe()
         angle += 0.011
+      }
+      raf = window.requestAnimationFrame(draw)
+    }
+
+    const startLoop = () => {
+      if (!reduced && inView && !document.hidden && !raf) {
         raf = window.requestAnimationFrame(draw)
       }
     }
 
-    raf = window.requestAnimationFrame(draw)
-    return () => window.cancelAnimationFrame(raf)
+    const stopLoop = () => {
+      if (raf) {
+        window.cancelAnimationFrame(raf)
+        raf = 0
+      }
+    }
+
+    renderGlobe()
+
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            ([entry]) => {
+              inView = Boolean(entry?.isIntersecting)
+              if (inView) startLoop()
+              else stopLoop()
+            },
+            { rootMargin: '60px 0px' },
+          )
+        : null
+    if (io) {
+      io.observe(canvas)
+    } else {
+      inView = true
+      startLoop()
+    }
+
+    const onVisChange = () => {
+      if (document.hidden) stopLoop()
+      else startLoop()
+    }
+    document.addEventListener('visibilitychange', onVisChange)
+
+    return () => {
+      io?.disconnect()
+      document.removeEventListener('visibilitychange', onVisChange)
+      stopLoop()
+    }
   }, [accentHex, brightHex, active])
 
   return <canvas ref={canvasRef} width={220} height={156} className="mx-auto block h-[130px] w-[184px]" />
@@ -419,10 +461,12 @@ export function HudPreview() {
         <div className="flex items-center justify-between gap-2 lg:justify-start">
           <div className="flex shrink-0 items-center gap-2">
             <img
-              src="./assets/zerta-emblem-32.png"
+              src="./assets/zerta-emblem-32.webp"
               alt="ZERTA"
               width={20}
               height={20}
+              loading="lazy"
+              decoding="async"
               className="h-5 w-5 rounded-[4px] object-contain"
             />
             <span

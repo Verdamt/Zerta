@@ -7,7 +7,7 @@
   "description": "Official flagship product website & download hub for ZERTA — Offline-first Rust-native security cockpit terminal by Verdamt.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit"
   },

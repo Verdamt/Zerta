@@ -1,49 +1,41 @@
-import React, { useRef } from 'react'
-import { motion, useScroll, useSpring, useTransform } from 'motion/react'
-
-const EASE_SMOOTH: [number, number, number, number] = [0.22, 1, 0.36, 1]
+import React, { useEffect, useRef, useState } from 'react'
 
 export function ScrollProgressBar() {
-  const { scrollYProgress } = useScroll()
-  const scaleX = useSpring(scrollYProgress, {
-    stiffness: 200,
-    damping: 32,
-    restDelta: 0.001,
-  })
+  const barRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    const el = barRef.current
+    if (!el) return
+    let raf = 0
+
+    const update = () => {
+      raf = 0
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+      const progress = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0
+      el.style.transform = `scaleX(${progress.toFixed(4)})`
+    }
+
+    const onScroll = () => {
+      if (!raf) raf = window.requestAnimationFrame(update)
+    }
+
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll, { passive: true })
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [])
 
   return (
-    <motion.div
+    <div
+      ref={barRef}
       aria-hidden="true"
-      className="pointer-events-none absolute right-0 bottom-0 left-0 h-[1.5px] origin-left"
-      style={{ scaleX, backgroundColor: 'var(--accent)' }}
+      className="pointer-events-none absolute right-0 bottom-0 left-0 h-[1.5px] origin-left will-change-transform"
+      style={{ transform: 'scaleX(0)', backgroundColor: 'var(--accent)' }}
     />
-  )
-}
-
-export function ParallaxFloat({
-  children,
-  offset = 18,
-  scaleIn = false,
-  className = '',
-}: {
-  children: React.ReactNode
-  offset?: number
-  scaleIn?: boolean
-  className?: string
-}) {
-  const ref = useRef<HTMLDivElement | null>(null)
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ['start end', 'end start'],
-  })
-  const smooth = useSpring(scrollYProgress, { stiffness: 115, damping: 26, mass: 0.35 })
-  const y = useTransform(smooth, [0, 0.5, 1], [offset, 0, -offset * 0.5])
-  const scale = useTransform(smooth, [0, 0.35], [scaleIn ? 0.98 : 1, 1])
-
-  return (
-    <div ref={ref} className={className}>
-      <motion.div style={{ y, scale }}>{children}</motion.div>
-    </div>
   )
 }
 
@@ -56,64 +48,40 @@ export function RevealInView({
   delay?: number
   className?: string
 }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.12 }}
-      transition={{ duration: 0.48, delay, ease: EASE_SMOOTH }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  )
-}
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [visible, setVisible] = useState(false)
 
-export function StaggerGrid({
-  children,
-  className = '',
-}: {
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <motion.div
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true, amount: 0.08 }}
-      variants={{
-        hidden: {},
-        visible: {
-          transition: { staggerChildren: 0.055 },
-        },
-      }}
-      className={className}
-    >
-      {children}
-    </motion.div>
-  )
-}
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    if (
+      typeof IntersectionObserver === 'undefined' ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      node.getBoundingClientRect().top < window.innerHeight + 120
+    ) {
+      setVisible(true)
+      return
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting || (entry && entry.boundingClientRect.top < window.innerHeight)) {
+          setVisible(true)
+          io.disconnect()
+        }
+      },
+      { rootMargin: '120px 0px', threshold: 0 },
+    )
+    io.observe(node)
+    return () => io.disconnect()
+  }, [])
 
-export function StaggerItem({
-  children,
-  className = '',
-}: {
-  children: React.ReactNode
-  className?: string
-}) {
   return (
-    <motion.div
-      variants={{
-        hidden: { opacity: 0, y: 14 },
-        visible: {
-          opacity: 1,
-          y: 0,
-          transition: { duration: 0.44, ease: EASE_SMOOTH },
-        },
-      }}
-      className={className}
+    <div
+      ref={ref}
+      className={`reveal-in-view ${visible ? 'is-visible' : ''} ${className}`}
+      style={delay > 0 ? { transitionDelay: `${Math.round(delay * 1000)}ms` } : undefined}
     >
       {children}
-    </motion.div>
+    </div>
   )
 }

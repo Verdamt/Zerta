@@ -1,18 +1,52 @@
-import { MotionConfig } from 'motion/react'
-import { Footer } from './components/Footer'
-import { HudPreview } from './components/HudPreview'
-import { RevealInView } from './components/MotionPrimitives'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Navbar } from './components/Navbar'
-import { ObsidianGoldBackground } from './components/ObsidianGoldBackground'
-import { PedimentRule, SectionDivider, SectionEyebrow } from './components/SiliconPrimitives'
-import { AppProvider, useApp } from './context/AppContext'
-import { CapabilitiesSection } from './sections/CapabilitiesSection'
-import { DownloadPlateSection } from './sections/DownloadPlateSection'
+import { AppProvider } from './context/AppContext'
 import { HeroSection } from './sections/HeroSection'
-import { SpecsDirectorySection } from './sections/SpecsDirectorySection'
 
-function FlagshipPage() {
-  const { lang } = useApp()
+const ZertaSections = lazy(() => import('./sections/ZertaSections'))
+
+function ZertaBody() {
+  const [mountBelowFold, setMountBelowFold] = useState(false)
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (mountBelowFold) return
+    const activate = () => setMountBelowFold(true)
+    const hash = window.location.hash.trim()
+    if (hash && hash !== '#top') {
+      activate()
+      return
+    }
+    const sentinel = sentinelRef.current
+    const io =
+      sentinel && typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            ([entry]) => {
+              if (entry?.isIntersecting) {
+                activate()
+                io?.disconnect()
+              }
+            },
+            { rootMargin: '220px 0px' },
+          )
+        : null
+    if (io && sentinel) io.observe(sentinel)
+
+    window.addEventListener('scroll', activate, { passive: true, once: true })
+    window.addEventListener('touchstart', activate, { passive: true, once: true })
+    window.addEventListener('pointerdown', activate, { passive: true, once: true })
+    window.addEventListener('keydown', activate, { passive: true, once: true })
+    window.addEventListener('verdamt:mount-sections', activate, { once: true })
+
+    return () => {
+      io?.disconnect()
+      window.removeEventListener('scroll', activate)
+      window.removeEventListener('touchstart', activate)
+      window.removeEventListener('pointerdown', activate)
+      window.removeEventListener('keydown', activate)
+      window.removeEventListener('verdamt:mount-sections', activate)
+    }
+  }, [mountBelowFold])
 
   return (
     <div className="relative flex min-h-screen flex-col">
@@ -23,62 +57,14 @@ function FlagshipPage() {
         <HeroSection />
 
         {/* Unified Pure Obsidian-Black & Antique-Gold Portal Canvas: Section I -> IV -> Footer */}
-        <div className="projects-myth-section relative overflow-hidden">
-          <ObsidianGoldBackground />
-
-          {/* I — Interactive Cockpit */}
-          <section id="cockpit" className="relative z-10 pt-28 pb-16 sm:pt-28 sm:pb-24">
-            <div className="mx-auto max-w-7xl px-4 sm:px-10 lg:px-12">
-              <RevealInView className="mx-auto flex max-w-2xl flex-col items-center text-center">
-                <SectionEyebrow
-                  index="I"
-                  label={lang === 'id' ? 'Kokpit Interaktif' : 'Interactive Cockpit'}
-                />
-                <h2
-                  className="font-editorial mt-5 text-4xl font-normal leading-[1.06] sm:text-5xl lg:text-[3.45rem]"
-                  style={{ color: 'var(--ink)', textShadow: '0 4px 28px rgba(0, 0, 0, 0.92)' }}
-                >
-                  {lang === 'id' ? (
-                    <>
-                      Coba langsung{' '}
-                      <em className="italic" style={{ color: 'var(--gold-bright)' }}>
-                        ruang kerjanya.
-                      </em>
-                    </>
-                  ) : (
-                    <>
-                      Inspect the workspace,{' '}
-                      <em className="italic" style={{ color: 'var(--gold-bright)' }}>
-                        live.
-                      </em>
-                    </>
-                  )}
-                </h2>
-                <PedimentRule />
-              </RevealInView>
-
-              <RevealInView delay={0.06} className="mt-10 sm:mt-12">
-                <HudPreview />
-              </RevealInView>
-            </div>
-          </section>
-
-          <SectionDivider />
-
-          {/* II — Six Integrated Modules Marquee + Swipeable 01–04 Capabilities Deck */}
-          <CapabilitiesSection />
-
-          <SectionDivider />
-
-          {/* III — Compact Tabbed Directory (Benchmarks | 9 Crates | Roadmap 0.2.x) */}
-          <SpecsDirectorySection />
-
-          <SectionDivider compact />
-
-          {/* IV — Framed Download & Install Plate */}
-          <DownloadPlateSection />
-
-          <Footer />
+        <div ref={sentinelRef}>
+          {mountBelowFold ? (
+            <Suspense fallback={<div className="projects-myth-section min-h-screen" aria-hidden="true" />}>
+              <ZertaSections />
+            </Suspense>
+          ) : (
+            <div className="projects-myth-section min-h-screen" aria-hidden="true" />
+          )}
         </div>
       </main>
     </div>
@@ -87,11 +73,9 @@ function FlagshipPage() {
 
 export function App() {
   return (
-    <MotionConfig reducedMotion="user">
-      <AppProvider>
-        <FlagshipPage />
-      </AppProvider>
-    </MotionConfig>
+    <AppProvider>
+      <ZertaBody />
+    </AppProvider>
   )
 }
 

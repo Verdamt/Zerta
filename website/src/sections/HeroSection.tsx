@@ -1,12 +1,9 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUpRight } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
 import { ChipDieBackground } from '../components/ChipDieBackground'
 import { handleSpotlight } from '../components/SiliconPrimitives'
 import { OBSIDIAN_GOLD, useApp } from '../context/AppContext'
 import { REPO_URL, WORKSPACE_VERSION } from '../data/releases'
-
-const EASE_ATELIER: [number, number, number, number] = [0.22, 1, 0.36, 1]
 
 interface HeroPlateItem {
   id: 'insignia' | 'gui'
@@ -31,7 +28,7 @@ export function HeroSection() {
       tabLabel: lang === 'id' ? 'INSIGNIA' : 'INSIGNIA',
       plateTitle: 'PLATE 00 // ZERTA INSIGNIA',
       metaRight: `v${WORKSPACE_VERSION} · GPL-3.0`,
-      src: './assets/zerta-insignia-512.png',
+      src: './assets/zerta-insignia-512.webp',
       alt: 'ZERTA Original Winged Laurel Insignia',
       matBg: '#0a0a0b',
       caption: {
@@ -45,7 +42,7 @@ export function HeroSection() {
       tabLabel: 'GUI ICON',
       plateTitle: 'PLATE 01 // DESKTOP GUI ICON',
       metaRight: 'LINUX APP ICON',
-      src: './assets/zerta-emblem-512.png',
+      src: './assets/zerta-emblem-512.webp',
       alt: 'ZERTA Desktop GUI Application Icon',
       matBg: '#060608',
       caption: {
@@ -109,12 +106,7 @@ export function HeroSection() {
         <div className="grid gap-y-7 sm:gap-y-9 lg:grid-cols-12 lg:grid-rows-[auto_auto] lg:gap-x-14 lg:gap-y-10">
           {/* 1. Left Editorial Typography Column */}
           <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-1 lg:self-end">
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, ease: EASE_ATELIER }}
-              className="flex items-center gap-2.5 sm:gap-3.5"
-            >
+            <div className="flex items-center gap-2.5 sm:gap-3.5">
               <span
                 aria-hidden="true"
                 className="h-px w-6 shrink-0 sm:w-9"
@@ -126,12 +118,9 @@ export function HeroSection() {
               >
                 VERDAMT // ZERTA v{WORKSPACE_VERSION} · LINUX X86_64
               </span>
-            </motion.div>
+            </div>
 
-            <motion.h1
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6, delay: 0.08, ease: EASE_ATELIER }}
+            <h1
               className="font-editorial mt-5 text-[42px] leading-[1.03] font-normal sm:mt-7 sm:text-[68px] lg:text-[84px] lg:leading-[0.99]"
               style={{ color: 'var(--ink)' }}
             >
@@ -154,27 +143,19 @@ export function HeroSection() {
                   </em>
                 </>
               )}
-            </motion.h1>
+            </h1>
 
-            <motion.p
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.16, ease: EASE_ATELIER }}
+            <p
               className="mt-5 max-w-xl text-[14.5px] leading-[1.7] sm:mt-7 sm:text-[17.5px] sm:leading-[1.74]"
               style={{ color: 'var(--ink-2)' }}
             >
               {lang === 'id'
                 ? 'Terminal PTY 5-tab, Inspector Rail lipat, Globe 3D WGSL on-demand, dan viewer file aman dalam satu binary Rust offline-first — tanpa port jaringan dan nol kode unsafe.'
                 : 'A 5-tab PTY terminal, collapsible Inspector Rail, on-demand 3D WGSL globe, and hardened file viewers inside one offline-first Rust binary — zero listening ports, zero unsafe code.'}
-            </motion.p>
+            </p>
 
             {/* Sharp Architectural Action Row */}
-            <motion.div
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.24, ease: EASE_ATELIER }}
-              className="mt-7 grid grid-cols-2 gap-2.5 sm:mt-9 sm:flex sm:flex-wrap sm:items-center sm:gap-3.5"
-            >
+            <div className="mt-7 grid grid-cols-2 gap-2.5 sm:mt-9 sm:flex sm:flex-wrap sm:items-center sm:gap-3.5">
               <button
                 type="button"
                 onClick={() => scrollToSection('download')}
@@ -202,16 +183,11 @@ export function HeroSection() {
                 <span className="hidden sm:inline">GitHub (Verdamt/Zerta)</span>
                 <ArrowUpRight className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" style={{ color: 'var(--gold)' }} />
               </a>
-            </motion.div>
+            </div>
           </div>
 
           {/* 2. Observatory Crest Frame — Strictly 2 Plates: 00 INSIGNIA & 01 GUI ICON */}
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, delay: 0.14, ease: EASE_ATELIER }}
-            className="min-w-0 lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-2 lg:self-center"
-          >
+          <div className="min-w-0 lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-2 lg:self-center">
             <div className="crest-frame spotlight-surface rounded-xl" onMouseMove={handleSpotlight}>
               <span aria-hidden="true" className="crest-corner crest-corner-tl" />
               <span aria-hidden="true" className="crest-corner crest-corner-tr" />
@@ -265,22 +241,18 @@ export function HeroSection() {
                     <line x1="304" y1="160" x2="314" y2="160" stroke={OBSIDIAN_GOLD.hex} strokeOpacity="0.55" strokeWidth="1" />
                   </svg>
 
-                  <AnimatePresence mode="wait">
-                    <motion.img
-                      key={current.id}
-                      src={current.src}
-                      alt={current.alt}
-                      width={512}
-                      height={512}
-                      initial={{ opacity: 0, scale: 0.96 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 1.02 }}
-                      transition={{ duration: 0.28, ease: EASE_ATELIER }}
-                      className={`relative z-10 object-contain transition-transform duration-500 group-hover:scale-[1.03] ${
-                        current.id === 'insignia' ? 'h-[88%] w-[88%]' : 'h-[76%] w-[76%]'
-                      }`}
-                    />
-                  </AnimatePresence>
+                  <img
+                    key={current.id}
+                    src={current.src}
+                    alt={current.alt}
+                    width={512}
+                    height={512}
+                    fetchPriority={plateIdx === 0 ? 'high' : 'auto'}
+                    decoding="async"
+                    className={`plate-fade-in relative z-10 object-contain transition-transform duration-500 group-hover:scale-[1.03] ${
+                      current.id === 'insignia' ? 'h-[88%] w-[88%]' : 'h-[76%] w-[76%]'
+                    }`}
+                  />
                 </button>
 
                 <div className="mt-4 flex flex-col items-start gap-3 sm:mt-5 sm:min-h-[2.4rem] sm:flex-row sm:items-center sm:justify-between">
@@ -336,19 +308,14 @@ export function HeroSection() {
                 })}
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* 3. Studio Colophon Box */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.28, ease: EASE_ATELIER }}
-            className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:self-start"
-          >
+          <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:self-start">
             <div
-              className="studio-plate spotlight-surface grid grid-cols-3 divide-x rounded-lg font-mono backdrop-blur-md"
+              className="studio-plate spotlight-surface grid grid-cols-3 divide-x rounded-lg font-mono sm:backdrop-blur-md"
               style={{
-                backgroundColor: 'rgba(10, 10, 12, 0.88)',
+                backgroundColor: 'rgba(10, 10, 12, 0.93)',
                 borderColor: 'var(--border)',
               }}
               onMouseMove={handleSpotlight}
@@ -381,7 +348,7 @@ export function HeroSection() {
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </div>
 

@@ -18,10 +18,12 @@ export function Footer() {
         <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center sm:gap-8">
           <div className="flex items-center gap-3.5">
             <img
-              src="./assets/zerta-emblem-128.png"
+              src="./assets/zerta-emblem-128.webp"
               alt="ZERTA"
               width={38}
               height={38}
+              loading="lazy"
+              decoding="async"
               className="h-9.5 w-9.5 rounded-md border object-cover"
               style={{ borderColor: 'var(--gold-ring)' }}
             />

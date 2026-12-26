@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowUpRight, Menu, X } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
 import { useApp } from '../context/AppContext'
 import { PORTAL_URL, REPO_URL, WORKSPACE_VERSION } from '../data/releases'
 import {
@@ -11,8 +10,6 @@ import {
   type SectionId,
 } from '../i18n/translations'
 import { ScrollProgressBar } from './MotionPrimitives'
-
-const EASE_NAV: [number, number, number, number] = [0.22, 1, 0.36, 1]
 
 export function Navbar() {
   const { lang, toggleLang, activeSection, scrollToSection } = useApp()
@@ -69,10 +66,11 @@ export function Navbar() {
               }}
             >
               <img
-                src="./assets/zerta-emblem-64.png"
+                src="./assets/zerta-emblem-64.webp"
                 alt="ZERTA"
                 width={36}
                 height={36}
+                decoding="async"
                 className="h-full w-full rounded-[5px] object-contain transition-transform duration-300 group-hover:scale-105"
               />
             </a>
@@ -141,11 +139,7 @@ export function Navbar() {
                   }}
                 >
                   {active && (
-                    <motion.span
-                      layoutId="zerta-nav-capsule"
-                      transition={{ type: 'spring', stiffness: 400, damping: 34 }}
-                      className="nav-obsidian-active pointer-events-none absolute inset-0 -z-10 rounded-md"
-                    >
+                    <span className="nav-obsidian-active pointer-events-none absolute inset-0 -z-10 rounded-md transition-opacity duration-200">
                       <span
                         aria-hidden="true"
                         className="absolute top-[-1px] right-3 left-3 h-[1.5px]"
@@ -154,7 +148,7 @@ export function Navbar() {
                             'linear-gradient(90deg, transparent, rgba(230, 209, 158, 0.85), transparent)',
                         }}
                       />
-                    </motion.span>
+                    </span>
                   )}
                   <span
                     className="font-mono text-[10px] tracking-[0.12em]"
@@ -232,25 +226,14 @@ export function Navbar() {
       </header>
 
       {/* Sibling Overlay so Gold Glass Drawer blurs live page pixels without Backdrop Root clipping */}
-      <AnimatePresence>
-        {menuOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={() => setMenuOpen(false)}
-              className="fixed inset-0 top-[64px] z-40 bg-black/60 backdrop-blur-[6px] md:hidden"
-              aria-hidden="true"
-            />
-            <motion.div
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.22, ease: EASE_NAV }}
-              className="nav-gold-glass-drawer fixed inset-x-3 top-[74px] z-50 max-h-[calc(100dvh-86px)] overflow-y-auto rounded-2xl px-4 pt-4 pb-4 md:hidden"
-            >
+      {menuOpen && (
+        <>
+          <div
+            onClick={() => setMenuOpen(false)}
+            className="nav-drawer-fade fixed inset-0 top-[64px] z-40 bg-black/60 backdrop-blur-[6px] md:hidden"
+            aria-hidden="true"
+          />
+          <div className="nav-drawer-slide nav-gold-glass-drawer fixed inset-x-3 top-[74px] z-50 max-h-[calc(100dvh-86px)] overflow-y-auto rounded-2xl px-4 pt-4 pb-4 md:hidden">
               {/* Drawer Status Strip */}
               <div className="relative z-10 mb-3 flex items-center justify-between gap-2 font-mono text-[9.5px] tracking-[0.13em] uppercase">
                 <span
@@ -351,10 +334,9 @@ export function Navbar() {
                   <ArrowUpRight className="h-3.5 w-3.5" style={{ color: 'var(--gold)' }} />
                 </a>
               </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
+            </div>
+        </>
+      )}
     </>
   )
 }

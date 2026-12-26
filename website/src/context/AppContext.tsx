@@ -49,8 +49,13 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | null>(null)
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLang] = useState<Lang>(readInitialLang)
+  const [lang, setLang] = useState<Lang>('en')
   const [activeSection, setActiveSection] = useState<SectionId>('cockpit')
+
+  useEffect(() => {
+    const saved = readInitialLang()
+    if (saved !== 'en') setLang(saved)
+  }, [])
 
   const toggleLang = useCallback(() => {
     setLang((prev) => {
@@ -68,15 +73,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const scrollToSection = useCallback((id: SectionId) => {
     setActiveSection(id)
-    const el = document.getElementById(id)
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      try {
-        window.history.replaceState(null, '', `#${id}`)
-      } catch {
-        // ignore
+    window.dispatchEvent(new CustomEvent('verdamt:mount-sections'))
+    const tryScroll = (attempts: number) => {
+      const el = document.getElementById(id)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        try {
+          window.history.replaceState(null, '', `#${id}`)
+        } catch {
+          // ignore
+        }
+      } else if (attempts > 0) {
+        window.setTimeout(() => tryScroll(attempts - 1), 80)
       }
     }
+    tryScroll(25)
   }, [])
 
   useEffect(() => {
@@ -98,7 +109,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   useEffect(() => {
-    const onScroll = () => {
+    let raf = 0
+    const updateActive = () => {
+      raf = 0
       let current: SectionId = 'cockpit'
       for (const id of SECTION_ORDER) {
         const el = document.getElementById(id)
@@ -106,12 +119,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           current = id
         }
       }
-      setActiveSection(current)
+      setActiveSection((prev) => (prev === current ? prev : current))
     }
 
-    onScroll()
+    const onScroll = () => {
+      if (!raf) raf = window.requestAnimationFrame(updateActive)
+    }
+
+    updateActive()
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf)
+      window.removeEventListener('scroll', onScroll)
+    }
   }, [])
 
   return (

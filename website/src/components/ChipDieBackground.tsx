@@ -33,9 +33,9 @@ interface ViaFlash {
 
 /**
  * Sharpened & Expanded VERDAMT Obsidian & Antique-Gold Silicon Processor Hero Canvas.
- * Combines full-bleed etched silicon wafer grids, concentric clock rings anchored
- * behind the Observatory Plate, paired 45-degree gold bus traces, peripheral die
- * pin arrays, and crisp traveling champagne-gold signal packets. Pure black & gold.
+ * Pre-renders the static etched wafer grid, fiducial crosshairs, concentric clock rings,
+ * carved bus traces, and micro-vias onto an offscreen canvas cache on resize so each
+ * animation frame only blits the cached die + lightweight bezel rotation and gold pulses.
  */
 export function ChipDieBackground() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -49,6 +49,8 @@ export function ChipDieBackground() {
     if (!ctx) return
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const staticCanvas = document.createElement('canvas')
+    const sCtx = staticCanvas.getContext('2d')
 
     let width = 0
     let height = 0
@@ -87,7 +89,6 @@ export function ChipDieBackground() {
       const dieHalfW = isDesktop ? 196 : Math.min(w * 0.34, 136)
       const dieHalfH = isDesktop ? 196 : 126
 
-      // 1. Expanded West-Radiating Multi-Lane Parallel Data Buses (full sweep across hero)
       const westLanes = isDesktop ? 10 : 5
       for (let i = 0; i < westLanes; i++) {
         const t = (i / (westLanes - 1)) * 2 - 1
@@ -107,7 +108,6 @@ export function ChipDieBackground() {
         routes.push(makeRoute(pts, primary ? 1.35 : 0.95, primary ? 0.22 : 0.13))
       }
 
-      // 2. East-Radiating High-Speed Edge Channels
       const eastLanes = isDesktop ? 7 : 5
       for (let i = 0; i < eastLanes; i++) {
         const t = (i / (eastLanes - 1)) * 2 - 1
@@ -128,7 +128,6 @@ export function ChipDieBackground() {
         )
       }
 
-      // 3. North & South Vertical Clock Trunks
       const vLanes = isDesktop ? 7 : 4
       for (let i = 0; i < vLanes; i++) {
         const off = (i - (vLanes - 1) / 2) * 38
@@ -159,7 +158,6 @@ export function ChipDieBackground() {
         )
       }
 
-      // 4. Left-Flank Vertical Memory Spine (balances left hero edge cleanly on desktop)
       if (isDesktop) {
         for (let i = 0; i < 3; i++) {
           const xL = 26 + i * 18
@@ -188,7 +186,7 @@ export function ChipDieBackground() {
         return seed / 0xffffffff
       }
 
-      const pulseCount = Math.min(routes.length, isDesktop ? 30 : 15)
+      const pulseCount = Math.min(routes.length, isDesktop ? 28 : 11)
       for (let i = 0; i < pulseCount; i++) {
         pulses.push({
           routeIdx: Math.floor((i * routes.length) / pulseCount),
@@ -198,6 +196,96 @@ export function ChipDieBackground() {
           reverse: i % 3 === 0,
           intensity: 0.68 + rand() * 0.32,
         })
+      }
+    }
+
+    const renderStaticLayer = () => {
+      if (!sCtx) return
+      const { rgb } = OBSIDIAN_GOLD
+      sCtx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      sCtx.clearRect(0, 0, width, height)
+
+      // 1. Etched Silicon Wafer Micro-Grid (baked once)
+      const pitch = 48
+      sCtx.strokeStyle = `rgba(${rgb}, 0.048)`
+      sCtx.lineWidth = 1
+      sCtx.beginPath()
+      for (let x = 0; x <= width; x += pitch) {
+        sCtx.moveTo(x + 0.5, 0)
+        sCtx.lineTo(x + 0.5, height)
+      }
+      for (let y = 0; y <= height; y += pitch) {
+        sCtx.moveTo(0, y + 0.5)
+        sCtx.lineTo(width, y + 0.5)
+      }
+      sCtx.stroke()
+
+      sCtx.strokeStyle = `rgba(${rgb}, 0.14)`
+      sCtx.beginPath()
+      for (let x = pitch * 2; x < width; x += pitch * 4) {
+        for (let y = pitch * 2; y < height; y += pitch * 4) {
+          sCtx.moveTo(x - 4.5, y + 0.5)
+          sCtx.lineTo(x + 4.5, y + 0.5)
+          sCtx.moveTo(x + 0.5, y - 4.5)
+          sCtx.lineTo(x + 0.5, y + 4.5)
+        }
+      }
+      sCtx.stroke()
+
+      // 2. Concentric Processor-Clock Calibration Rings (baked once)
+      const isDesktop = width >= 1024
+      const cx = isDesktop ? width * 0.725 : width * 0.5
+      const cy = isDesktop ? height * 0.48 : height * 0.57
+      const rOuter = isDesktop ? 365 : 220
+      const rMid = isDesktop ? 295 : 178
+
+      sCtx.save()
+      sCtx.strokeStyle = `rgba(${rgb}, 0.12)`
+      sCtx.lineWidth = 1
+      sCtx.beginPath()
+      sCtx.arc(cx, cy, rOuter, 0, Math.PI * 2)
+      sCtx.stroke()
+
+      sCtx.setLineDash([3, 8])
+      sCtx.strokeStyle = `rgba(${rgb}, 0.16)`
+      sCtx.beginPath()
+      sCtx.arc(cx, cy, rMid, 0, Math.PI * 2)
+      sCtx.stroke()
+      sCtx.setLineDash([])
+      sCtx.restore()
+
+      // 3. Carved Obsidian Shadow + Antique-Gold Bus Traces & Micro-Vias (baked once)
+      sCtx.lineCap = 'round'
+      sCtx.lineJoin = 'round'
+      for (const route of routes) {
+        sCtx.strokeStyle = 'rgba(0, 0, 0, 0.75)'
+        sCtx.lineWidth = route.width + 1.6
+        sCtx.beginPath()
+        sCtx.moveTo(route.points[0].x, route.points[0].y + 1)
+        for (let i = 1; i < route.points.length; i++) {
+          sCtx.lineTo(route.points[i].x, route.points[i].y + 1)
+        }
+        sCtx.stroke()
+
+        sCtx.strokeStyle = `rgba(${rgb}, ${route.alpha})`
+        sCtx.lineWidth = route.width
+        sCtx.beginPath()
+        sCtx.moveTo(route.points[0].x, route.points[0].y)
+        for (let i = 1; i < route.points.length; i++) {
+          sCtx.lineTo(route.points[i].x, route.points[i].y)
+        }
+        sCtx.stroke()
+
+        for (const via of [route.startVia, route.endVia]) {
+          if (via.x <= 6 || via.x >= width - 6 || via.y <= 6 || via.y >= height - 6) continue
+          sCtx.fillStyle = '#050507'
+          sCtx.strokeStyle = `rgba(${rgb}, ${Math.min(0.65, route.alpha * 2.5)})`
+          sCtx.lineWidth = 1.15
+          sCtx.beginPath()
+          sCtx.arc(via.x, via.y, 2.8, 0, Math.PI * 2)
+          sCtx.fill()
+          sCtx.stroke()
+        }
       }
     }
 
@@ -242,71 +330,33 @@ export function ChipDieBackground() {
       const rect = container.getBoundingClientRect()
       width = Math.max(320, Math.floor(rect.width))
       height = Math.max(480, Math.floor(rect.height))
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5)
+      dpr = width < 768 ? 1 : Math.min(window.devicePixelRatio || 1, 1.5)
       canvas.width = Math.floor(width * dpr)
       canvas.height = Math.floor(height * dpr)
+      staticCanvas.width = canvas.width
+      staticCanvas.height = canvas.height
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       buildGeometry(width, height)
+      renderStaticLayer()
     }
 
     const drawFrame = (nowSec: number, dt: number) => {
       const { rgb, hex, brightHex } = OBSIDIAN_GOLD
       ctx.clearRect(0, 0, width, height)
+      // 1. Instant cached wafer + bus traces blit
+      ctx.drawImage(staticCanvas, 0, 0, width, height)
 
-      // 1. Sharp Etched Silicon Wafer Micro-Grid (48px pitch)
-      const pitch = 48
-      ctx.strokeStyle = `rgba(${rgb}, 0.048)`
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      for (let x = 0; x <= width; x += pitch) {
-        ctx.moveTo(x + 0.5, 0)
-        ctx.lineTo(x + 0.5, height)
-      }
-      for (let y = 0; y <= height; y += pitch) {
-        ctx.moveTo(0, y + 0.5)
-        ctx.lineTo(width, y + 0.5)
-      }
-      ctx.stroke()
-
-      // Major die fiducial crosshairs every 192px
-      ctx.strokeStyle = `rgba(${rgb}, 0.14)`
-      ctx.beginPath()
-      for (let x = pitch * 2; x < width; x += pitch * 4) {
-        for (let y = pitch * 2; y < height; y += pitch * 4) {
-          ctx.moveTo(x - 4.5, y + 0.5)
-          ctx.lineTo(x + 4.5, y + 0.5)
-          ctx.moveTo(x + 0.5, y - 4.5)
-          ctx.lineTo(x + 0.5, y + 4.5)
-        }
-      }
-      ctx.stroke()
-
-      // 2. Monumental Concentric Processor-Clock Calibration Rings behind the Crest Plate
+      // 2. Slowly rotating 48-tick clock bezel on outer silicon ring
       const isDesktop = width >= 1024
       const cx = isDesktop ? width * 0.725 : width * 0.5
       const cy = isDesktop ? height * 0.48 : height * 0.57
       const rOuter = isDesktop ? 365 : 220
-      const rMid = isDesktop ? 295 : 178
 
-      ctx.save()
-      ctx.strokeStyle = `rgba(${rgb}, 0.12)`
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.arc(cx, cy, rOuter, 0, Math.PI * 2)
-      ctx.stroke()
-
-      ctx.setLineDash([3, 8])
-      ctx.strokeStyle = `rgba(${rgb}, 0.16)`
-      ctx.beginPath()
-      ctx.arc(cx, cy, rMid, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.setLineDash([])
-
-      // Slowly rotating 48-tick clock bezel on outer silicon ring
       const rot = reducedMotion ? 0 : nowSec * 0.035
       ctx.strokeStyle = `rgba(${rgb}, 0.24)`
+      ctx.lineWidth = 1
       ctx.beginPath()
       for (let i = 0; i < 48; i++) {
         const a = rot + (i * Math.PI * 2) / 48
@@ -316,45 +366,12 @@ export function ChipDieBackground() {
         ctx.lineTo(cx + Math.cos(a) * rOuter, cy + Math.sin(a) * rOuter)
       }
       ctx.stroke()
-      ctx.restore()
 
-      // 3. Carved Obsidian Shadow + Crisp Antique-Gold Bus Traces & Micro-Vias
-      ctx.lineCap = 'round'
-      ctx.lineJoin = 'round'
-      for (const route of routes) {
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'
-        ctx.lineWidth = route.width + 1.6
-        ctx.beginPath()
-        ctx.moveTo(route.points[0].x, route.points[0].y + 1)
-        for (let i = 1; i < route.points.length; i++) {
-          ctx.lineTo(route.points[i].x, route.points[i].y + 1)
-        }
-        ctx.stroke()
-
-        ctx.strokeStyle = `rgba(${rgb}, ${route.alpha})`
-        ctx.lineWidth = route.width
-        ctx.beginPath()
-        ctx.moveTo(route.points[0].x, route.points[0].y)
-        for (let i = 1; i < route.points.length; i++) {
-          ctx.lineTo(route.points[i].x, route.points[i].y)
-        }
-        ctx.stroke()
-
-        for (const via of [route.startVia, route.endVia]) {
-          if (via.x <= 6 || via.x >= width - 6 || via.y <= 6 || via.y >= height - 6) continue
-          ctx.fillStyle = '#050507'
-          ctx.strokeStyle = `rgba(${rgb}, ${Math.min(0.65, route.alpha * 2.5)})`
-          ctx.lineWidth = 1.15
-          ctx.beginPath()
-          ctx.arc(via.x, via.y, 2.8, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.stroke()
-        }
-      }
-
-      // 4. Crisp Running Antique-Gold Clock & Data Pulses (softer on mobile for text legibility)
-      const mobileDim = isDesktop ? 1 : 0.45
+      // 3. Running Antique-Gold Clock & Data Pulses
+      const mobileDim = isDesktop ? 1 : 0.48
       if (!reducedMotion) {
+        ctx.lineCap = 'round'
+        ctx.lineJoin = 'round'
         for (const pulse of pulses) {
           const route = routes[pulse.routeIdx]
           if (!route) continue
@@ -376,12 +393,10 @@ export function ChipDieBackground() {
           const headDist = headFrac * route.totalLength
           const tailDist = tailFrac * route.totalLength
 
-          // Soft gold wake
           ctx.strokeStyle = `rgba(${rgb}, ${0.26 * pulse.intensity * mobileDim})`
           ctx.lineWidth = route.width + 2.6
           strokeSubPath(route, tailDist, headDist)
 
-          // Razor-sharp core gold beam
           ctx.strokeStyle = `rgba(236, 214, 160, ${0.84 * pulse.intensity * mobileDim})`
           ctx.lineWidth = route.width + 0.55
           strokeSubPath(route, tailDist + (headDist - tailDist) * 0.35, headDist)
@@ -417,21 +432,19 @@ export function ChipDieBackground() {
       }
     }
 
-    resize()
-    const ro = new ResizeObserver(resize)
-    ro.observe(container)
-
     let rafId = 0
     let lastTime = performance.now()
     let lastRender = 0
+    let isVisible = true
+    let initialized = false
 
     const tick = (now: number) => {
-      if (document.hidden) {
-        lastTime = now
-        rafId = window.requestAnimationFrame(tick)
+      if (document.hidden || !isVisible || reducedMotion) {
+        rafId = 0
         return
       }
-      if (now - lastRender >= 33) {
+      const interval = width < 768 ? 50 : 33
+      if (now - lastRender >= interval) {
         const dt = Math.min(0.08, (now - lastTime) / 1000)
         lastTime = now
         lastRender = now
@@ -440,15 +453,65 @@ export function ChipDieBackground() {
       rafId = window.requestAnimationFrame(tick)
     }
 
-    if (reducedMotion) {
-      drawFrame(0, 0)
-    } else {
-      rafId = window.requestAnimationFrame(tick)
+    const startLoop = () => {
+      if (initialized && !reducedMotion && isVisible && !document.hidden && !rafId) {
+        lastTime = performance.now()
+        rafId = window.requestAnimationFrame(tick)
+      }
     }
 
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+    }
+
+    let startTimer = 0
+    const initTimer = window.setTimeout(() => {
+      resize()
+      drawFrame(0, 0)
+      initialized = true
+      startTimer = window.setTimeout(startLoop, 360)
+    }, 60)
+
+    const ro = new ResizeObserver(() => {
+      if (!initialized) return
+      const rect = container.getBoundingClientRect()
+      const nextW = Math.max(320, Math.floor(rect.width))
+      const nextH = Math.max(480, Math.floor(rect.height))
+      if (nextW === width && nextH === height) return
+      resize()
+      drawFrame(0, 0)
+    })
+    ro.observe(container)
+
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            ([entry]) => {
+              isVisible = Boolean(entry?.isIntersecting)
+              if (isVisible) startLoop()
+              else stopLoop()
+            },
+            { threshold: 0.02 },
+          )
+        : null
+    io?.observe(container)
+
+    const onVisChange = () => {
+      if (document.hidden) stopLoop()
+      else startLoop()
+    }
+    document.addEventListener('visibilitychange', onVisChange)
+
     return () => {
+      window.clearTimeout(initTimer)
+      window.clearTimeout(startTimer)
       ro.disconnect()
-      window.cancelAnimationFrame(rafId)
+      io?.disconnect()
+      document.removeEventListener('visibilitychange', onVisChange)
+      stopLoop()
     }
   }, [])
 

@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+>
   <url>
     <loc>https://verdamt.github.io/Zerta/</loc>
-    <lastmod>2026-12-22</lastmod>
+    <lastmod>2026-12-26</lastmod>
     <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://verdamt.github.io/Zerta/assets/og-zerta-v1.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://verdamt.github.io/Zerta/assets/zerta-insignia-512.png</image:loc>
+    </image:image>
   </url>
 </urlset>

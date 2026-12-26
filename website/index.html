@@ -3,16 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="google-site-verification" content="7wusb7EdCI4oM-AWvpSVhZBCAOLlqfUpg8xmeWXRNX0" />
+
     <title>ZERTA — Offline-First Rust Security Cockpit Terminal · VERDAMT</title>
     <meta
       name="description"
-      content="ZERTA by VERDAMT (Samasta Baskara): offline-first Rust-native security cockpit terminal. 9 crates, 0 unsafe code, 0 listening network ports, on-demand 3D WGSL globe, and collapsible Inspector Rail."
+      content="ZERTA v0.1.11 by VERDAMT (Samasta Baskara): offline-first Rust-native security cockpit terminal. 9 crates, 0 unsafe code, 0 listening network ports, 149/149 passing tests, on-demand 3D WGSL globe, and collapsible Inspector Rail."
+    />
+    <meta
+      name="keywords"
+      content="ZERTA, VERDAMT, Samasta Baskara, Samasta-Baskara, Rust terminal, security cockpit, offline-first workstation, egui, wgpu, WGSL 3D globe, alacritty_terminal, Linux .deb, zero unsafe Rust"
     />
     <meta name="author" content="Samasta Baskara" />
+    <meta name="creator" content="Samasta Baskara" />
+    <meta name="publisher" content="VERDAMT" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta name="theme-color" content="#07080B" />
+    <link rel="canonical" href="https://verdamt.github.io/Zerta/" />
+    <link rel="author" href="https://github.com/Verdamt" />
+    <link rel="me" href="https://github.com/Verdamt" />
     <link rel="icon" type="image/png" sizes="32x32" href="./assets/zerta-emblem-32.png" />
     <link rel="icon" type="image/png" sizes="64x64" href="./assets/zerta-emblem-64.png" />
     <link rel="apple-touch-icon" sizes="256x256" href="./assets/zerta-emblem-256.png" />
+
+    <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="VERDAMT" />
     <meta property="og:title" content="ZERTA — Offline-First Rust Security Cockpit Terminal" />
@@ -25,6 +39,8 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="ZERTA v0.1.11 — Offline-First Rust Security Cockpit by VERDAMT" />
+
+    <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="ZERTA — Offline-First Rust Security Cockpit Terminal" />
     <meta
@@ -32,6 +48,63 @@
       content="Single native Rust binary: 5 PTY tabs, Inspector Rail, 3D WGSL globe, 9 crates with 0 unsafe code, 149 passing tests, and 0 listening network ports."
     />
     <meta name="twitter:image" content="https://verdamt.github.io/Zerta/assets/og-zerta-v1.png" />
+
+    <!-- Schema.org JSON-LD -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Person",
+            "@id": "https://verdamt.github.io/#samasta-baskara",
+            "name": "Samasta Baskara",
+            "alternateName": ["Samasta-Baskara", "Verdamt"],
+            "url": "https://verdamt.github.io/",
+            "mainEntityOfPage": "https://verdamt.github.io/",
+            "jobTitle": "Security Engineer & Systems Developer",
+            "description": "Founder of VERDAMT (Personal Open-Source Labs) and creator of ZERTA and Antares.",
+            "sameAs": [
+              "https://github.com/Verdamt",
+              "https://github.com/Verdamt/Zerta",
+              "https://github.com/Verdamt/Antares",
+              "https://verdamt.github.io/",
+              "https://verdamt.github.io/Zerta/"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://verdamt.github.io/Zerta/#website",
+            "name": "ZERTA",
+            "alternateName": ["ZERTA by Samasta Baskara", "VERDAMT ZERTA"],
+            "url": "https://verdamt.github.io/Zerta/",
+            "author": { "@id": "https://verdamt.github.io/#samasta-baskara" },
+            "publisher": { "@id": "https://verdamt.github.io/#samasta-baskara" }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://verdamt.github.io/Zerta/#software",
+            "name": "ZERTA",
+            "alternateName": "ZERTA v0.1.11",
+            "softwareVersion": "0.1.11",
+            "url": "https://verdamt.github.io/Zerta/",
+            "image": "https://verdamt.github.io/Zerta/assets/og-zerta-v1.png",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Linux",
+            "programmingLanguage": ["Rust", "WGSL"],
+            "license": "https://www.gnu.org/licenses/gpl-3.0.en.html",
+            "codeRepository": "https://github.com/Verdamt/Zerta",
+            "description": "Offline-first Rust-native security cockpit terminal workstation by Samasta Baskara: 5 in-process PTY tabs, collapsible Inspector Rail, on-demand 3D WGSL globe (3,937 tiles), 9 crates with forbid(unsafe_code), 149/149 passing tests, and zero listening network ports.",
+            "author": { "@id": "https://verdamt.github.io/#samasta-baskara" },
+            "creator": { "@id": "https://verdamt.github.io/#samasta-baskara" },
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          }
+        ]
+      }
+    </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -65,6 +138,23 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 760px; margin: 4rem auto; padding: 0 1.5rem; font-family: sans-serif; line-height: 1.65;">
+        <h1>ZERTA v0.1.11 — VERDAMT</h1>
+        <p>
+          Created by <a rel="author" href="https://github.com/Verdamt">Samasta Baskara</a> (<a href="https://verdamt.github.io/">VERDAMT</a>) —
+          Offline-first Rust-native security cockpit terminal workstation featuring 5 in-process PTY tabs,
+          collapsible Inspector Rail (system telemetry, on-demand 3D WGSL globe, CWD filesystem explorer,
+          security radar), 9 workspace crates with <code>#![forbid(unsafe_code)]</code>, 149/149 passing tests,
+          and zero listening network ports.
+        </p>
+        <p>
+          Official repository:
+          <a href="https://github.com/Verdamt/Zerta">github.com/Verdamt/Zerta</a> ·
+          Portal: <a href="https://verdamt.github.io/">verdamt.github.io</a>
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

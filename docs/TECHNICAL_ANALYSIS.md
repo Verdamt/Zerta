@@ -1,6 +1,9 @@
 # ZERTA — Technical Analysis of Reference Implementation (eDEX-UI v2.2.8)
 
-**Document Status:** Initial Baseline (Phase 2 — Research)  
+> [!NOTE]
+> **Historical Phase 2 Reference Baseline:** This document records the original reverse-engineering analysis of archived upstream `eDEX-UI v2.2.8` prior to ZERTA's implementation. For ZERTA's current `v0.1.11` **VERDAMT Obsidian** architecture (9 workspace crates, 5 curated themes, `Command`/`Zen` layouts + Inspector Rail, virtual keyboard removed in `v0.1.3`), see [`docs/RUST_ARCHITECTURE.md`](RUST_ARCHITECTURE.md), [`docs/USER_GUIDE.md`](USER_GUIDE.md), and [`CHANGELOG.md`](../CHANGELOG.md).
+
+**Document Status:** Historical Baseline (Phase 2 — Upstream Research)  
 **Reference Repository:** `https://github.com/GitSquared/edex-ui.git`  
 **Inspected Commit / Tag:** `04a00c4` (`v2.2.8-2-g04a00c4`, repository archived October 18, 2021)  
 **Reference License:** GNU General Public License v3.0 (`GPL-3.0`)  

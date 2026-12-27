@@ -41,10 +41,8 @@ ZERTA is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [
   - **Composer**: IceWolf (contributed to eDEX-UI v2.1+ under GPL-3.0)
   - **License**: GNU General Public License v3.0 (GPL-3.0)
 
-### Virtual Keyboard Layouts & Boot Log (Bundled in `assets/kb_layouts/` & `assets/misc/`)
-- **19 Multi-Language Keyboard Layouts** (`da-DK`, `de-DE`, `en-COLEMAK`, `en-DVORAK`, `en-GB`, `en-NORMAN`, `en-US`, `en-WORKMAN` [repaired], `es-ES`, `es-LAT`, `fr-BEPO`, `fr-FR`, `hu-HU`, `it-IT`, `nl-BE`, `pt-BR`, `sv-SE`, `tr-TR-F`, `tr-TR-Q`) & **Rebranded ZERTA Boot Log** (`assets/misc/boot_log.txt`)
-  - **Origin**: Derived from eDEX-UI v2.2.8 (Copyright © 2017–2021 Gabriel "Squared" Saillard), rebranded strictly for ZERTA
-  - **License**: GNU General Public License v3.0 (GPL-3.0)
+### Removed Legacy Assets (`v0.1.3` / `v0.1.7`)
+- The 19 virtual keyboard layouts (`assets/kb_layouts/`) and 85-line scrolling boot log (`assets/misc/boot_log.txt`), originally derived under GPL-3.0 from eDEX-UI v2.2.8 (Copyright © 2017–2021 Gabriel "Squared" Saillard), were permanently removed in `v0.1.3` and `v0.1.7` and are no longer bundled in `v0.1.11`.
 
 ### File Icons (Bundled in `assets/icons/file-icons.json` & `file-icons-rules.json`)
 - **1,664 SVG File Icons & 1,834 Compiled Matcher Rules**

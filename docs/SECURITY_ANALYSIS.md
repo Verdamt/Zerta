@@ -1,6 +1,6 @@
 # ZERTA — Security Audit of Reference Implementation & Security Architecture
 
-**Document Status:** Initial Baseline (Phase 2/3 — Security Audit & Threat Model)  
+**Document Status:** Phase 2/3 Reference Audit · Controls Updated through `v0.1.11` (9 Workspace Crates)  
 **Audited Baseline:** `edex-ui-reference` (`v2.2.8`, commit `04a00c4`)  
 **Target Standard:** Defense-in-depth native Rust desktop security with zero unauthenticated network listeners, zero HTML/script injection surfaces, strict input/process boundaries, and verifiable auditability.
 
@@ -56,38 +56,39 @@ Direct source-code inspection of `edex-ui-reference/src/` uncovered **10 concret
 
 ### 3.2 Safe Input, Filename & Terminal Handling
 - **Elimination of XSS / Script Injection by Construction**: Native `egui` renders plain UTF-8 strings directly to GPU glyph quads — there is no DOM, no HTML parser, no JS runtime, and no `eval`.
-- **Safe POSIX Shell Quoting (`shell_quote_posix`)**:
-  - When clicking a directory in CWD-tracking mode or inserting a file path (`Shift+Click` / FuzzyFinder), paths are escaped using strict POSIX single-quoting: wrap in `'...'` and replace every internal `'` with `'\''`.
-  - Control characters (`\r`, `\n`, `\x00`, `\x1b`) inside filenames are rejected or stripped before writing to PTY so a filename containing a newline cannot smuggle a second shell command!
-  - Directory navigation sends `cd -- '<escaped_path>'\r` (using `--` so filenames starting with `-` cannot inject `cd` flags!).
-- **Terminal Escape Sequence Hardening**:
-  - `alacritty_terminal` disables dangerous legacy terminal queries/writes (e.g., no unrestricted OSC 52 clipboard read, no automatic external URL launching without explicit user click + scheme allowlist `http://`/`https://` only).
+- **Safe POSIX & `fish` Shell Quoting (`zerta-security::shell`)**:
+  - When clicking a directory in CWD-tracking mode or inserting a file path (`Shift+Click` / FuzzyFinder), paths are escaped according to the active shell dialect (`ShellDialect::Posix` single-quoting `'...'` with `'\''`, `ShellDialect::Fish` escaping `\` and `'`, or fail-closed `ShellDialect::Unsupported`).
+  - Control characters (`\r`, `\n`, `\x00`, `\x1b`) inside filenames are rejected before writing to PTY so a filename containing a newline cannot smuggle a second shell command.
+  - Directory navigation sends `cd -- '<escaped_path>'\r` only when a supported shell is in the foreground and the cursor line passes the fail-closed pending-input guard (`is_safe_for_shell_cd`); otherwise folders open detached in the explorer with a notice.
+- **Terminal Escape Sequence & Paste Hardening**:
+  - Strict character-allowlist bracketed-paste sanitization strips nested end markers (fixed-point), `ESC`, 8-bit C1 CSI (`U+009B`), `NUL`, and disallowed C0/C1 control characters.
+  - `alacritty_terminal` disables unrestricted OSC 52 clipboard reads (copy-only) and never launches external URLs automatically; safe `rustix::process::kill_process_group` terminates grandchild processes on tab close.
 - **Direct `/proc` Inspection (No Subprocess Shells)**:
   - Linux CWD tracking uses `std::fs::read_link(format!("/proc/{pid}/cwd"))`.
   - Foreground process name reads `/proc/{pid}/stat` (field 8 `tpgid`) and `/proc/{tpgid}/comm` directly in Rust.
 
 ### 3.3 Filesystem & Viewer Guardrails
-- **Strict File Validation before Reading**:
-  - `metadata.file_type().is_file()` (or bounded symlink resolution with loop protection) — never blocks on FIFOs, named pipes, or `/dev/*` character devices.
-  - Hard configurable size caps before buffering into memory (default: **10 MB** for built-in text editor, **50 MB** for image viewer, **100 MB** for PDF reader).
-  - Text editor checks for binary / invalid UTF-8 cleanly instead of corrupting files; saves atomically (`write temp in same dir` → `fsync` → `rename`) with permission preservation.
-  - External open (`Ctrl+Click`) uses OS launcher (`xdg-open` invoked directly with `--` + validated path, never via shell) and prompts confirmation for executable binaries/scripts (`.sh`, `.desktop`, ELF `+x`).
+- **TOCTOU-Bounded File Validation before Reading (`read_validated_bytes`)**:
+  - Re-validates `File::metadata().is_file()` on the opened descriptor and enforces bounded reads via `Read::take(max_bytes + 1)` — rejecting FIFOs, named pipes, `/dev/*` nodes, symlink cycles, and concurrent file-growth races.
+  - Explicit size & decoder anti-bomb caps: **10 MiB** text editor (`DEFAULT_MAX_TEXT_EDIT_BYTES`), **50 MiB** image file / **64 MiB** decode alloc / `16384×16384` max dims / **2 MiB** SVG (`<!ENTITY`/`<!DOCTYPE` rejected), **100 MiB** PDF / `2,000` max pages / `4096×4096` render cap, **512 MiB** audio stream, and **`10,000`** directory entry cap (`MAX_DIRECTORY_ENTRIES`) with honest truncation notice.
+  - Text editor checks for binary / invalid UTF-8 cleanly, prompts before discarding unsaved edits, and saves atomically (`0o600` temp file + permission preservation + `sync_all()` + `rename()` + Unix parent-dir `sync_all()`).
+  - External open (`Ctrl+Click`) invokes `xdg-open` directly (never via shell) and blocks executable binaries/scripts (`.sh`, `.desktop`, ELF `+x`) and FIFOs.
 
 ### 3.4 Network Privacy & Outbound Controls (Approved Strict Offline-First Defaults)
 - **Strict Offline-First `PrivacyPolicy` Defaults**:
   - `allow_ping_probe = false` (no outbound TCP probe to `1.1.1.1:80` unless user explicitly opts in).
-  - `allow_external_ip_lookup = false` (no third-party IP echo requests; `Netstat` displays local interface IPv4 until user opts in).
-  - `allow_update_check = false` (never phones home to GitHub unless user enables it; strictly validates `https://` release URLs).
-  - `geoip_db_path = None` (only loads user-provided local `.mmdb` databases; **never automatically downloads GeoIP databases or external assets**).
-- **User Transparency**: Every enabled external network capability exposes a machine-readable `NetworkActivityDescriptor` (endpoint, protocol, cadence, purpose) surfaced directly in ZERTA's Settings UI and status indicators.
-- All outbound HTTPS (when opted in) uses `rustls` with standard WebPKI certificate validation and strict connect/read timeouts (5s).
+  - `allow_external_ip_lookup = false` (no third-party IP echo requests; `Netstat` displays local interface IPv4 until user opts in; opt-in lookup caps responses at `16 KiB`).
+  - `allow_update_check = false` (never phones home to GitHub unless user enables it; opt-in check uses rate-limit-free `HEAD https://github.com/Verdamt/Zerta/releases/latest` with strict `github.com` HTTPS redirect host validation).
+  - `geoip_db_path = None` (only loads user-provided local `.mmdb` databases up to `256 MiB`; **never automatically downloads GeoIP databases or external assets**).
+- **User Transparency**: Every enabled external network capability exposes a machine-readable `NetworkActivityDescriptor` (endpoint, protocol, cadence, purpose) surfaced directly in ZERTA's Settings modal (`Ctrl+Shift+S`) and `zerta --print-privacy-report`.
+- All outbound HTTPS (when opted in) uses `rustls` + `tokio-rustls` with OS root certificates cached once (`OnceLock` + `spawn_blocking`) and strict connect/read timeouts.
 
 ### 3.5 Memory Safety, Unsafe Policy & Dependency Auditing
-- **Workspace Lint Policy**: `#![forbid(unsafe_code)]` at the crate root of all ZERTA workspace crates (`core`, `ui`, `terminal`, `system_monitor`, `network_monitor`, `filesystem`, `keyboard`, `configuration`, `security`, `app`). If a platform-specific Linux ioctl/flock ever requires `unsafe`, it must use a vetted safe wrapper crate (`rustix`, `fs2`, `nix`) rather than ad-hoc `unsafe` blocks.
-- **Supply Chain Hygiene**:
-  - Reproducible `Cargo.lock` committed to Git.
-  - Automated `cargo audit` (RustSec Advisory DB) and `cargo deny check` (license, ban, source, and advisory policy) run in CI and before every release.
-- **Secure Logging & Password Mode**:
-  - Structured `tracing` logging with configurable level (`RUST_LOG`), written to user-only `0600` log file (`~/.local/share/zerta/logs/`).
-  - Never logs keystrokes, PTY stdin/stdout bytes, clipboard contents, or environment variable values (`AWS_*`, `*_TOKEN`, `*_KEY`, `PASSWORD`, etc.).
-  - Password Mode (`Ctrl+Shift+P`) disables visual key state, keystroke SFX, and stdout SFX consistently across both physical and virtual keyboard input.
+- **Workspace Lint Policy**: `#![forbid(unsafe_code)]` at the crate root of all **9 ZERTA workspace crates** (`app`, `core`, `ui`, `terminal`, `system_monitor`, `network_monitor`, `filesystem`, `configuration`, `security`; `crates/keyboard` was permanently removed in `v0.1.3`). Platform-specific OS operations use vetted safe abstractions (`std::fs::File::try_lock()`, `rustix::process::kill_process_group`) with `0` `unsafe` blocks in workspace code.
+- **Supply Chain & Fuzzing Hygiene**:
+  - Reproducible `Cargo.lock` committed to Git, SHA-pinned GitHub Actions, separated build vs release-publish workflow permissions, and automated `cargo audit` + `cargo deny check`.
+  - Deterministic zero-unsafe fuzz harness (`crates/app/examples/ansi_fuzz.rs`, 5,000-iteration smoke in `cargo test` + 1,000,000-iteration CI workflow `.github/workflows/fuzz.yml`) alongside adversarial security tests in `crates/app/tests/security_policy.rs`.
+- **Best-Effort Secret Redaction & Password Audio Mask Mode**:
+  - `zerta_security::redact_text()` scrubs common secret formats (`Bearer`/`Basic`, JWT, PEM private keys, `ghp_`, `github_pat_`, `sk-`, `AKIA`, `xoxb-`, CLI secret flags, URL credentials, and `KEY=VALUE` pairs) before emitting stderr logs, panic reports, or GUI diagnostic notices (explicitly documented as best-effort).
+  - Never logs keystrokes, PTY stdin/stdout bytes, or clipboard contents.
+  - **Password Audio Mask Mode (`Ctrl+Shift+M`)** mutes terminal keystroke and stdout SFX when typing sensitive input.

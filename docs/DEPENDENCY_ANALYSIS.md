@@ -1,6 +1,6 @@
 # ZERTA — Dependency, Asset & Licensing Analysis
 
-**Document Status:** Updated through Phase 7 (Filesystem, Virtual Keyboard, Viewers, Boot Choreography & Optional Native Audio Verified)  
+**Document Status:** Updated for `v0.1.11` (9 Workspace Crates; `crates/keyboard` removed in `v0.1.3`, empty `video` stub removed in `v0.1.7`)  
 **ZERTA License Obligation:** GNU General Public License v3.0 (`GPL-3.0`), preserving original copyright and attribution notices for all derivative/reused components from eDEX-UI.
 
 ---
@@ -39,7 +39,7 @@ Per Prompt Section 5 and Section 10, every bundled asset category in `edex-ui-re
 
 | Asset Category | Files in Reference | Inspected License / Copyright | Legal Reuse Status for ZERTA |
 |---|---|---|---|
-| **Core Source & Themes / KB Layouts / Boot Log** | `src/assets/themes/*.json` (21), `kb_layouts/*.json` (19), `boot_log.txt` | **GPL-3.0** — Copyright © 2017–2021 Gabriel "Squared" Saillard | **Allowed under GPL-3.0** with copyright notice & modification notice preserved (ZERTA rebranded) |
+| **Core Source & Themes / KB Layouts / Boot Log** | `src/assets/themes/*.json` (21), `kb_layouts/*.json` (19), `boot_log.txt` | **GPL-3.0** — Copyright © 2017–2021 Gabriel "Squared" Saillard | **Historical audit:** Allowed under GPL-3.0 with copyright/modification notices. In `v0.1.3` / `v0.1.7`, ZERTA permanently removed `kb_layouts/` and `boot_log.txt` and replaced the 21 legacy themes with 5 curated VERDAMT Obsidian themes. |
 | **Audio Sound Effects** | `src/assets/audio/*.wav` (13 files, 2.1 MB total) | **GPL-3.0** (in repository; composed by IceWolf for eDEX-UI v2.1+) | **Allowed under GPL-3.0** with attribution to IceWolf & Gabriel Saillard preserved |
 | **Terminal Fonts (`fira_mono`, `fira_code`)** | `fira_mono.woff2` (`FuraMono NF` v3.111), `fira_code.woff2` (v1.207) | **SIL Open Font License 1.1 (OFL-1.1)** — Mozilla Foundation, Telefonica S.A., Carrois Corporate, Nikita Prokopov | **Allowed** — redistribute original `.ttf`/`.otf` (note: `egui` loads `.ttf`/`.otf`, not `.woff2`, so we use official OFL `.ttf` releases or decompress OFL woff2 with OFL license preserved) |
 | **UI Display Fonts (`united_sans_light`, `united_sans_medium`)** | `united_sans_light.woff2`, `united_sans_medium.woff2` | **PROPRIETARY / COMMERCIAL** — `Copyright 2006 House Industries / Brand Design Co., Inc. All Rights Reserved.` (Tal Leming, `houseindustries.com/license`) | **DO NOT REDISTRIBUTE!** Replaced as approved with **Saira** (`Saira Medium` / `Saira Light`, **SIL OFL-1.1**), retaining **Fira Code** & **Fira Mono** (SIL OFL-1.1) for terminals and allowing user-installed custom fonts in `~/.config/zerta/fonts/`. |
@@ -58,7 +58,7 @@ All selected crates use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`
 | **GUI Framework** | `eframe 0.38.1`, `egui 0.38.1` (`default-features = false`, `wgpu`/`wayland`/`x11`/`clipboard`) | Desktop window, immediate-mode vector HUD, slanted tabs, modals | MIT / Apache-2.0 | Verified live on Linux Wayland via automatic OpenGL fallback (`[Gl]`) |
 | **GPU / 3D Rendering** | `wgpu 30.0.2`, `egui-wgpu 0.38.1`, `glam 0.34.4`, `bytemuck 1.25.2` | Native GPU UI rendering & 3D WGSL ENCOM Globe shader (3,937 tiles, 15,745 triangles) | MIT / Apache-2.0 | Configured with `wgpu::Backends::PRIMARY \| wgpu::Backends::GL` (auto-selects hardware GL over software `llvmpipe` on legacy GPUs) |
 | **Async Runtime** | `tokio 1.55.0` (`rt-multi-thread`, `net`, `time`, `sync`, `io-util`) | Telemetry collectors, async TCP ping, TLS external IP probe, FS watcher bridge | MIT | Bounded worker threads (`1..=4`) |
-| **Terminal PTY** | `portable-pty 0.9.0` | Native in-process PTY allocation, `TIOCSWINSZ` resize, `tcgetpgrp` leader lookup | MIT | Zero localhost WebSockets; verified clean in `cargo deny` & `cargo audit` |
+| **Terminal PTY** | `portable-pty 0.9`, `rustix 1.1` (`process`) | Native in-process PTY allocation, `TIOCSWINSZ` resize, `tcgetpgrp` leader lookup, and safe process-group teardown | MIT / Apache-2.0 | Zero localhost WebSockets; `#![forbid(unsafe_code)]`; verified clean in `cargo deny` & `cargo audit` |
 | **Terminal Emulator** | `alacritty_terminal 0.26.0` (`vte 0.15.0`) | Full VT100/xterm-256color/truecolor/alt-screen/1,500-line scrollback/selection/mouse modes | Apache-2.0 | Decoupled from Alacritty's renderer; paired with ZERTA's hybrid `egui` cell renderer |
 | **System Monitoring** | `sysinfo 0.40.5` | Cross-platform CPU, RAM, swap, disks, processes, components | MIT | Augmented with direct Linux `/proc` & `/sys` helpers (DMI, battery, GPU DRM/hwmon, `cpufreq`, `tpgid`) |
 | **Network & GeoIP** | `maxminddb 0.34.0`, `tokio-rustls 0.26.6`, `rustls 0.23.49` (`ring 0.17.14`), `rustls-native-certs 0.8.5`, `rustls-pki-types 1.16.0` | Local `.mmdb` GeoIP lookup; strictly opt-in HTTPS external IP lookup | ISC / MIT / Apache-2.0 | Direct `tokio-rustls` + `ring` avoids `reqwest`/`aws-lc-sys` (no CMake build, no `MIT-0`, no system `libssl-dev`) |
@@ -70,23 +70,22 @@ All selected crates use permissive licenses (`MIT`, `Apache-2.0`, `BSD-3-Clause`
 | **Concurrency & Sync** | `parking_lot`, `std::fs::File::try_lock`, `jiff 1.1.1`, `thiserror` | Fast mutexes, zero-dep single-instance lock (Rust 1.89+ stdlib, replaces `fs2`), local/RFC 3339 time (`jiff` replaces unmaintained `chrono` per `RUSTSEC-2026-0543`), errors | MIT / Apache-2.0 / Unlicense | Minimal overhead; clipboard provided via `eframe` `clipboard` feature |
 | **Logging** | `tracing`, `tracing-subscriber` | Structured, secret-redacted logging | MIT | File + stderr output |
 
-### 3.1 Approved Optional Feature Flags (Audio & Video)
+### 3.1 Optional Feature Flags (Audio & Media)
 1. **Optional `"audio"` Cargo Feature (Disabled by Default)**:
-   - Audio playback (`rodio` + `symphonia`) is wired behind an optional Cargo feature `audio` (off by default during initial development) with a trait-based `AudioBackend` (`NullAudioBackend` default, ready for native activation).
-   - **Optional Linux Host Dependency**: Building with `--features audio` on Linux requires `libasound2-dev` (ALSA development headers) for `cpal`/`rodio`. Never installed automatically without explicit user approval.
+   - Audio playback (`rodio` + `symphonia`) is wired behind an optional Cargo feature `audio` with a trait-based `AudioBackend` (`NullAudioBackend` default).
+   - **Optional Linux Build Dependency**: Building with `--features audio` on Linux requires `libasound2-dev` (or `alsa-lib-devel` / `alsa-lib`) and `pkg-config` for `cpal`/`rodio`.
 2. **Media & Video Playback (`MediaPlayer` Modal)**:
-   - Native in-app **Image Viewer**, **Text Editor**, **Audio Player** (via `audio` feature), and **PDF Reader** (`hayro` pure-Rust renderer, evaluated against feature requirements).
-   - **Video Playback**: Default build provides a clean video file preview + one-click option to open in the system's external media player (safe `xdg-open` invocation). Embedded video decoding uses an optional `video` Cargo feature (GStreamer/FFmpeg) and is never mandatory for core ZERTA builds.
+   - Native in-app **Image Viewer**, **Text Editor**, **Audio Player** (`--features audio`), and **PDF Reader** (`hayro` pure-Rust renderer).
+   - **Video Playback**: Provides a clean metadata preview + one-click safe external OS media player launcher (`xdg-open`). The empty `video` Cargo feature stub was removed in `v0.1.7` (`MediaConfig::enable_embedded_video` remains a reserved config compatibility flag).
 
 ---
 
-## 4. Host Toolchain & System Library Status
+## 4. Linux Build & Runtime Prerequisites
 
-| Tool / Library | Status | Needed For |
+| Tool / Library | Requirement | Needed For |
 |---|---|---|
-| `git 2.43.0`, `rustc 1.100.0`, `cargo 1.100.0`, `gcc`, `pkg-config` | **Installed** | Core Rust compilation + bundled `rusqlite` |
-| `wayland-*`, `x11`, `xcb`, `gl`, `egl`, `glesv2`, `vulkan`, `xkbcommon`, `fontconfig`, `freetype2` | **Installed** | `eframe` / `egui` / `wgpu` / `winit` desktop window & GPU rendering |
-| `rustup component clippy` & `rustfmt` | **Installed (Phase 3)** | Linting & formatting CI checks |
-| `cargo-audit` & `cargo-deny` | **Installed (Phase 3)** | Dependency CVE & license auditing |
-| `libasound2-dev` (ALSA headers) | **Installed (1.2.11)** | Enables optional Linux builds with `--features audio` (`rodio`/`cpal`); default build stays zero-ALSA |
-| `libgstreamer1.0-dev` / FFmpeg dev | **Optional — Not Installed** | Required only when compiling Linux builds with optional `--features video` |
+| Rust toolchain (`rustc`, `cargo`, `rustfmt`, `clippy`) | `>= 1.95` (edition 2021) | Core workspace build, formatting, and strict lints |
+| C linker toolchain (`gcc` / `clang`, `pkg-config`) | Required for source builds | Linking and bundled `rusqlite` SQLite 3 compilation |
+| Wayland / X11 / GPU runtime (`wayland`, `x11`, `libxkbcommon-x11`, Mesa OpenGL / Vulkan) | Desktop runtime | `eframe` / `egui` / `wgpu` windowing & GPU rendering |
+| `cargo-audit` & `cargo-deny` | Recommended for CI / PRs | Dependency RustSec CVE & license/source auditing |
+| `libasound2-dev` (`alsa-lib-devel` / `alsa-lib`) | Optional | Enables native ALSA SFX & audio playback (`--features audio`) |

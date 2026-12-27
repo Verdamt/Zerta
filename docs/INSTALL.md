@@ -129,6 +129,11 @@ cargo build --release --features audio \
   -j 1 --bin zerta
 ```
 
+### Build Local Linux Release Bundles (`.deb`, `.tar.gz`, `AppDir`, `SHA256SUMS.txt`)
+```bash
+./packaging/build-release.sh
+```
+
 ---
 
 ## 6. Post-Install Verification

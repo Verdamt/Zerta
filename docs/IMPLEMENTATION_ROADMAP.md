@@ -1,11 +1,14 @@
-# ZERTA — Implementation Roadmap (Phases 1–9)
+# ZERTA — Implementation Roadmap (Phases 1–9 & `0.1.x` Consolidation)
 
-**Document Status:** Complete — All Phases 1–9 Delivered (`v0.1.0` Release Tagged)  
+**Document Status:** Phases 1–9 Delivered (`v0.1.0`) · `0.1.x` Consolidation Complete (`v0.1.11`, 9 Crates, 149/149 Tests)  
 **Methodology:** Incremental, compilation-checked, visually and functionally verified phases. No phase advances until its exit criteria pass on real hardware.
+
+> [!NOTE]
+> **Post-Phase 9 Evolution (`v0.1.1` → `v0.1.11`):** The table below preserves the historical Phases 1–9 (`v0.1.0`) delivery ledger verbatim. After `v0.1.0`, `v0.1.3` (Phase 3A) introduced the **VERDAMT Obsidian** redesign (consolidating to **9 workspace crates** by removing `crates/keyboard`, **5 curated themes**, `Command` + `Zen` layouts, collapsible Inspector Rail, `Ctrl+Shift+P` Command Palette, and sub-second intro), and `v0.1.4`–`v0.1.11` completed security hardening, `< 1 ms` DRM/Vulkan pre-probe, Linux packaging (`.deb`, `.AppImage`, `.tar.gz`, AUR templates), windowed-first defaults, modern PTY fidelity (`OSC 4/10/11/12`, `CSI 14t`, `DECSET 1004`, wavy `undercurl`), and **149/149** workspace tests (+12 audio, 1M CI fuzz). See [`CHANGELOG.md`](../CHANGELOG.md) and [`docs/migration-0.2.0.md`](migration-0.2.0.md) for the upcoming `0.2.x` roadmap.
 
 ---
 
-## Overview & Current Status
+## Historical Phase 1–9 Ledger (`v0.1.0` Milestone)
 
 | Phase | Name | Status | Primary Milestone |
 |---|---|---|---|

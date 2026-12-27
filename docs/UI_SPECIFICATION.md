@@ -1,6 +1,9 @@
 # ZERTA — Visual & UI Specification (Pixel-Level Blueprint)
 
-**Document Status:** Initial Baseline (Phase 2 — Visual Reverse Engineering)  
+> [!NOTE]
+> **Historical Phase 2 Reference Baseline:** This pixel-level specification documents the original Phase 2 reverse-engineering of eDEX-UI v2.2.8's CSS/layout/theme geometry (including its 21 themes, 6 layout presets, and virtual keyboard). Starting in `v0.1.3` through **`v0.1.11`**, ZERTA transitioned to the **VERDAMT Obsidian** HUD (`Command` + `Zen` layouts, collapsible Inspector Rail `SYS | GLOBE | FILES | RADAR`, 5 curated themes, sub-second emblem calibration intro, windowed-first native titlebar, and zero virtual keyboard). See [`docs/RUST_ARCHITECTURE.md`](RUST_ARCHITECTURE.md), [`docs/USER_GUIDE.md`](USER_GUIDE.md), and [`CHANGELOG.md`](../CHANGELOG.md) for current `v0.1.11` UI behavior.
+
+**Document Status:** Historical Baseline (Phase 2 — Upstream Visual Blueprint)  
 **Sources Verified:** All 20 stylesheets in `edex-ui-reference/src/assets/css/`, all 21 themes in `src/assets/themes/`, `src/assets/vendor/encom-globe.js` shaders, and official screenshots (`screenshot_default.png`, `screenshot_blade.png`, `screenshot_disrupted.png`, `screenshot_horizon.png`).
 
 ---

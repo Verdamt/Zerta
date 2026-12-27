@@ -1,5 +1,8 @@
 # ZERTA — Phase 8 Verification, Visual Parity & Security Audit Report
 
+> [!NOTE]
+> **Historical Phase 8 (`v0.1.0`) Baseline Audit Snapshot:** This report preserves the original `2026-12-22` Phase 8 eDEX-UI parity audit (10 crates, 107 tests, 21 legacy themes, 19 virtual keyboard layouts). Starting in `v0.1.3` (Phase 3A) through **`v0.1.11`**, ZERTA evolved to the **VERDAMT Obsidian** architecture: **9 workspace crates** (`crates/keyboard` permanently removed), **5 curated themes**, `Command` & `Zen` layouts with collapsible Inspector Rail (`SYS | GLOBE | FILES | RADAR`), `Ctrl+Shift+P` Command Palette, windowed-first defaults, **149/149** passing workspace tests (+12 `--features audio`), and 1M-iteration CI ANSI fuzzing. See [`CHANGELOG.md`](../CHANGELOG.md) and [`docs/RUST_ARCHITECTURE.md`](RUST_ARCHITECTURE.md) for current `v0.1.11` specs.
+
 **Audit Date:** 2026-12-22  
 **Audited Revision:** Phase 7 (`3feea94`) + Phase 8 Security Audit & Benchmark Suite  
 **Reference Baseline:** `edex-ui-reference` (`v2.2.8`, commit `04a00c4`)

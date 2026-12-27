@@ -74,8 +74,8 @@ zerta [OPTIONS]
 
 | Flag | Description |
 |---|---|
-| `--windowed` | Launch in windowed mode instead of fullscreen (`F11` toggles fullscreen) |
-| `--nointro` | Skip the 85-line ZERTA boot log and title glitch sequence |
+| `--windowed` | Force windowed mode even if config or saved state requests fullscreen (since `v0.1.10`, fresh installs already launch in a resizable desktop window with native OS titlebar; bare `F11` and Top Bar `FS`/`WIN` toggle fullscreen) |
+| `--nointro` | Skip the sub-second (`< 0.9s`) VERDAMT Obsidian emblem calibration intro |
 | `--nocursor` | Hide the mouse cursor inside the ZERTA HUD |
 | `--theme <NAME>` | Override active theme for this session (e.g., `--theme nord-slate`, `--theme crimson-watch`) |
 | `--renderer <BACKEND>` | Override `wgpu` backend: `auto` (default), `vulkan`, or `opengl` |
@@ -85,7 +85,12 @@ zerta [OPTIONS]
 | `--version` / `--help` | Print version or usage summary |
 
 ### Fast GPU Auto-Selection (`--renderer auto`)
-Starting in `v0.1.5`, `--renderer auto` runs a sub-millisecond (`< 1 ms`) Linux DRM PCI & Vulkan ICD pre-probe and caches the resolved auto backend in `~/.local/share/zerta/state.db` keyed by GPU + kernel fingerprint. Legacy pre-Skylake Intel integrated GPUs and hosts without hardware Vulkan ICDs skip Vulkan/`llvmpipe` probing automatically and jump straight to OpenGL. Explicit `--renderer opengl` or `--renderer vulkan` flags (or `renderer = "opengl"` / `"vulkan"` in `~/.config/zerta/config.toml`) always override auto-detection.
+Starting in `v0.1.5`, `--renderer auto` runs a sub-millisecond (`< 1 ms`) Linux DRM PCI & Vulkan ICD pre-probe and caches the resolved auto backend in `~/.local/share/zerta/state.db` keyed by GPU + kernel fingerprint. Older integrated GPUs and hosts without hardware Vulkan ICDs skip Vulkan/`llvmpipe` probing automatically and jump straight to OpenGL. Explicit `--renderer opengl` or `--renderer vulkan` flags (or `renderer = "opengl"` / `"vulkan"` in `~/.config/zerta/config.toml`) always override auto-detection.
+
+### Window Management & Terminal Fidelity (`v0.1.10`–`v0.1.11`)
+- **Windowed-first desktop defaults:** Fresh installs open as a normal resizable window with native OS decorations (`force_fullscreen = false`, `allow_windowed = true`). Bare **`F11`** (never `Shift+F11` / `Ctrl+F11`, which pass cleanly to the PTY), the Top Tactical Bar **`FS`/`WIN`** and **`_`** (Minimize) pills, and the `Ctrl+Shift+P` Command Palette control fullscreen/windowed and minimize states cleanly on Wayland and X11.
+- **Modern TUI & AI CLI compatibility:** Deferred lock-safe PTY replies answer live **OSC 4/10/11/12** theme palette queries, **CSI 14t** pixel geometry queries, and **DECSET 1004** focus notifications, alongside wavy **`undercurl`** rendering, shifted `Alt`/`Ctrl` punctuation, and modal-isolated shortcuts.
+- **Selective telemetry overhead:** Linux `/proc/<pid>/smaps_rollup` PSS probing runs only when the `SYS` rail tab or `Active Processes` modal is visible (0 scans when hidden or in `Zen` mode), network peer scans & repaints gate to visible network panels, and the 3D WGSL Globe pauses GPU redraws off-tab.
 
 ---
 
@@ -140,7 +145,7 @@ Existing `shortcuts.toml` files from older releases are migrated conflict-safely
 | `Ctrl+Shift+T` | Open Theme & Layout Switcher modal |
 | `Ctrl+Shift+S` | Open Settings / Network Privacy & Activity modal |
 | `Ctrl+Shift+K` | Open Shortcuts modal |
-| `F11` | Toggle Fullscreen / Windowed mode |
+| `F11` (bare) | Toggle Fullscreen / Windowed mode (also via Top Bar `FS`/`WIN` & `_` Minimize pills; modified `F11` chords pass to the PTY) |
 
 ---
 

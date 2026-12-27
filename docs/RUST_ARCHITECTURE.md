@@ -1,52 +1,48 @@
 # ZERTA — Rust-Native Software Architecture
 
-**Document Status:** Initial Baseline (Phase 3 — Architecture)  
+**Document Status:** Updated for `v0.1.11` (9-Crate Workspace; originally authored in Phase 3)  
 **Target Product:** **ZERTA** (binary: `zerta`, window title: `ZERTA`)  
-**Implementation Language:** 100% Native Rust (zero Electron, Node.js, JS/TS, or WebView)
+**Implementation Language:** 100% Native Rust `>= 1.95` (zero Electron, Node.js, JS/TS, or WebView)
 
 ---
 
 ## 1. Architectural Principles
 
 1. **Single-Process Native Efficiency**: One statically coordinated Rust binary containing the GPU UI thread, async background Tokio runtime, and direct OS PTY sessions — eliminating Electron's multi-process Chromium + Node cluster + loopback WebSocket architecture.
-2. **Strict Separation of Concerns**: Modular Cargo workspace with 10 focused crates and an acyclic dependency graph; domain crates (`terminal`, `system_monitor`, `network_monitor`, `filesystem`, `keyboard`, `configuration`, `security`) have **zero GUI framework dependencies** so they can be compiled, unit-tested, and benchmarked headlessly.
-3. **Security by Construction**: No local network sockets for terminal I/O, no HTML/CSS injection surface, strict shell-escaping and path-boundary enforcement via `zerta-security`, opt-in outbound telemetry, and `#![forbid(unsafe_code)]` across workspace crates (with any unavoidable OS FFI isolated and audited).
-4. **Hardware-Realistic Rendering**: Targets 60 FPS even on constrained 4 GiB RAM / integrated OpenGL laptops by combining `eframe`/`egui` + `wgpu` (with Vulkan → GLES/OpenGL automatic fallback) and demand-driven frame scheduling (`request_repaint_after`).
+2. **Strict Separation of Concerns**: Modular Cargo workspace with **9 focused crates** and an acyclic dependency graph (`crates/keyboard` was permanently removed in `v0.1.3`); domain crates (`terminal`, `system_monitor`, `network_monitor`, `filesystem`, `configuration`, `security`) have **zero GUI framework dependencies** so they compile, unit-test, and benchmark headlessly.
+3. **Security by Construction**: Zero listening TCP/UDP network ports for terminal I/O, zero HTML/CSS injection surface, strict POSIX/`fish` shell quoting and TOCTOU-bounded file guards via `zerta-security`, offline-first outbound telemetry defaults, and `#![forbid(unsafe_code)]` enforced across all 9 workspace crates.
+4. **Hardware-Realistic Rendering**: Targets smooth 60 FPS even on constrained 4 GiB RAM / integrated OpenGL laptops by combining `eframe`/`egui` + `wgpu` (`Backends::PRIMARY | Backends::GL`), a `< 1 ms` Linux DRM/Vulkan auto-renderer pre-probe cached in `state.db`, fractional HiDPI pixel snapping, and demand-driven frame/telemetry gating.
 
 ---
 
-## 2. Cargo Workspace Layout
+## 2. Cargo Workspace Layout (`v0.1.11`)
 
 ```
 ZERTA/
-├── Cargo.toml                        # Workspace manifest, shared deps & lints
+├── Cargo.toml                        # Workspace manifest (9 crates, rust-version 1.95, forbid(unsafe_code))
 ├── Cargo.lock                        # Reproducible dependency lockfile
 ├── README.md
-├── LICENSE                           # GPL-3.0 + THIRD_PARTY_NOTICES.md
+├── LICENSE                           # GPL-3.0-only + THIRD_PARTY_NOTICES.md
 ├── CHANGELOG.md
-├── .gitignore
 ├── assets/
-│   ├── audio/                        # 13 WAV SFX assets (GPL-3.0, attr. IceWolf)
-│   ├── fonts/                        # SIL OFL-1.1 fonts (Fira Mono, Fira Code, squared UI sans)
-│   ├── globe/                        # grid.json (3,937 hex/pent tiles, MIT)
-│   ├── icons/                        # Compiled file-icons bundle + ZERTA app icons
-│   ├── kb_layouts/                   # 19 keyboard layout JSON/TOML files
-│   ├── misc/                         # boot_log.txt (ZERTA rebranded)
-│   └── themes/                       # 21 built-in theme TOML files
+│   ├── audio/                        # 13 WAV SFX cues (GPL-3.0, attr. IceWolf; enabled via --features audio)
+│   ├── fonts/                        # SIL OFL-1.1 fonts (Saira Medium/Light, Fira Mono, Fira Code)
+│   ├── globe/                        # grid.json (3,937 geodesic hex/pent tiles, MIT)
+│   ├── icons/                        # Compiled 1,664-SVG file-icons bundle + ZERTA app icons (16..512px)
+│   └── themes/                       # 5 curated VERDAMT Obsidian theme TOML files
 ├── crates/
-│   ├── app/                          # Binary entrypoint (`zerta`), CLI, single-instance lock, eframe runner, audio mixer
-│   ├── core/                         # Shared domain types, events, error types, theme/color math, SQLite state store
-│   ├── ui/                           # egui/wgpu layout engine, augmented-ui chrome, widgets, WGSL ENCOM globe, modals, animations
-│   ├── terminal/                     # portable-pty + alacritty_terminal session manager, CWD/process tracker, multi-tab pool
-│   ├── system_monitor/               # Unified CPU, RAM, Swap, Temp, DMI Hardware, Battery, GPU & Process telemetry service
-│   ├── network_monitor/              # Interfaces, RX/TX throughput, TCP latency probe, /proc/net connections, local GeoIP
-│   ├── filesystem/                   # CWD-synced async dir scanner, notify watcher, disk usage, icon matcher, file/media/PDF loaders
-│   ├── keyboard/                     # 19-layout parser, physical/virtual key mapper, 13 dead-key composer, shortcuts, password mode
-│   ├── configuration/                # Typed TOML config/shortcuts/themes loader, validator, atomic saver, legacy eDEX JSON importer
-│   └── security/                     # Shell escaping, path/symlink validation, file size/MIME guards, log redaction, privacy policy
-├── docs/                             # Architecture, UI spec, security, roadmap & testing docs
-├── tests/                            # Cross-crate integration tests & visual golden baselines
-└── benchmarks/                       # Criterion microbenchmarks & live resource measurement scripts
+│   ├── app/                          # Binary entrypoint (`zerta`), CLI, redacted panic hook, DRM pre-probe, eframe runner, integration tests
+│   ├── core/                         # Shared domain types, 12-op ANSI colorFilter math, RingSeries, SQLite StateDb, AudioService
+│   ├── ui/                           # egui/wgpu VERDAMT Obsidian HUD, Inspector Rail, Command Palette, WGSL 3D globe, modals, sub-second intro
+│   ├── terminal/                     # portable-pty + alacritty_terminal 5-tab pool, OSC/CSI replies, rustix pgrp teardown, Linux /proc tracker
+│   ├── system_monitor/               # spawn_blocking CPU, 440-dot RAM, Swap, Temp, DMI Hardware, Battery, DRM/hwmon GPU & selective Linux PSS
+│   ├── network_monitor/              # Offline-first interfaces, RX/TX graphs, opt-in TCP ping & cached-root rustls HTTPS, /proc/net/tcp*, local GeoIP
+│   ├── filesystem/                   # CWD-synced dir scanner (10k entry cap), notify watcher, 1,664-SVG resvg matcher, hayro PDF & safe viewers
+│   ├── configuration/                # Typed TOML config/shortcuts/themes, 5 themes, UI-agnostic shortcut parser & migration, 0600 atomic writes
+│   └── security/                     # POSIX/fish shell quoting, TOCTOU-bounded file/symlink/FIFO guards, PrivacyPolicy, best-effort log redaction
+├── docs/                             # User/install guides, architecture, security, testing & 0.2.0 blueprints
+├── packaging/                        # Linux .deb, .tar.gz, AppImage & Arch AUR PKGBUILD templates
+└── benchmarks/                       # Measured microbenchmarks, render frame-pacing & live Wayland GUI results
 ```
 
 ### 2.1 Acyclic Crate Dependency Graph
@@ -65,139 +61,109 @@ ZERTA/
          │   ┌───────────────────┼──────────────────┐   │
          ▼   ▼                   ▼                  ▼   ▼
   ┌─────────────────┐   ┌─────────────────┐   ┌──────────────┐
-  │zerta-sys_monitor│   │zerta-net_monitor│   │zerta-fs      │
+  │zerta-sys-monitor│   │zerta-net-monitor│   │  zerta-fs    │
   └────────┬────────┘   └────────┬────────┘   └──────┬───────┘
            │                     │                   │
-           │             ┌───────┴────────┐          │
-           │             ▼                ▼          │
-           │      ┌──────────────┐ ┌──────────────┐  │
-           └─────►│zerta-keyboard│ │zerta-security│◄─┘
-                  └──────┬───────┘ └──────┬───────┘
-                         │                │
-                         └───────┬────────┘
+           └──────────────┬──────┴───────┬───────────┘
+                          │              ▼
+                          │       ┌──────────────┐
+                          │       │zerta-security│
+                          │       └──────┬───────┘
+                          │              │
+                          └──────┬───────┘
                                  ▼
                           ┌──────────────┐
-                          │  zerta-core  │  (zero heavy deps)
+                          │  zerta-core  │  (zero heavy GUI deps)
                           └──────────────┘
 ```
 
-*(Note: `zerta-ui` depends only on read-only view-model traits/snapshots from `zerta-core` and domain crates; `zerta-app` wires all live services and command channels together.)*
+*(Note: `zerta-ui` renders from read-only view-model snapshots; `zerta-app` wires all live services, PTY sessions, and command channels together.)*
 
 ---
 
 ## 3. Major Architectural Decisions & Rationale
 
-### Decision 1: GUI & Rendering — `eframe` / `egui` + `wgpu` (with GLES/GL Fallback)
-- **Choice**: `eframe` with `wgpu` backend configured with `wgpu::Backends::PRIMARY | wgpu::Backends::GL`.
+### Decision 1: GUI & Rendering — `eframe` / `egui` + `wgpu` (with Fast DRM/GL Auto-Probe)
+- **Choice**: `eframe 0.38.1` / `egui 0.38.1` with `wgpu 30.0` configured with `wgpu::Backends::PRIMARY | wgpu::Backends::GL`.
 - **Why**:
-  - `egui`'s immediate-mode `Painter` provides direct pixel-exact vector drawing (`Shape::convex_polygon`, `PathShape`, dashed lines, custom skewed parallelogram tabs, augmented-ui chamfered polygons, 440-dot RAM grid, SmoothieChart-style streaming line graphs) without fighting retained widget CSS boxes.
-  - `egui_wgpu::Callback` allows embedding a **native WGSL 3D render pass** directly inside the `mod_globe` panel rectangle for the ENCOM Globe (3,937 hex tiles + depth fog + intro sweep + satellites + pins) with zero offscreen readback overhead.
-  - **Hardware Adaptation**: Because older integrated GPUs often ship incomplete Vulkan drivers, configuring `wgpu` to include `Backends::GL` (plus `--renderer opengl` override) guarantees reliable 60 FPS startup across both modern Vulkan GPUs and legacy OpenGL laptops.
+  - `egui`'s immediate-mode `Painter` provides direct pixel-exact vector drawing (batched RLE terminal cells with fractional HiDPI pixel snapping, wavy `undercurl`, 440-dot RAM matrix, streaming CPU/Network line charts, antique-gold active corner brackets) without retained CSS box overhead.
+  - `egui_wgpu::Callback` embeds a **native WGSL 3D render pass** directly inside the Inspector Rail's `GLOBE` tab (3,937 hex/pent tiles, 15,745 triangles, depth fog, spherical graticule rings, 6 satellites, peer pins) with zero offscreen readback and strict on-demand redraw gating (auto-paused when off-tab or in `Zen` mode).
+  - **Hardware Adaptation (`v0.1.5`):** `--renderer auto` executes a `< 1 ms` Linux DRM PCI & Vulkan ICD pre-probe and caches the auto-selected backend in SQLite `state.db` (keyed by GPU + kernel fingerprint), skipping slow Vulkan/`llvmpipe` stalls on older integrated GPUs while keeping explicit `--renderer opengl` / `--renderer vulkan` authoritative.
 - **Alternatives Considered**:
-  - *Iced*: Good Elm architecture, but custom shader widgets and exact chamfered/skewed polygon layouts require more boilerplate than `egui::Painter` + `egui_wgpu::Callback`.
-  - *Slint / GTK4*: Better for standard desktop apps, poor fit for custom sci-fi vector HUDs, 3D WebGL-equivalent globe, and GPU terminal grids.
+  - *Retained/Elm-style GUI toolkits*: Strong architecture for form apps, but custom GPU shader callbacks and direct vector HUD/terminal batching require significantly more boilerplate than `egui::Painter` + `egui_wgpu::Callback`.
+  - *Slint / GTK4*: Better suited to standard desktop widgets than custom vector telemetry HUDs, 3D WGSL globes, and custom terminal grids.
 
 ### Decision 2: Terminal Emulation — `portable-pty` + `alacritty_terminal` (In-Process)
-- **Choice**: `portable-pty` for cross-platform PTY allocation + `alacritty_terminal` (built on `vte`) for ANSI/VT/xterm-256color/truecolor grid state, alternate screen, mouse reporting, selection, and scrollback.
+- **Choice**: `portable-pty 0.9` for native PTY allocation + `alacritty_terminal 0.26` (`vte`) for ANSI/VT/xterm-256color/24-bit TrueColor grid state, alternate screen, SGR/X10 mouse reporting, selection, and 1,500-line scrollback.
 - **Why**:
-  - Eliminates eDEX-UI's entire `ws` WebSocket server + localhost port pool (`3000..3005`), eliminating the single worst security vulnerability and cutting I/O latency to sub-millisecond in-process memory transfers.
-  - `alacritty_terminal` is battle-tested against `nvim`, `ranger`, `tmux`, `htop`, `cmatrix`, and `neofetch`.
-  - **Custom Terminal Renderer**: Renders `alacritty_terminal::Term::renderable_content()` directly onto `egui`'s `Painter` (or a dedicated `wgpu` glyph/rect quad batch if profiling warrants it), applying ZERTA's pure-Rust ANSI `colorFilter` pipeline (`grayscale().mix(theme, 0.3)` or theme chain).
-  - **CWD & Foreground Process Tracking (Linux)**: Reads `/proc/<shell_pid>/cwd` via `std::fs::read_link` and queries foreground process group via `tcgetpgrp` / `/proc/<pid>/stat` + `/proc/<fg_pid>/comm` — **zero `ps` or `lsof` subprocess spawning**.
+  - Eliminates eDEX-UI's entire `ws` WebSocket server + localhost port pool (`3000..3005`), removing `SEC-REF-01` and cutting I/O latency to in-process memory transfers.
+  - **Fidelity & Concurrency (`v0.1.11`):** Deferred lock-safe PTY replies flush coalesced strictly after releasing `Term`'s mutex; live `AlacEvent::ColorRequest` (OSC 4/10/11/12), `AlacEvent::TextAreaSizeRequest` (CSI 14t with physical cell dimensions), and `DECSET 1004` focus events (`\x1b[I` / `\x1b[O`) keep modern TUI apps and AI CLIs responsive without startup query timeouts.
+  - **Safe Teardown & Linux `/proc` Tracking:** Reads `/proc/<pid>/cwd` and `/proc/<pid>/stat` (`tpgid`) directly with zero `ps`/`lsof` subprocess forks, and uses safe `rustix::process::kill_process_group` (`SIGHUP`/`SIGTERM`/`SIGKILL`, guarded against PID `0`/`1`/self) to terminate grandchild processes cleanly across all 5 tabs concurrently.
 
-### Decision 3: Concurrency & Reactive Frame Pacing
-- **Choice**: Tokio multi-threaded runtime (`worker_threads = min(num_cpus, 4)`) running background telemetry & I/O actors, sharing immutable snapshots to the UI thread via `tokio::sync::watch` channels (plus bounded `mpsc` channels for UI → Backend commands).
-- **Frame Pacing**:
-  - During active animations (boot sequence, globe rotation, streaming charts, key blink), UI schedules repaints at 60 FPS (`16.6ms`) or globe/chart cadence (`30–60 FPS`, configurable `target_fps`).
-  - When minimized/unfocused or in low-power mode, polling throttles down cleanly to preserve battery and CPU.
-  - Background telemetry tasks use **one shared collector** per subsystem so `processes()` is read once per 2s (1s while Active Processes modal is open), DMI hardware info is read **once at startup**, and network stats are read once per 1s.
+### Decision 3: Concurrency, Offloaded Telemetry & Demand-Driven Pacing
+- **Choice**: Bounded Tokio multi-threaded runtime (`1..=4` workers) executing synchronous `sysinfo` and `/proc`/`/sys` refreshes inside `tokio::task::spawn_blocking`, publishing immutable `Arc` snapshots over `tokio::sync::watch` channels.
+- **Visibility-Gated Work (`v0.1.11`):**
+  - Linux `/proc/<pid>/smaps_rollup` PSS probing runs only for up to 24 top CPU/RAM candidates when the `SYS` rail tab is open (full table when `Active Processes` modal is open, and `0` scans when hidden or in `Zen` mode).
+  - `network_monitor` UI repaint wakes and `/proc/net/tcp*` peer scans gate to visible network panels, and OS TLS root certificates for opt-in HTTPS probes are cached once via `OnceLock` + `spawn_blocking`.
+  - The 3D WGSL Globe redraw loop runs only while the `GLOBE` tab is actively visible in `Command` mode.
 
 ### Decision 4: Configuration (TOML) & State Persistence (SQLite)
 - **Choice**:
-  - Human-edited config: **TOML** (`~/.config/zerta/config.toml`, `shortcuts.toml`, `themes/<name>.toml`) with strict `serde` schema validation and atomic temp-file + `rename` writes.
-  - Legacy compatibility: Read-only **JSON importer** for eDEX-UI `.json` themes and `kb_layouts/*.json` (mapping known `injectCSS` snippets to safe `LayoutPreset` enums and stripping arbitrary CSS).
-  - Structured application state: **SQLite** via `rusqlite` (`bundled` feature, WAL mode) at `~/.local/share/zerta/state.db` storing window geometry/fullscreen state, version history (`first_seen`, `last_seen`), recent detached FS bookmarks, and optional structured crash/audit records.
+  - Human-edited config: **TOML** (`~/.config/zerta/config.toml`, `shortcuts.toml`, `themes/<name>.toml`) with strict `serde` validation, identifier sanitization (`validate_safe_identifier`), conflict-safe shortcut migration (`load_or_create_with_migration`), and exclusive `0o600` atomic writes with Unix parent-directory `sync_all()` + dead-PID orphan `.tmp.<pid>` cleanup.
+  - Legacy compatibility: Read-only **JSON importer** for legacy eDEX-UI `.json` themes (stripping arbitrary CSS safely) plus automatic fallback for removed legacy theme names and legacy `LayoutPreset` serde aliases.
+  - Structured state: **SQLite** via `rusqlite 0.44` (`bundled`, WAL mode) at `~/.local/share/zerta/state.db` storing window geometry/fullscreen state (windowed-first default since `v0.1.10`), GPU auto-probe cache, and version history.
 
-### Decision 5: Declarative Layout Presets Instead of `injectCSS`
-- All 6 layout variants present across eDEX-UI's 21 themes (`Standard`, `NoType`, `Disrupted`, `FullType`, `TypeLeft`, `Focus`) are represented as an explicit Rust enum `LayoutPreset` with optional typed geometry overrides (`panel_width_ratio`, `show_keyboard`, `show_filesystem`, `show_headers`, `compact_keyboard`). This achieves 100% visual coverage of all 21 built-in themes with zero CSS parser or injection attack surface.
-
----
-
-## 4. Core Module Interfaces & Data Contracts
-
-### 4.1 `zerta-core`
-- `Theme` / `ThemeColors` / `TerminalTheme` / `GlobeTheme` / `LayoutPreset` / `ColorFilterOp`
-- `AppEvent` / `AppCommand` (enum for switching tabs, triggering shortcuts, changing theme/keyboard, opening modals, writing to active PTY)
-- `StateDb` (SQLite wrapper with versioned schema migrations)
-- `RingSeries<T, N>` (allocation-free time-series ring buffer for CPU & Network charts)
-
-### 4.2 `zerta-terminal`
-```rust
-pub struct TerminalManager { /* up to 5 slots: [Option<TerminalSession>; 5] */ }
-impl TerminalManager {
-    pub fn spawn_tab(&mut self, slot: usize, spec: SessionSpec) -> Result<TabHandle, TerminalError>;
-    pub fn write_input(&self, slot: usize, bytes: &[u8]) -> Result<(), TerminalError>;
-    pub fn resize(&self, slot: usize, cols: u16, rows: u16) -> Result<(), TerminalError>;
-    pub fn snapshot(&self, slot: usize) -> Option<TerminalRenderSnapshot>;
-    pub fn cwd(&self, slot: usize) -> Option<PathBuf>;
-    pub fn foreground_process(&self, slot: usize) -> Option<String>;
-}
-```
-- PTY reader runs on a dedicated blocking thread per open tab (max 5 threads), feeding bytes directly into `alacritty_terminal::vte::ansi::Processor` behind a `parking_lot::Mutex` and calling `egui::Context::request_repaint()` on output (coalesced to prevent event storms under `cat /dev/urandom` or `cmatrix`).
-
-### 4.3 `zerta-system_monitor`
-- Emits `SystemSnapshot` via `watch::Receiver<Arc<SystemSnapshot>>`:
-  - `hardware: HardwareInfo` (populated once: manufacturer, model, chassis, CPU brand, core count, GPU names)
-  - `cpu: CpuSnapshot` (per-core loads, bank averages, min/current/max GHz, max temp °C, task count, 500ms history)
-  - `memory: MemorySnapshot` (total, active, available, free, swap_total, swap_used, pre-quantized 440-slot counts)
-  - `power: PowerSnapshot` (has_battery, state: `Charging | Wired | Discharging(u8) | DesktopOn`)
-  - `uptime_secs: u64`
-  - `gpu: Option<GpuSnapshot>` (utilization %, temp °C, VRAM used/total where Linux DRM/hwmon/NVML reports it)
-  - `processes: Vec<ProcessEntry>` (sorted, optional name-grouped aggregation matching `excludeThreadsFromToplist`)
-
-### 4.4 `zerta-network_monitor`
-- Emits `NetworkSnapshot` via `watch::Receiver<Arc<NetworkSnapshot>>`:
-  - `selected_iface: Option<String>`, `available_ifaces: Vec<String>`
-  - `online: bool`, `local_ipv4: Option<IpAddr>`, `external_ipv4: Option<IpAddr>`, `ping_ms: Option<f32>`
-  - `endpoint_geo: Option<GeoCoord>`
-  - `active_peers: Vec<PeerGeo>` (from `/proc/net/tcp` + `/proc/net/tcp6` `ESTABLISHED` sockets mapped via local `maxminddb`)
-  - `tx_bytes_total: u64`, `rx_bytes_total: u64`, `tx_mbps: f32`, `rx_mbps: f32` (using eDEX-UI's `bytes_per_sec / 125_000.0` formula for Mb/s visual parity)
-
-### 4.5 `zerta-filesystem`
-- Async actor owning `notify::RecommendedWatcher` + directory reader:
-  - Debounces `notify` create/remove/rename events (ignoring pure content-modify events, matching eDEX-UI `#758`).
-  - Produces sorted `DirSnapshot` (`Show disks`, `Go up`, dirs, symlinks, files, other) with pre-matched `IconId` from a compiled Rust extension/regex lookup table.
-  - Computes mount space (`MountUsage`) via `sysinfo::Disks` / `statvfs` with exact `used / total * 100` math.
-  - Exposes safe file-opening dispatch (`FileAction`: `CdInTerminal`, `InsertQuotedPath`, `OpenExternal`, `EditText`, `ViewImage`, `PlayMedia`, `ViewPdf`, `ApplyTheme`, `ApplyKeyboard`, `OpenSettings`, `OpenShortcuts`).
-
-### 4.6 `zerta-keyboard`
-- Loads all 19 keyboard layout definitions into `KeyboardLayout` structs.
-- Tracks modifier states (`ctrl`, `shift`, `alt`, `caps_lock`, `fn_lock`), `password_mode`, `linked_to_term`, active/blink timers per key, and `DeadKeyState` (13 diacritics + Greek).
-- Resolves physical key events (`winit::KeyCode` / text) to highlight matching virtual keys AND resolves virtual mouse/touch key presses into PTY byte sequences, modal text input edits, or `AppCommand` shortcut invocations.
-
-### 4.7 `zerta-security`
-- `zerta-security`:
-  - `shell_quote_posix(path: &Path) -> Result<String, SecurityError>`: strictly single-quoted POSIX escaping (`'...'` with `'\''`) rejecting ASCII control characters (`\r`, `\n`, `\0`, `\x1b`).
-  - `validate_shell_binary(path: &Path) -> Result<PathBuf, SecurityError>`: verifies executable regular file, no shell metacharacter command string injection.
-  - `validate_open_file(path: &Path, max_bytes: u64) -> Result<ValidatedFile, SecurityError>`: canonicalizes with symlink-loop guards, checks regular file (rejects `/dev/*`, FIFOs, sockets), enforces size limit before reading into editor.
-  - `PrivacyPolicy`: strict offline-first defaults (`allow_ping_probe = false`, `allow_external_ip_lookup = false`, `allow_update_check = false`, local-only user-provided GeoIP `.mmdb`), plus explicit `NetworkActivityDescriptor` reporting.
-  - `LogRedactor`: redacts credentials/tokens/secrets before writing to logs.
-
-### 4.8 Approved Font, Audio & Media Decisions
-- **Typography**: Default UI typeface is **Saira** (`Saira Medium` / `Saira Light`, SIL OFL-1.1); terminals retain **Fira Code** and **Fira Mono** (SIL OFL-1.1); proprietary United Sans is never redistributed; custom user fonts load from `~/.config/zerta/fonts/`.
-- **Optional Audio Feature**: Workspace defines optional Cargo feature `audio` (disabled by default during initial development; Linux builds with `--features audio` require optional host package `libasound2-dev`). `zerta-core::audio` provides `AudioCue`, `AudioConfig`, `AudioBackend`, and `NullAudioBackend` ready for Phase 7 activation.
-- **Media Viewers**: Native Image Viewer, Text Editor, Audio Player, and PDF Reader (`hayro` where supported). Video defaults to preview + system external media player launcher; embedded GStreamer/FFmpeg playback is strictly behind an optional `video` feature flag.
+### Decision 5: VERDAMT Obsidian Workspace (`Command` & `Zen`) + 5 Curated Themes
+- In `v0.1.3`, the 21 legacy themes, 6 legacy CSS-derived layout presets, and on-screen virtual keyboard (`crates/keyboard`) were consolidated into **5 curated WCAG-AAA dark themes** (`verdamt-obsidian`, `nord-slate`, `midnight-amber`, `stealth-mono`, `crimson-watch`) and **2 declarative layouts**:
+  - **`Command`:** Top Tactical Bar (emblem, 5 PTY tabs, CWD breadcrumb, vitals, clock, `CMD`/`RAIL`/`ZEN`, `FS`/`WIN`, `_` Minimize), wide precision terminal viewport, collapsible right Inspector Rail (`Ctrl+Shift+B` with `SYS | GLOBE | FILES | RADAR`), and slim bottom status strip with redacted click-to-dismiss HUD notices.
+  - **`Zen` (`Ctrl+Shift+Z`):** Distraction-free 100% width terminal with compact floating notice pill.
+- Legacy `LayoutPreset` serde aliases (`standard`, `no_type`, `disrupted`, `full_type`, `type_left`, `focus`) and removed config keys (`keyboard = ...`) remain deserializable so upgrades from `v0.1.0`–`v0.1.2` never break.
 
 ---
 
-## 5. Performance & Resource Budget Targets
+## 4. Core Module Interfaces & Data Contracts (9 Crates)
 
-| Metric | Original eDEX-UI (Typical) | ZERTA Target | Architectural Enabler |
+### 4.1 `zerta-app` (`bin: zerta`)
+- CLI (`clap`), single-instance RAII lock (`std::fs::File::try_lock()`), redacted global panic hook (`redact_text`), `< 1 ms` DRM/Vulkan pre-probe (`gpu_probe.rs`), modal-isolated shortcut routing, runtime service wiring, and domain-named integration & adversarial security test suites (`foundation_integration`, `terminal_lifecycle`, `monitoring_integration`, `filesystem_integration`, `security_policy`) plus `ansi_fuzz` and `phase8_bench` examples.
+
+### 4.2 `zerta-core`
+- Shared domain types (`Theme`, `LayoutPreset`, `ColorFilterOp` 12-op ANSI math), allocation-free `RingSeries<T, N>`, SQLite `StateDb`, and optional `AudioService` (13 embedded GPL-3.0 WAV cues via `rodio 0.23` under `--features audio`; silent `NullAudioBackend` default).
+
+### 4.3 `zerta-terminal`
+- `TerminalManager` managing up to 5 concurrent PTY slots (`portable-pty` + `alacritty_terminal`), generation-keyed `TerminalRenderSnapshot` caching, lock-safe deferred PTY reply queue (`OSC 4/10/11/12`, `CSI 14t`, `DECSET 1004`), strict allowlist bracketed paste, fail-closed `is_safe_for_shell_cd` folder-click guard, direct `/proc` CWD & foreground process tracking, and concurrent `rustix` process-group teardown on `close_all()`.
+
+### 4.4 `zerta-system-monitor`
+- Non-blocking (`spawn_blocking`) Tokio actor emitting `Arc<SystemSnapshot>`: cached-once DMI `HardwareInfo`, dual-bank per-core CPU history (`500 ms`), 440-dot quantized RAM + Swap, `/sys/class/power_supply` battery/AC, optional Linux DRM/hwmon GPU tooltip, and thread-filtered process lists with selective `/proc/<pid>/smaps_rollup` Linux **PSS** (honest `*` RSS fallback).
+
+### 4.5 `zerta-network-monitor`
+- Offline-first `spawn_blocking` Tokio actor emitting `Arc<NetworkSnapshot>`: interface stats & RX/TX Mb/s (`bytes / 125_000`), visibility-gated `/proc/net/tcp*` `ESTABLISHED` peer scanner, strict local-only `maxminddb` GeoIP resolver, and strictly `PrivacyPolicy`-gated opt-in TCP ping, cached-root `rustls` HTTPS external IPv4 lookup (`16 KiB` cap), and `HEAD` GitHub release update check.
+
+### 4.6 `zerta-filesystem`
+- CWD-synced directory browser (`MAX_DIRECTORY_ENTRIES = 10,000` with truncation flag), debounced `notify 9.0` watcher, compiled 1,664-SVG `resvg 0.51` icon matcher (512-entry LRU cache), `FuzzyFinder`, pure-Rust `hayro 0.10` PDF reader (`2,000` pages / `4096×4096` cap), TOCTOU-bounded Image/SVG viewer (`64 MiB` decode / `2 MiB` SVG cap), atomic UTF-8 Text Editor (permission-preserving + parent-dir `sync_all()` + dirty close confirmation), and audio/video preview modal (video uses metadata preview + safe external launcher; the empty `video` Cargo feature stub was removed in `v0.1.7`).
+
+### 4.7 `zerta-configuration`
+- Typed TOML `AppConfig`, `ShortcutsConfig` (17 default shortcuts, UI-agnostic `parse_trigger` parser, conflict-safe `load_or_create_with_migration`), 5 curated theme loaders with fallback, legacy JSON theme importer, suffix-tolerant custom font discovery (`~/.config/zerta/fonts/`), strict identifier validation, and exclusive `0o600` atomic persistence.
+
+### 4.8 `zerta-ui`
+- Responsive `egui`/`wgpu` VERDAMT Obsidian HUD, SIL OFL-1.1 font loader (**Saira** + **Fira Mono** / **Fira Code**), Inspector Rail (`SYS | GLOBE | FILES | RADAR`), `Ctrl+Shift+P` Command Palette, single-pass batched HiDPI terminal renderer with wavy `undercurl`, on-demand 3D WGSL Obsidian Globe, sub-second emblem calibration intro, and severity-colored HUD notice queue.
+
+### 4.9 `zerta-security`
+- POSIX & `fish` shell quoting (`ShellDialect::Posix | Fish | Unsupported`), `build_cd_command_for_shell`, TOCTOU-bounded `read_validated_bytes()` & `validate_open_file()` (regular-file, symlink-loop, FIFO, and size caps), offline-first `PrivacyPolicy`, and best-effort `redact_text()` scrubbing credentials/tokens/PEM blocks/JWTs/CLI flags from logs, panics, and HUD notices.
+
+*(Note: `zerta-keyboard` / `crates/keyboard` was permanently removed in `v0.1.3` to reclaim terminal viewport space and reduce workspace complexity.)*
+
+---
+
+## 5. Performance & Resource Results (Measured)
+
+Full methodology, caveats, and microbenchmark breakdowns are recorded in [`benchmarks/RESULTS.md`](../benchmarks/RESULTS.md) (measured on a low-power dual-core x86_64 · 4 GiB RAM class · Mesa OpenGL · Wayland reference machine):
+
+| Metric | Reference eDEX-UI v2.2.8 | ZERTA Target | ZERTA Measured |
 |---|---|---|---|
-| **Idle RAM (RSS)** | 350 – 650 MB | **50 – 150 MB** | Single Rust process, no V8/Chromium/Node cluster, LRU-cached SVG icons |
-| **Active RAM (5 tabs + viewers)** | 600 – 1,200 MB | **150 – 350 MB** | Bounded 1,500-line scrollbacks, capped file viewer buffers, shared telemetry `Arc` |
-| **UI Frame Rate** | 30–60 FPS (janky on low-end CPU) | **60 FPS** | GPU-batched `egui`/`wgpu` + native WGSL globe + zero DOM layout thrashing |
-| **Idle CPU (4-thread low-power CPU)** | 12 – 25% | **< 3–5%** | Direct `/proc` reads (zero subprocess forks), demand-driven redraws, 30 FPS globe option |
-| **Cold Startup (`--nointro`)** | 3 – 6 seconds | **< 500 ms** | Native binary init, lazy icon rasterization, cached DMI probe |
-
-*(All performance numbers for ZERTA will be empirically measured on the host hardware in Phase 8 and reported honestly.)*
+| **Binary Footprint** | ~250–300 MB (Electron) | < 60 MB | **36–39 MB** default / **43 MB** (`--features audio`) |
+| **Live Wayland GUI RAM** | ~450–700 MiB | 50 – 150 MB | **142.8 MiB RSS** (`137.2–137.5 MiB PSS`, `0 kB` Swap) |
+| **Headless Frame Pacing** | Chromium repaint | < 16.67 ms (60 FPS) | **0.21 ms** terminal (1.25× HiDPI) / **0.75 ms** 1080p HUD p50 |
+| **Icon Matching (1,664 SVGs)** | 2,415 JS regex loop | < 5 µs/file | **0.831 µs/file** p50 |
+| **ANSI VT Parser Throughput** | xterm.js over WS | High throughput | **57.4 MiB/s** sustained TrueColor stream |
+| **Auto-GPU Pre-Probe (`L2`)** | N/A | < 500 ms | **`< 1 ms`** DRM/Vulkan pre-probe + `StateDb` cache |
+| **Listening Network Ports** | `0.0.0.0:3000..3005` WS | 0 | **0 TCP / 0 UDP** (`ss -tulnp` & `/proc/net/*` verified) |

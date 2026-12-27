@@ -1,7 +1,7 @@
 # ZERTA — Performance, Render & Resource Benchmark Results
 
 **Measurement Date:** 2026-12-25  
-**Commit Baseline:** `v0.1.5` (post-`v0.1.4` `spawn_blocking` telemetry offload + HiDPI pixel-snapping, snapshot/metrics caching, and single-pass terminal batching)  
+**Commit Baseline:** `v0.1.5` (post-`v0.1.4` `spawn_blocking` telemetry offload + HiDPI pixel-snapping, snapshot/metrics caching, and single-pass terminal batching; remains the measured reference baseline through `v0.1.11`, which further reduced idle `/proc` PSS probing and background network repaints)  
 **Policy:** Every metric below was measured directly on the target Linux reference workstation with zero fabricated or extrapolated numbers. Unmeasured scenarios are stated explicitly under *Verification Scope & Caveats*.
 
 ---
@@ -15,7 +15,7 @@
 | **GPU Backend** | Integrated Mesa OpenGL 4.6 Core Profile (`wgpu` GL backend) |
 | **Memory Class** | 4 GiB RAM class (with zram + disk swap; `0 kB` swap used by ZERTA) |
 | **Storage** | Standard mechanical HDD |
-| **Toolchain** | `rustc 1.100.0`, `cargo 1.100.0`, `LLD 23.1.5` |
+| **Toolchain** | Rust `>= 1.95` stable toolchain + LLD linker |
 
 ---
 
@@ -25,7 +25,7 @@ Built with `--release --config 'profile.release.lto=false' --config 'profile.rel
 
 | Artifact | Measured Size | Notes |
 |---|---|---|
-| `target/release/zerta` | **39 MB** | Single native binary bundling SIL OFL-1.1 fonts (Saira + Fira Mono/Code), 1,664 SVG file icons, 19 keyboard layouts, 21 themes, 3,937-tile 3D ENCOM globe mesh, 13 WAV SFX cues, `hayro` PDF renderer, `resvg` SVG rasterizer, `alacritty_terminal`, `wgpu`, and bundled SQLite 3 |
+| `target/release/zerta` | **39 MB** *(Phase 8 baseline; **36–39 MB** default / **43 MB** with `--features audio` in `0.1.3+`)* | Single native binary bundling SIL OFL-1.1 fonts (Saira + Fira Mono/Code), 1,664 SVG file icons, 5 curated themes (`v0.1.3+`; 19 keyboard layouts & 21 legacy themes removed), 3,937-tile 3D Obsidian globe mesh, 13 WAV SFX cues, `hayro` PDF renderer, `resvg` SVG rasterizer, `alacritty_terminal`, `wgpu`, and bundled SQLite 3 |
 | `target/debug/zerta` | **178 MB** | With `debug = "line-tables-only"` on workspace crates & `debug = 0` on external dependencies (down from 630 MB with full DWARF `debug = 2`) |
 | Reference eDEX-UI v2.2.8 | ~250–300 MB | Electron 12 + Chromium 89 + Node.js 14 runtime footprint |
 
@@ -62,7 +62,7 @@ cargo run --offline --release \
 ## 4. Cold Bootstrap & Live Wayland GUI Measurements
 
 ### 4.1 Headless CLI Bootstrap (`./target/release/zerta --check-config`)
-Measured over 5 consecutive invocations (includes config TOML parse, theme validation, 14 shortcuts validation, and SQLite `state.db` schema migration/launch log):
+Measured over 5 consecutive invocations (includes config TOML parse, theme validation, default shortcuts validation [14 at Phase 8 baseline; 17 since `v0.1.4`], and SQLite `state.db` schema migration/launch log):
 - Run 1 (HDD cold read): **473 ms**
 - Runs 2–4 (page-cache warm): **120 ms, 166 ms, 175 ms**
 - Run 5: **620 ms** (background HDD contention)
@@ -76,7 +76,7 @@ Measured directly on a live Wayland desktop session using the Mesa OpenGL (`[Gl]
 | **Live GUI Memory (T = 16s, full HUD + 3D WGSL Globe + PTY + Monitors)** | **142.8 MiB RSS** (`146,272 kB`) / **137.5 MiB PSS** (`140,792 kB`) / `49,584 kB` Private_Dirty / `0 kB` Swap | `50 – 150 MB` | **PASS** (0 kB swap used) |
 | **Listening Network Ports (`ss -tulnp`)** | **0 TCP / 0 UDP** (`ZERO_LISTENING_SOCKETS_FOR_ZERTA`) | `0` | **PASS** |
 | **Post-Adapter Engine Init** | **~118 ms** (`0.25 ms` fonts + `114 ms` 3D WGSL Globe GPU pipeline + `2.9 ms` PTY `/bin/bash` spawn) | `< 500 ms` | **PASS** |
-| **Vulkan→GL Auto Pre-Probe (`v0.1.5`, `L2`)** | **`< 1 ms` pre-probe** (down from `~6.96 s` in `v0.1.0`–`v0.1.4`) | `< 500 ms` | **PASS (`v0.1.5`)**: Linux DRM PCI pre-probe + `StateDb` hardware-fingerprinted auto-backend cache immediately bypasses slow Vulkan + `llvmpipe` ICD enumeration on legacy pre-Skylake Intel integrated GPUs and systems without hardware Vulkan ICDs. Explicit `--renderer vulkan` / `--renderer opengl` remain authoritative. |
+| **Vulkan→GL Auto Pre-Probe (`v0.1.5`, `L2`)** | **`< 1 ms` pre-probe** (down from `~6.96 s` in `v0.1.0`–`v0.1.4`) | `< 500 ms` | **PASS (`v0.1.5`)**: Linux DRM PCI pre-probe + `StateDb` hardware-fingerprinted auto-backend cache immediately bypasses slow Vulkan + `llvmpipe` ICD enumeration on older integrated GPUs and systems without hardware Vulkan ICDs. Explicit `--renderer vulkan` / `--renderer opengl` remain authoritative. |
 | **CPU during T = 6s..16s (Shader Init + 2s 60 FPS Globe Intro + Initial Icon Raster)** | **17.80%** of 1 logical core (`178` ticks / `10s`) | `< 5%` steady-state idle | Window included initial GL shader compilation, 2s intro animation, and initial directory icon rasterization (not pure post-60s idle). |
 
 ---

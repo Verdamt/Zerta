@@ -1,6 +1,9 @@
 # ZERTA — Complete Feature Inventory & Parity Matrix
 
-**Document Status:** Initial Baseline (Phase 2 — Research)  
+> [!NOTE]
+> **Historical Phase 2 Reference Baseline:** This parity matrix tracks original eDEX-UI v2.2.8 capabilities mapped during Phase 2 design. Starting in `v0.1.3` through **`v0.1.11`**, ZERTA intentionally evolved beyond legacy eDEX-UI parity by removing the on-screen virtual keyboard (`KB-01`..`KB-07`), consolidating the 21 themes / 6 presets into **5 curated VERDAMT Obsidian themes** and **`Command` / `Zen` layouts** with a collapsible Inspector Rail, adding the `Ctrl+Shift+P` Command Palette, switching to windowed-first defaults (`v0.1.10`), and adding OSC 4/10/11/12 + undercurl fidelity (`v0.1.11`). See [`docs/USER_GUIDE.md`](USER_GUIDE.md) and [`CHANGELOG.md`](../CHANGELOG.md) for current `v0.1.11` features.
+
+**Document Status:** Historical Baseline (Phase 2 — Upstream Parity Matrix)  
 **Target:** 100% functional feature coverage and visual fidelity relative to eDEX-UI v2.2.8, rebranded strictly as **ZERTA**, with documented security and legal improvements where original mechanisms are unsafe or non-redistributable.
 
 ### Parity Status Legend

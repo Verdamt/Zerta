@@ -194,7 +194,7 @@ export function CapabilitiesSection() {
         </RevealInView>
 
         <div className="mt-10 space-y-6 sm:mt-12 sm:space-y-7">
-          {/* Static 6-module grid (replaces duplicate marquee) */}
+          {/* Running sponsor-style 6-module ticker */}
           <RevealInView>
             <div
               className="studio-plate project-showcase-plate spotlight-surface overflow-hidden rounded-xl"
@@ -222,37 +222,53 @@ export function CapabilitiesSection() {
                 <span className="sm:hidden">06 Modules</span>
               </div>
 
-              <div
-                className="grid grid-cols-1 divide-y sm:grid-cols-2 lg:grid-cols-3 lg:divide-y-0"
-                style={{ borderColor: 'var(--border-subtle)' }}
-                aria-label="Six integrated ZERTA modules"
-              >
-                {modules.map((mod, idx) => {
-                  const Icon = mod.icon
-                  return (
+              <div className="ticker-surface marquee-mask w-full min-w-0" aria-label="Six integrated ZERTA modules">
+                <div className="marquee-track stack-marquee-track">
+                  {[0, 1].map((half) => (
                     <div
-                      key={mod.code}
-                      className={`px-5 py-4 sm:px-6 sm:py-5 ${idx >= 3 ? 'lg:border-t' : ''} ${idx % 3 !== 0 ? 'lg:border-l' : ''} ${idx % 2 === 1 ? 'sm:border-l lg:border-l' : ''}`}
-                      style={{ borderColor: 'var(--border-subtle)' }}
+                      key={half}
+                      className="flex shrink-0 items-stretch"
+                      aria-hidden={half === 1 ? true : undefined}
                     >
-                      <div className="flex items-center gap-2.5">
-                        <Icon className="h-4 w-4 shrink-0" style={{ color: 'var(--gold)' }} />
-                        <span className="font-mono text-[10px]" style={{ color: 'var(--muted)' }}>
-                          {mod.code}
-                        </span>
-                        <span className="font-mono text-sm font-semibold" style={{ color: 'var(--ink)' }}>
-                          {mod.name}
-                        </span>
-                      </div>
-                      <div className="mt-2 text-xs font-medium" style={{ color: 'var(--gold)' }}>
-                        {mod.spec}
-                      </div>
-                      <div className="mt-0.5 font-mono text-[11px]" style={{ color: 'var(--muted)' }}>
-                        {mod.brief}
-                      </div>
+                      {modules.map((mod) => {
+                        const Icon = mod.icon
+                        return (
+                          <div key={`${half}-${mod.code}`} className="flex shrink-0 items-center">
+                            <div className="ticker-item flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-9 sm:py-5.5">
+                              <div className="flex items-center gap-2.5 whitespace-nowrap">
+                                <Icon className="h-4 w-4 shrink-0" style={{ color: 'var(--gold)' }} />
+                                <span className="font-mono text-[10px]" style={{ color: 'var(--muted)' }}>
+                                  {mod.code}
+                                </span>
+                                <span className="font-mono text-sm font-semibold sm:text-base" style={{ color: 'var(--ink)' }}>
+                                  {mod.name}
+                                </span>
+                              </div>
+                              <span
+                                aria-hidden="true"
+                                className="h-7 w-px shrink-0"
+                                style={{ backgroundColor: 'var(--border)' }}
+                              />
+                              <div className="whitespace-nowrap">
+                                <div className="text-xs font-medium sm:text-[13px]" style={{ color: 'var(--gold)' }}>
+                                  {mod.spec}
+                                </div>
+                                <div className="mt-0.5 font-mono text-[10.5px]" style={{ color: 'var(--muted)' }}>
+                                  {mod.brief}
+                                </div>
+                              </div>
+                            </div>
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 shrink-0 rotate-45"
+                              style={{ backgroundColor: 'var(--gold)', opacity: 0.55 }}
+                            />
+                          </div>
+                        )
+                      })}
                     </div>
-                  )
-                })}
+                  ))}
+                </div>
               </div>
             </div>
           </RevealInView>

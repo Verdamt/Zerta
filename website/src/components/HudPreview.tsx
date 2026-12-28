@@ -16,80 +16,284 @@ import { WORKSPACE_VERSION } from '../data/releases'
 type HudTab = 0 | 1 | 2 | 3 | 4
 type RailTab = 'SYS' | 'GLOBE' | 'FILES' | 'RADAR'
 
-interface TermLine {
-  text: string
-  tone?: 'prompt' | 'ok' | 'accent' | 'muted' | 'warn' | 'undercurl'
-}
+type BiText = { en: string; id: string }
 
-const TAB_DEFS: { label: string; fgProc: string; cwd: string; lines: TermLine[] }[] = [
+type TermLine =
+  | { kind: 'prompt'; cmd: string; cwd?: string }
+  | { kind: 'kv'; key: string; value: BiText; hint?: BiText; tone?: 'accent' | 'ok' | 'muted' }
+  | { kind: 'check'; text: BiText; badge?: string; tone?: 'ok' | 'accent' }
+  | { kind: 'warn'; text: BiText }
+  | { kind: 'undercurl'; text: BiText }
+
+const TAB_DEFS: {
+  label: string
+  fgProc: string
+  cwd: string
+  summary: BiText
+  lines: TermLine[]
+}[] = [
   {
     label: '01 MAIN',
     fgProc: 'bash',
     cwd: '~/.config/zerta',
+    summary: {
+      en: 'Config validation & zero listening ports — the shell runs locally inside the app.',
+      id: 'Validasi konfigurasi & nol port terbuka — shell berjalan lokal di dalam aplikasi.',
+    },
     lines: [
-      { text: `ZERTA v${WORKSPACE_VERSION} · VERDAMT Obsidian · 9 Rust Crates · 0 unsafe`, tone: 'accent' },
-      { text: 'user@linux:~$ zerta --check-config', tone: 'prompt' },
-      { text: '  layout=Command  windowed=true  theme=verdamt-obsidian  shortcuts=17', tone: 'muted' },
-      { text: '  drm_preprobe=0.4ms (cached GL)  osc_color_sync=OSC4/10/11/12  decset_1004=on', tone: 'muted' },
-      { text: 'user@linux:~$ ss -tulnp | grep zerta', tone: 'prompt' },
-      { text: '  (0 listening TCP/UDP network ports — in-process PTY verified)', tone: 'ok' },
-      { text: '  diag: wavy undercurl + shifted Alt/Ctrl punctuation active in PTY', tone: 'undercurl' },
+      { kind: 'prompt', cmd: 'zerta --check-config', cwd: '~' },
+      {
+        kind: 'kv',
+        key: 'workspace',
+        value: { en: `ZERTA v${WORKSPACE_VERSION} · 9 Rust crates`, id: `ZERTA v${WORKSPACE_VERSION} · 9 crate Rust` },
+        hint: { en: '0 unsafe code', id: '0 kode unsafe' },
+        tone: 'accent',
+      },
+      {
+        kind: 'kv',
+        key: 'layout & theme',
+        value: { en: 'Command · verdamt-obsidian', id: 'Command · verdamt-obsidian' },
+        hint: { en: 'windowed · 17 shortcuts', id: 'windowed · 17 shortcut' },
+      },
+      {
+        kind: 'kv',
+        key: 'gpu & colors',
+        value: { en: '0.4 ms cached GL pre-check', id: 'pra-cek GL cache 0.4 ms' },
+        hint: { en: 'live theme color sync', id: 'sinkron warna tema live' },
+      },
+      { kind: 'prompt', cmd: 'ss -tulnp | grep zerta', cwd: '~' },
+      {
+        kind: 'check',
+        text: {
+          en: '0 listening TCP/UDP ports — PTY runs directly in-process',
+          id: '0 port TCP/UDP terbuka — PTY berjalan langsung in-process',
+        },
+        badge: '0 PORTS',
+        tone: 'ok',
+      },
+      {
+        kind: 'undercurl',
+        text: {
+          en: 'editor diagnostics & full keyboard shortcuts active in PTY',
+          id: 'diagnostik editor & pintasan keyboard lengkap aktif di PTY',
+        },
+      },
     ],
   },
   {
     label: '02 BENCH',
     fgProc: 'phase8_bench',
     cwd: '~/Zerta',
+    summary: {
+      en: 'Measured render speed and memory footprint on a live Linux Wayland desktop.',
+      id: 'Kecepatan render dan pemakaian memori terukur di desktop Wayland Linux nyata.',
+    },
     lines: [
-      { text: 'user@linux:~/Zerta$ cargo run --release --example phase8_bench', tone: 'prompt' },
-      { text: '  egui_terminal_frame_120x36   p50:    210.33 us   (0.21 ms / 1.25x HiDPI)', tone: 'accent' },
-      { text: '  egui_full_hud_1080p_frame    p50:    747.83 us   (0.75 ms / 4.5% 60FPS)', tone: 'accent' },
-      { text: '  terminal_parse_1mb_ansi      p50: 17,409.31 us   (57.4 MiB/s TrueColor)', tone: 'muted' },
-      { text: '  icon_match_1000_files        p50:    830.55 us   (0.831 us/file · 1,664 SVGs)', tone: 'muted' },
-      { text: '  ram_440_update_10k           p50:    341.27 us   (34.1 ns/update)', tone: 'muted' },
-      { text: '  Live Wayland GUI: 142.8 MiB RSS · 137.2 MiB PSS · 0 kB Swap', tone: 'ok' },
+      { kind: 'prompt', cmd: 'cargo run --release --example phase8_bench', cwd: '~/Zerta' },
+      {
+        kind: 'kv',
+        key: 'terminal frame',
+        value: { en: '0.21 ms (p50)', id: '0.21 ms (p50)' },
+        hint: { en: '120×36 cells at 1.25× HiDPI', id: '120×36 sel pada 1.25× HiDPI' },
+        tone: 'accent',
+      },
+      {
+        kind: 'kv',
+        key: 'full 1080p HUD',
+        value: { en: '0.75 ms (p50)', id: '0.75 ms (p50)' },
+        hint: { en: '4.5% of a 60 FPS frame budget', id: '4.5% dari budget frame 60 FPS' },
+        tone: 'accent',
+      },
+      {
+        kind: 'kv',
+        key: 'ANSI throughput',
+        value: { en: '57.4 MiB/s', id: '57.4 MiB/s' },
+        hint: { en: 'TrueColor burst stream', id: 'stream burst TrueColor' },
+      },
+      {
+        kind: 'kv',
+        key: 'file icon lookup',
+        value: { en: '0.831 µs / file', id: '0.831 µs / file' },
+        hint: { en: '1,664 bundled SVG icons', id: '1.664 ikon SVG bawaan' },
+      },
+      {
+        kind: 'check',
+        text: {
+          en: 'Wayland GUI RAM: 142.8 MiB RSS · 137.2 MiB PSS · 0 kB Swap',
+          id: 'RAM GUI Wayland: 142.8 MiB RSS · 137.2 MiB PSS · 0 kB Swap',
+        },
+        badge: 'VERIFIED',
+        tone: 'ok',
+      },
     ],
   },
   {
     label: '03 AUDIT',
     fgProc: 'cargo-test',
     cwd: '~/Zerta',
+    summary: {
+      en: 'Memory safety, shell quoting, safe file viewers, and CI parser fuzzing.',
+      id: 'Keamanan memori, proteksi quoting shell, viewer file aman, dan fuzzing parser CI.',
+    },
     lines: [
-      { text: 'user@linux:~/Zerta$ cargo test --workspace && cargo audit', tone: 'prompt' },
-      { text: '  test workspace_enforces_forbid_unsafe_code ... ok (9/9 crates)', tone: 'ok' },
-      { text: '  test shell_quoting_round_trips_through_posix_sh ... ok', tone: 'ok' },
-      { text: '  test fail_closed_dirty_cursor_opens_detached_explorer ... ok', tone: 'ok' },
-      { text: '  test read_validated_bytes_blocks_toctou_growth ... ok', tone: 'ok' },
-      { text: '  test ansi_fuzz_5k_smoke (CI: 1,000,000 iters) ... ok', tone: 'ok' },
-      { text: '  Result: 149/149 workspace tests (+12 audio) · 0 RustSec advisories', tone: 'accent' },
+      { kind: 'prompt', cmd: 'cargo test --workspace && cargo audit', cwd: '~/Zerta' },
+      {
+        kind: 'check',
+        text: {
+          en: 'Zero unsafe Rust enforced across every crate',
+          id: 'Nol unsafe Rust ditegakkan di seluruh crate',
+        },
+        badge: '9/9 CRATES',
+        tone: 'ok',
+      },
+      {
+        kind: 'check',
+        text: {
+          en: 'File path quoting stays safe in POSIX shells',
+          id: 'Quoting path file aman di seluruh shell POSIX',
+        },
+        badge: 'PASS',
+        tone: 'ok',
+      },
+      {
+        kind: 'check',
+        text: {
+          en: 'Folder click guard blocks cd while a command is busy',
+          id: 'Guard klik folder menahan cd saat perintah sedang berjalan',
+        },
+        badge: 'PASS',
+        tone: 'ok',
+      },
+      {
+        kind: 'check',
+        text: {
+          en: 'Built-in viewers cap file size & block mid-read file swaps',
+          id: 'Viewer bawaan membatasi ukuran & mencegah file berubah saat dibaca',
+        },
+        badge: 'PASS',
+        tone: 'ok',
+      },
+      {
+        kind: 'check',
+        text: {
+          en: 'ANSI parser fuzzing verified in CI (1,000,000 iterations)',
+          id: 'Fuzzing parser ANSI lulus di CI (1.000.000 iterasi)',
+        },
+        badge: '1M ITERS',
+        tone: 'ok',
+      },
+      {
+        kind: 'check',
+        text: {
+          en: '149/149 workspace tests (+12 audio) · 0 RustSec advisories',
+          id: '149/149 test workspace (+12 audio) · 0 advisory RustSec',
+        },
+        badge: 'CLEAN',
+        tone: 'accent',
+      },
     ],
   },
   {
     label: '04 PRIVACY',
     fgProc: 'zerta',
     cwd: '~',
+    summary: {
+      en: 'Offline-first defaults — no background pings or external lookups unless enabled.',
+      id: 'Default offline ketat — tanpa ping latar belakang atau lookup eksternal kecuali diaktifkan.',
+    },
     lines: [
-      { text: 'user@linux:~$ zerta --print-privacy-report', tone: 'prompt' },
-      { text: '  network_posture          = strict offline-first (0 listening net ports)', tone: 'ok' },
-      { text: '  allow_ping_probe         = false (opt-in TCP 1.1.1.1:80)', tone: 'muted' },
-      { text: '  allow_external_ip_lookup = false (opt-in cached-root rustls HTTPS)', tone: 'muted' },
-      { text: '  allow_update_check       = false (zero boot-time GitHub pings)', tone: 'muted' },
-      { text: '  geoip_db_path            = None  (local user .mmdb only)', tone: 'muted' },
-      { text: '  panic_and_log_redaction  = best-effort LogRedactor enabled', tone: 'accent' },
+      { kind: 'prompt', cmd: 'zerta --print-privacy-report', cwd: '~' },
+      {
+        kind: 'kv',
+        key: 'network posture',
+        value: { en: 'strict offline-first', id: 'strict offline-first' },
+        hint: { en: '0 listening ports', id: '0 port listening' },
+        tone: 'ok',
+      },
+      {
+        kind: 'kv',
+        key: 'ping probe',
+        value: { en: 'disabled (opt-in)', id: 'nonaktif (opt-in)' },
+        hint: { en: 'manual TCP check only', id: 'hanya cek TCP manual' },
+      },
+      {
+        kind: 'kv',
+        key: 'external IP lookup',
+        value: { en: 'disabled (opt-in)', id: 'nonaktif (opt-in)' },
+        hint: { en: 'no auto geolocation calls', id: 'tanpa panggilan lokasi otomatis' },
+      },
+      {
+        kind: 'kv',
+        key: 'update check',
+        value: { en: 'disabled', id: 'nonaktif' },
+        hint: { en: 'zero startup GitHub pings', id: 'nol ping GitHub saat start' },
+      },
+      {
+        kind: 'kv',
+        key: 'GeoIP database',
+        value: { en: 'local .mmdb file only', id: 'file .mmdb lokal saja' },
+        hint: { en: 'maps /proc peers offline', id: 'memetakan peer /proc offline' },
+      },
+      {
+        kind: 'kv',
+        key: 'log redaction',
+        value: { en: 'enabled', id: 'aktif' },
+        hint: { en: 'scrubs secrets in crash logs', id: 'menyensor rahasia di log crash' },
+        tone: 'accent',
+      },
     ],
   },
   {
     label: '05 v0.2 SPEC',
     fgProc: 'less',
     cwd: '~/Zerta/docs',
+    summary: {
+      en: 'Planned next: human approval gates for AI agents, Split Panes, and lineage tracking.',
+      id: 'Rencana berikutnya: gerbang persetujuan agen AI, Split Panes, dan pelacakan lineage.',
+    },
     lines: [
-      { text: 'user@linux:~/Zerta/docs$ ls -1 provenance-model.md policy-format.md attribution.md', tone: 'prompt' },
-      { text: '  [BLUEPRINT ONLY — NOT YET IN v0.1.11 BINARY]', tone: 'warn' },
-      { text: '  v0.2.0: $XDG_RUNTIME_DIR/zerta/ 0600 Unix socket (SO_PEERCRED + HMAC nonce)', tone: 'muted' },
-      { text: '  v0.2.0: Claude Code PreToolUse hook gate (fail-closed in ZERTA, pass-through outside)', tone: 'muted' },
-      { text: '  v0.2.1: 3-signal attribution (PTY + OSC 133 + cgroup v2) + risk-category TOML', tone: 'muted' },
-      { text: '  v0.3.0: Gurita causal provenance graph + unique-file recorder', tone: 'muted' },
-      { text: '  v0.4.0: ADR-001 separate zerta-sensor helper (9 core crates stay 0-unsafe)', tone: 'accent' },
+      { kind: 'prompt', cmd: 'ls docs/provenance-model.md docs/policy-format.md', cwd: '~/Zerta/docs' },
+      {
+        kind: 'warn',
+        text: {
+          en: 'DRAFT SPEC — planned for 0.2.x+, not shipped in v0.1.11 yet',
+          id: 'DRAF SPESIFIKASI — rencana untuk 0.2.x+, belum ada di binary v0.1.11',
+        },
+      },
+      {
+        kind: 'kv',
+        key: 'v0.2.0 gate',
+        value: {
+          en: 'Claude Code approval prompt over a private 0600 local socket',
+          id: 'Prompt persetujuan Claude Code lewat socket lokal privat 0600',
+        },
+        tone: 'accent',
+      },
+      {
+        kind: 'kv',
+        key: 'v0.2.1–0.2.2',
+        value: {
+          en: 'Agent vs. human command tagging, TOML risk rules & Split Panes',
+          id: 'Label perintah agen vs. manusia, aturan risiko TOML & Split Panes',
+        },
+      },
+      {
+        kind: 'kv',
+        key: 'v0.3.0 Gurita',
+        value: {
+          en: 'Causal lineage graph showing which agent ran each process or file edit',
+          id: 'Graf lineage yang memetakan agen pemicu tiap proses & perubahan file',
+        },
+      },
+      {
+        kind: 'kv',
+        key: 'v0.4.0 sensor',
+        value: {
+          en: 'Optional eBPF helper binary (keeps the 9 core crates 0-unsafe)',
+          id: 'Helper eBPF opsional terpisah (9 crate inti tetap 0-unsafe)',
+        },
+        tone: 'ok',
+      },
     ],
   },
 ]
@@ -423,21 +627,10 @@ export function HudPreview() {
     )
   }, [zenMode, showRail, paletteQuery, scrollToSection])
 
-  const lineColor = (tone?: TermLine['tone']) => {
-    switch (tone) {
-      case 'prompt':
-        return 'var(--accent-bright)'
-      case 'accent':
-        return 'var(--accent)'
-      case 'ok':
-        return 'var(--ok)'
-      case 'warn':
-        return 'var(--warn)'
-      case 'undercurl':
-        return 'var(--ink)'
-      default:
-        return 'var(--ink-2)'
-    }
+  const kvToneColor = (tone?: 'accent' | 'ok' | 'muted') => {
+    if (tone === 'ok') return 'var(--ok)'
+    if (tone === 'accent') return 'var(--accent-bright)'
+    return 'var(--ink)'
   }
 
   return (
@@ -695,7 +888,7 @@ export function HudPreview() {
             <div className="min-w-0">
               {/* Sub-header inside PTY pane */}
               <div
-                className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-2 font-mono text-[10px]"
+                className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b pb-2 font-mono text-[10px]"
                 style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--muted)' }}
               >
                 <div className="flex items-center gap-2">
@@ -712,25 +905,108 @@ export function HudPreview() {
                 </div>
               </div>
 
-              {/* Terminal Lines */}
-              <div className="max-w-full space-y-1.5 overflow-x-auto pb-1 font-mono text-[10px] leading-[1.65] sm:text-[12px] sm:leading-relaxed">
-                {activeTabDef.lines.map((line, idx) => (
-                  <div
-                    key={idx}
-                    className="whitespace-pre"
-                    style={{ color: lineColor(line.tone) }}
-                  >
-                    {line.tone === 'undercurl' ? (
-                      <span>
-                        {'  diag: '}
-                        <span className="term-undercurl">wavy undercurl</span>
-                        {' + shifted Alt/Ctrl punctuation active in PTY'}
+              {/* Plain-language tab context strip */}
+              <div
+                className="mb-3 rounded-md border px-2.5 py-1.5 text-[11px] leading-snug sm:text-xs"
+                style={{
+                  backgroundColor: 'rgba(200, 174, 116, 0.055)',
+                  borderColor: 'rgba(200, 174, 116, 0.16)',
+                  color: 'var(--ink-2)',
+                }}
+              >
+                {activeTabDef.summary[lang]}
+              </div>
+
+              {/* Clean structured terminal output */}
+              <div className="max-w-full space-y-2 pb-1 font-mono text-[10.5px] leading-relaxed sm:text-[11.5px]">
+                {activeTabDef.lines.map((line, idx) => {
+                  if (line.kind === 'prompt') {
+                    return (
+                      <div key={idx} className={`flex flex-wrap items-baseline gap-1.5 ${idx > 0 ? 'pt-1.5' : ''}`}>
+                        <span style={{ color: 'var(--muted)' }}>
+                          user@linux:{line.cwd ?? activeTabDef.cwd}$
+                        </span>
+                        <span className="font-semibold" style={{ color: 'var(--accent-bright)' }}>
+                          {line.cmd}
+                        </span>
+                      </div>
+                    )
+                  }
+                  if (line.kind === 'warn') {
+                    return (
+                      <div
+                        key={idx}
+                        className="rounded border px-2.5 py-1 text-[10.5px]"
+                        style={{
+                          backgroundColor: 'var(--warn-soft)',
+                          borderColor: 'rgba(224, 164, 88, 0.3)',
+                          color: 'var(--warn)',
+                        }}
+                      >
+                        {line.text[lang]}
+                      </div>
+                    )
+                  }
+                  if (line.kind === 'check') {
+                    const color = line.tone === 'accent' ? 'var(--accent-bright)' : 'var(--ok)'
+                    return (
+                      <div
+                        key={idx}
+                        className="flex items-start justify-between gap-2 pl-2"
+                      >
+                        <div className="flex min-w-0 items-start gap-2">
+                          <span className="shrink-0 font-semibold" style={{ color }}>✓</span>
+                          <span style={{ color: line.tone === 'accent' ? 'var(--accent-bright)' : 'var(--ink)' }}>
+                            {line.text[lang]}
+                          </span>
+                        </div>
+                        {line.badge && (
+                          <span
+                            className="shrink-0 rounded border px-1.5 py-0.5 text-[9px] tracking-[0.06em]"
+                            style={{
+                              backgroundColor: line.tone === 'accent' ? 'var(--accent-soft)' : 'var(--ok-soft)',
+                              borderColor: line.tone === 'accent' ? 'var(--accent-ring)' : 'rgba(111, 195, 154, 0.28)',
+                              color,
+                            }}
+                          >
+                            {line.badge}
+                          </span>
+                        )}
+                      </div>
+                    )
+                  }
+                  if (line.kind === 'undercurl') {
+                    return (
+                      <div key={idx} className="pl-2" style={{ color: 'var(--ink-2)' }}>
+                        <span style={{ color: 'var(--muted)' }}>diag: </span>
+                        <span className="term-undercurl" style={{ color: 'var(--ink)' }}>
+                          wavy undercurl
+                        </span>
+                        <span> · {line.text[lang]}</span>
+                      </div>
+                    )
+                  }
+                  return (
+                    <div
+                      key={idx}
+                      className="flex flex-col gap-0.5 pl-2 sm:flex-row sm:items-baseline sm:gap-3"
+                    >
+                      <span className="shrink-0 sm:w-36" style={{ color: 'var(--muted)' }}>
+                        {line.key}
                       </span>
-                    ) : (
-                      line.text
-                    )}
-                  </div>
-                ))}
+                      <span className="min-w-0 flex-1">
+                        <span className="font-medium" style={{ color: kvToneColor(line.tone) }}>
+                          {line.value[lang]}
+                        </span>
+                        {line.hint && (
+                          <span className="ml-2 text-[10px]" style={{ color: 'var(--muted)' }}>
+                            · {line.hint[lang]}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  )
+                })}
 
                 <div className="flex items-center gap-1.5 pt-2" style={{ color: 'var(--accent-bright)' }}>
                   <span>user@linux:{activeTabDef.cwd}$</span>
@@ -756,6 +1032,7 @@ export function HudPreview() {
                   { label: 'phase8_bench', tab: 1 as HudTab },
                   { label: 'cargo test', tab: 2 as HudTab },
                   { label: 'privacy-report', tab: 3 as HudTab },
+                  { label: 'v0.2 spec', tab: 4 as HudTab },
                 ].map((cmd) => (
                   <button
                     key={cmd.label}

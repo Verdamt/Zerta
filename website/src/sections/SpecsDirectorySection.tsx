@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, ShieldCheck } from 'lucide-react'
 import { RevealInView } from '../components/MotionPrimitives'
-import { PedimentRule, SectionEyebrow } from '../components/SiliconPrimitives'
+import { handleSpotlight, PedimentRule, SectionEyebrow } from '../components/SiliconPrimitives'
 import { useApp } from '../context/AppContext'
 import { REPO_URL } from '../data/releases'
 
@@ -11,61 +11,68 @@ export function SpecsDirectorySection() {
   const { lang } = useApp()
   const [tab, setTab] = useState<SpecTab>('benchmarks')
 
-  const benchRows = [
+  const benchCards = [
     {
+      num: '01',
       metric: lang === 'id' ? 'Ukuran Binary' : 'Binary Footprint',
       zerta: '36–43 MB',
       ref: '~250–300 MB (Electron)',
       note: 'Core 36–39 MB · +audio 43 MB',
     },
     {
+      num: '02',
       metric: lang === 'id' ? 'Memori GUI Wayland' : 'Live Wayland GUI RAM',
       zerta: '142.8 MiB RSS',
       ref: '~450–700 MiB',
       note: '137.2 MiB PSS · 0 kB Swap',
     },
     {
+      num: '03',
       metric: lang === 'id' ? 'Frame Terminal (HiDPI)' : 'Terminal Frame (1.25×)',
       zerta: '0.21 ms p50',
       ref: 'Chromium repaint',
       note: '120×36 headless tessellation',
     },
     {
+      num: '04',
       metric: lang === 'id' ? 'Frame HUD Penuh 1080p' : 'Full 1080p HUD Frame',
       zerta: '0.75 ms p50',
       ref: '16.67 ms 60 FPS budget',
       note: '4.5% of CPU frame budget',
     },
     {
+      num: '05',
       metric: lang === 'id' ? 'Parser ANSI TrueColor' : 'TrueColor ANSI Stream',
       zerta: '57.4 MiB/s',
       ref: 'xterm.js WebSocket',
       note: '1M-iter CI fuzzing verified',
     },
     {
+      num: '06',
       metric: lang === 'id' ? 'Ikon File & Viewer' : 'File Icons & Viewers',
       zerta: '0.831 µs/file',
       ref: 'Electron JS file tree',
       note: '1,664 SVGs · hayro PDF · TOCTOU-safe',
     },
-    {
-      metric: lang === 'id' ? 'Port Jaringan & Unsafe' : 'Net Ports & Unsafe Code',
-      zerta: '0 Ports · 0 Unsafe',
-      ref: '0.0.0.0:3000..3005 WS',
-      note: '149/149 tests · 0 RustSec · <1 ms drm_preprobe',
-    },
   ]
 
+  const safetyBench = {
+    metric: lang === 'id' ? 'Port Jaringan, Unsafe & Pra-Probe' : 'Net Ports, Unsafe Code & Pre-Probe',
+    zerta: '0 Ports · 0 Unsafe',
+    ref: '0.0.0.0:3000..3005 WS',
+    note: '149/149 tests · 0 RustSec · <1 ms drm_preprobe',
+  }
+
   const crateRows = [
-    { pkg: 'zerta-app', scope: lang === 'id' ? 'CLI, panic hook teredaksi, pra-probe DRM <1ms (drm_preprobe)' : 'CLI, redacted panic hook, <1ms DRM pre-probe (drm_preprobe)', guard: '0 unsafe' },
-    { pkg: 'zerta-core', scope: lang === 'id' ? 'colorFilter 12-op, SQLite StateDb, AudioService' : '12-op colorFilter, bundled SQLite StateDb, Audio', guard: '0 unsafe' },
-    { pkg: 'zerta-security', scope: lang === 'id' ? 'POSIX quoting, TOCTOU guard, PrivacyPolicy, redaksi' : 'POSIX quoting, TOCTOU guard, PrivacyPolicy, redaction', guard: '0 unsafe' },
-    { pkg: 'zerta-configuration', scope: lang === 'id' ? 'TOML config, 5 tema, shortcut parser, atomic 0600' : 'TOML config, 5 themes, shortcut parser, atomic 0600', guard: '0 unsafe' },
-    { pkg: 'zerta-ui', scope: lang === 'id' ? 'HUD Obsidian, HiDPI snap, undercurl, Globe 3D WGSL' : 'Obsidian HUD, HiDPI snap, undercurl, 3D WGSL Globe', guard: '0 unsafe' },
-    { pkg: 'zerta-terminal', scope: lang === 'id' ? '5 tab PTY, OSC 4/10/11/12, decset_1004, CSI 14t, pgrp teardown' : '5 PTY tabs, OSC 4/10/11/12, decset_1004, CSI 14t, pgrp teardown', guard: '0 unsafe' },
-    { pkg: 'zerta-system-monitor', scope: lang === 'id' ? 'Actor Tokio spawn_blocking, RAM 440-dot, Linux PSS/RSS/Swap' : 'spawn_blocking Tokio actor, 440-dot RAM, Linux PSS/RSS/Swap', guard: '0 unsafe' },
-    { pkg: 'zerta-network-monitor', scope: lang === 'id' ? 'Offline-first stats, /proc/net/tcp* + .mmdb GeoIP lokal, opt-in rustls' : 'Offline-first stats, /proc/net/tcp* + local .mmdb GeoIP, opt-in rustls', guard: '0 unsafe' },
-    { pkg: 'zerta-filesystem', scope: lang === 'id' ? 'notify watcher (10k cap), 1.664 SVG (0.831 µs/file), hayro PDF' : 'notify watcher (10k cap), 1,664 SVGs (0.831 µs/file), hayro PDF', guard: '0 unsafe' },
+    { num: '01', layer: 'Entry', pkg: 'zerta-app', scope: lang === 'id' ? 'CLI, panic hook teredaksi, pra-probe DRM <1ms (drm_preprobe)' : 'CLI, redacted panic hook, <1ms DRM pre-probe (drm_preprobe)', guard: '0 unsafe' },
+    { num: '02', layer: 'Core', pkg: 'zerta-core', scope: lang === 'id' ? 'colorFilter 12-op, SQLite StateDb, AudioService' : '12-op colorFilter, bundled SQLite StateDb, Audio', guard: '0 unsafe' },
+    { num: '03', layer: 'Security', pkg: 'zerta-security', scope: lang === 'id' ? 'POSIX quoting, TOCTOU guard, PrivacyPolicy, redaksi' : 'POSIX quoting, TOCTOU guard, PrivacyPolicy, redaction', guard: '0 unsafe' },
+    { num: '04', layer: 'Config', pkg: 'zerta-configuration', scope: lang === 'id' ? 'TOML config, 5 tema, shortcut parser, atomic 0600' : 'TOML config, 5 themes, shortcut parser, atomic 0600', guard: '0 unsafe' },
+    { num: '05', layer: 'UI / GPU', pkg: 'zerta-ui', scope: lang === 'id' ? 'HUD Obsidian, HiDPI snap, undercurl, Globe 3D WGSL' : 'Obsidian HUD, HiDPI snap, undercurl, 3D WGSL Globe', guard: '0 unsafe' },
+    { num: '06', layer: 'Terminal', pkg: 'zerta-terminal', scope: lang === 'id' ? '5 tab PTY, OSC 4/10/11/12, decset_1004, CSI 14t, pgrp teardown' : '5 PTY tabs, OSC 4/10/11/12, decset_1004, CSI 14t, pgrp teardown', guard: '0 unsafe' },
+    { num: '07', layer: 'Telemetry', pkg: 'zerta-system-monitor', scope: lang === 'id' ? 'Actor Tokio spawn_blocking, RAM 440-dot, Linux PSS/RSS/Swap' : 'spawn_blocking Tokio actor, 440-dot RAM, Linux PSS/RSS/Swap', guard: '0 unsafe' },
+    { num: '08', layer: 'Network', pkg: 'zerta-network-monitor', scope: lang === 'id' ? 'Offline-first stats, /proc/net/tcp* + .mmdb GeoIP lokal, opt-in rustls' : 'Offline-first stats, /proc/net/tcp* + local .mmdb GeoIP, opt-in rustls', guard: '0 unsafe' },
+    { num: '09', layer: 'Files', pkg: 'zerta-filesystem', scope: lang === 'id' ? 'notify watcher (10k cap), 1.664 SVG (0.831 µs/file), hayro PDF' : 'notify watcher (10k cap), 1,664 SVGs (0.831 µs/file), hayro PDF', guard: '0 unsafe' },
   ]
 
   const roadmapRows: {
@@ -173,8 +180,11 @@ export function SpecsDirectorySection() {
             <PedimentRule />
           </div>
 
-          <div className="studio-plate project-showcase-plate mt-8 overflow-hidden rounded-xl sm:mt-10">
-            {/* Equal 3-Tab Directory Header (full-width 3-col on mobile, inline on sm+) */}
+          <div
+            className="studio-plate project-showcase-plate spotlight-surface mt-8 overflow-hidden rounded-xl sm:mt-10"
+            onMouseMove={handleSpotlight}
+          >
+            {/* 3-Tab Directory Header */}
             <div
               className="flex flex-col gap-3 border-b px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6"
               style={{
@@ -219,92 +229,201 @@ export function SpecsDirectorySection() {
               </a>
             </div>
 
-            {/* Mobile-Native Stacked Directory Rows (zero horizontal clipping!) */}
-            <div className="divide-y px-4 py-1 md:hidden" style={{ borderColor: 'var(--border-subtle)' }}>
-              {tab === 'benchmarks' &&
-                benchRows.map((row) => (
-                  <div key={row.metric} className="py-3.5">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-[13px] font-medium" style={{ color: 'var(--ink)' }}>
-                        {row.metric}
+            <div className="p-4 sm:p-6">
+              {/* TAB 1: BENCHMARKS — Visual Metric Cards + Full-Width Safety Strip */}
+              {tab === 'benchmarks' && (
+                <div className="space-y-3.5">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {benchCards.map((row) => (
+                      <div
+                        key={row.metric}
+                        className="flex flex-col justify-between rounded-lg border p-4 transition-colors hover:border-[var(--gold-ring)]"
+                        style={{
+                          backgroundColor: 'rgba(6, 6, 8, 0.78)',
+                          borderColor: 'var(--border)',
+                        }}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                            <span style={{ color: 'var(--muted)' }}>{row.num}</span>
+                            <span
+                              className="truncate rounded border px-1.5 py-0.5 text-[9.5px]"
+                              style={{
+                                backgroundColor: 'rgba(255, 255, 255, 0.02)',
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--muted)',
+                              }}
+                            >
+                              vs {row.ref}
+                            </span>
+                          </div>
+
+                          <div className="mt-2.5 text-xs font-medium" style={{ color: 'var(--ink-2)' }}>
+                            {row.metric}
+                          </div>
+
+                          <div
+                            className="tabular mt-1 font-mono text-xl font-semibold tracking-tight sm:text-[22px]"
+                            style={{ color: 'var(--gold-bright)' }}
+                          >
+                            {row.zerta}
+                          </div>
+                        </div>
+
+                        <div
+                          className="mt-3.5 border-t pt-2.5 font-mono text-[10.5px]"
+                          style={{ borderColor: 'var(--border-subtle)', color: 'var(--muted)' }}
+                        >
+                          {row.note}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Full-width Safety & Startup Guarantee Bar */}
+                  <div
+                    className="flex flex-col justify-between gap-2.5 rounded-lg border px-4 py-3.5 sm:flex-row sm:items-center"
+                    style={{
+                      backgroundColor: 'rgba(111, 195, 154, 0.05)',
+                      borderColor: 'rgba(111, 195, 154, 0.24)',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: 'var(--ok)' }} />
+                      <span className="text-xs font-medium" style={{ color: 'var(--ink)' }}>
+                        {safetyBench.metric}
                       </span>
                       <span
-                        className="tabular shrink-0 font-mono text-xs font-semibold"
-                        style={{ color: 'var(--gold-bright)' }}
+                        className="rounded border px-2 py-0.5 font-mono text-[11px] font-semibold"
+                        style={{
+                          backgroundColor: 'var(--ok-soft)',
+                          borderColor: 'rgba(111, 195, 154, 0.3)',
+                          color: 'var(--ok)',
+                        }}
                       >
-                        {row.zerta}
+                        {safetyBench.zerta}
                       </span>
                     </div>
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 font-mono text-[10.5px]">
-                      <span style={{ color: 'var(--ink-2)' }}>{row.note}</span>
-                      <span style={{ color: 'var(--muted)' }}>vs {row.ref}</span>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10.5px]">
+                      <span style={{ color: 'var(--ink-2)' }}>{safetyBench.note}</span>
+                      <span style={{ color: 'var(--muted)' }}>vs {safetyBench.ref}</span>
                     </div>
                   </div>
-                ))}
 
-              {tab === 'crates' &&
-                crateRows.map((c) => (
-                  <div key={c.pkg} className="py-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold" style={{ color: 'var(--gold-bright)' }}>
-                        {c.pkg}
-                      </span>
-                      <span className="font-mono text-[10.5px]" style={{ color: 'var(--ok)' }}>
-                        {c.guard}
-                      </span>
+                  <p className="pt-1 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                    {lang === 'id'
+                      ? 'Kolom pembanding (vs) mengukur ZERTA terhadap workstation Electron / xterm.js WebSocket (mis. eDEX-UI).'
+                      : 'Comparison labels (vs) measure ZERTA against Electron / xterm.js WebSocket workstations (e.g. eDEX-UI).'}
+                  </p>
+                </div>
+              )}
+
+              {/* TAB 2: 9 RUST CRATES — Clean 3×3 Workspace Architecture Grid */}
+              {tab === 'crates' && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {crateRows.map((c) => (
+                    <div
+                      key={c.pkg}
+                      className="flex flex-col justify-between rounded-lg border p-4 transition-colors hover:border-[var(--gold-ring)]"
+                      style={{
+                        backgroundColor: 'rgba(6, 6, 8, 0.78)',
+                        borderColor: 'var(--border)',
+                      }}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                          <div className="flex items-center gap-2">
+                            <span style={{ color: 'var(--muted)' }}>{c.num}</span>
+                            <span
+                              className="rounded border px-1.5 py-0.5 uppercase tracking-[0.08em]"
+                              style={{
+                                borderColor: 'var(--border-subtle)',
+                                color: 'var(--ink-2)',
+                              }}
+                            >
+                              {c.layer}
+                            </span>
+                          </div>
+                          <span
+                            className="rounded border px-1.5 py-0.5"
+                            style={{
+                              backgroundColor: 'var(--ok-soft)',
+                              borderColor: 'rgba(111, 195, 154, 0.28)',
+                              color: 'var(--ok)',
+                            }}
+                          >
+                            {c.guard}
+                          </span>
+                        </div>
+
+                        <div
+                          className="mt-2.5 font-mono text-sm font-semibold"
+                          style={{ color: 'var(--gold-bright)' }}
+                        >
+                          {c.pkg}
+                        </div>
+
+                        <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
+                          {c.scope}
+                        </p>
+                      </div>
                     </div>
-                    <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
-                      {c.scope}
-                    </p>
-                  </div>
-                ))}
+                  ))}
+                </div>
+              )}
 
-              {tab === 'roadmap' &&
-                roadmapRows.map((r) => (
-                  <div key={r.ver} className="py-3.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+              {/* TAB 3: ROADMAP 0.2.x — Responsive Structured Rows */}
+              {tab === 'roadmap' && (
+                <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                  {roadmapRows.map((r) => (
+                    <div
+                      key={r.ver}
+                      className="flex flex-col gap-2 py-3.5 first:pt-1 last:pb-1 md:flex-row md:items-start md:justify-between md:gap-6"
+                    >
+                      <div className="flex shrink-0 items-center gap-3 md:w-48">
                         <span className="font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
                           {r.ver}
                         </span>
                         <span
-                          className="font-mono text-[10px]"
-                          style={{ color: r.ver === 'v0.1.11' ? 'var(--ok)' : 'var(--gold)' }}
+                          className="rounded border px-1.5 py-0.5 font-mono text-[10px]"
+                          style={{
+                            borderColor: r.ver === 'v0.1.11' ? 'rgba(111, 195, 154, 0.3)' : 'var(--border)',
+                            backgroundColor: r.ver === 'v0.1.11' ? 'var(--ok-soft)' : 'transparent',
+                            color: r.ver === 'v0.1.11' ? 'var(--ok)' : 'var(--gold)',
+                          }}
                         >
                           {r.status}
                         </span>
                       </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs leading-relaxed sm:text-sm" style={{ color: 'var(--ink-2)' }}>
+                          {r.scope}
+                        </div>
+                        {r.gloss && (
+                          <div className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                            {r.gloss}
+                          </div>
+                        )}
+                      </div>
+
                       <a
                         href={r.href}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-0.5 font-mono text-[10.5px]"
+                        className="inline-flex shrink-0 items-center gap-1 self-start font-mono text-[11px] hover:underline"
                         style={{ color: 'var(--gold-bright)' }}
                       >
                         <span>{r.doc}</span>
                         <ArrowUpRight className="h-3 w-3" />
                       </a>
                     </div>
-                    <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
-                      {r.scope}
-                    </p>
-                    {r.gloss && (
-                      <p className="mt-1 text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
-                        {r.gloss}
-                      </p>
-                    )}
-                  </div>
-                ))}
-
-              {tab === 'benchmarks' && (
-                <p className="py-3 text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
-                  {lang === 'id'
-                    ? 'Kolom referensi membandingkan ZERTA dengan workstation Electron / xterm.js WebSocket. Dibanding terminal native minimalis (Alacritty, Kitty, Ghostty), ZERTA menyatukan Inspector Rail, telemetri lokal, dan viewer file aman dalam satu jendela offline-first.'
-                    : 'Reference column compares against Electron / xterm.js WebSocket workstations. Unlike minimal native terminals (Alacritty, Kitty, Ghostty), ZERTA integrates a collapsible Inspector Rail, local telemetry, and built-in file viewers in one offline-first window.'}
-                </p>
+                  ))}
+                </div>
               )}
 
-              <div className="py-3 text-right">
+              {/* Mobile source doc link */}
+              <div className="mt-4 border-t pt-3 text-right sm:hidden" style={{ borderColor: 'var(--border-subtle)' }}>
                 <a
                   href={docHref}
                   target="_blank"
@@ -317,146 +436,57 @@ export function SpecsDirectorySection() {
                 </a>
               </div>
             </div>
+          </div>
 
-            {/* Desktop Sleek Editorial Table */}
-            <div className="hidden overflow-x-auto p-2 sm:p-4 md:block">
-              {tab === 'benchmarks' && (
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead>
-                    <tr
-                      className="border-b font-mono text-[11px] uppercase tracking-[0.12em]"
-                      style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
-                    >
-                      <th className="py-3 pr-6 pl-3 font-medium">Metric</th>
-                      <th className="py-3 pr-6 font-medium">ZERTA v0.1.11</th>
-                      <th className="py-3 pr-6 font-medium">Reference</th>
-                      <th className="py-3 pr-3 font-medium">Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                    {benchRows.map((row) => (
-                      <tr key={row.metric} className="transition-colors hover:bg-[var(--gold-soft)]/50">
-                        <td className="py-3.5 pr-6 pl-3 whitespace-nowrap font-medium" style={{ color: 'var(--ink)' }}>
-                          {row.metric}
-                        </td>
-                        <td
-                          className="tabular py-3.5 pr-6 whitespace-nowrap font-mono text-xs font-semibold"
-                          style={{ color: 'var(--gold-bright)' }}
-                        >
-                          {row.zerta}
-                        </td>
-                        <td className="py-3.5 pr-6 whitespace-nowrap font-mono text-xs" style={{ color: 'var(--muted)' }}>
-                          {row.ref}
-                        </td>
-                        <td className="py-3.5 pr-3 text-xs" style={{ color: 'var(--ink-2)' }}>
-                          {row.note}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+          {/* Concise bottom card: What it's built for (Who it's for + vs Alacritty/Kitty/Ghostty) */}
+          <div
+            className="studio-plate project-showcase-plate spotlight-surface mt-5 overflow-hidden rounded-xl"
+            onMouseMove={handleSpotlight}
+          >
+            <div
+              className="flex items-center justify-between gap-2 border-b px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.18em] sm:px-6"
+              style={{
+                borderColor: 'var(--border)',
+                backgroundColor: 'rgba(6, 6, 8, 0.82)',
+                color: 'var(--ink-2)',
+              }}
+            >
+              <span className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--gold-bright)' }} />
+                <span>{lang === 'id' ? 'Dibuat untuk apa' : "What it's built for"}</span>
+              </span>
+              <span className="hidden sm:inline" style={{ color: 'var(--muted)' }}>
+                Linux x86_64 · Offline-First
+              </span>
+            </div>
 
-              {tab === 'benchmarks' && (
-                <p
-                  className="mt-3 border-t px-3 pt-3 pb-1 text-xs leading-relaxed"
-                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--muted)' }}
-                >
+            <div
+              className="grid grid-cols-1 divide-y md:grid-cols-2 md:divide-x md:divide-y-0"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              <div className="p-4 sm:p-6">
+                <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em]" style={{ color: 'var(--gold-bright)' }}>
+                  {lang === 'id' ? 'Untuk siapa' : "Who it's for"}
+                </div>
+                <p className="mt-2 text-xs leading-[1.7] sm:text-[13.5px]" style={{ color: 'var(--ink-2)' }}>
                   {lang === 'id'
-                    ? 'Kolom referensi membandingkan ZERTA dengan workstation berbasis Electron / xterm.js WebSocket (mis. eDEX-UI). Berbeda dari terminal native minimalis (Alacritty, Kitty, Ghostty), ZERTA menyatukan Inspector Rail lipat, telemetri lokal, dan viewer file bawaan dalam satu jendela offline-first.'
-                    : 'Reference column compares ZERTA against Electron / xterm.js WebSocket workstations (e.g. eDEX-UI). Unlike minimal native terminals (Alacritty, Kitty, Ghostty), ZERTA integrates a collapsible Inspector Rail, local telemetry, and built-in file viewers in one offline-first window.'}
+                    ? 'Developer dan operator Linux yang ingin terminal cepat, pantauan sistem live, dan preview file lokal menyatu di satu jendela offline.'
+                    : 'Linux developers and operators who want a fast terminal, live system telemetry, and local file previews in one offline window.'}
                 </p>
-              )}
+              </div>
 
-              {tab === 'crates' && (
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead>
-                    <tr
-                      className="border-b font-mono text-[11px] uppercase tracking-[0.12em]"
-                      style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
-                    >
-                      <th className="py-3 pr-6 pl-3 font-medium">Crate</th>
-                      <th className="py-3 pr-6 font-medium">Responsibility</th>
-                      <th className="py-3 pr-3 text-right font-medium">Guarantee</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                    {crateRows.map((c) => (
-                      <tr key={c.pkg} className="transition-colors hover:bg-[var(--gold-soft)]/50">
-                        <td
-                          className="py-3.5 pr-6 pl-3 whitespace-nowrap font-mono text-xs font-medium"
-                          style={{ color: 'var(--gold-bright)' }}
-                        >
-                          {c.pkg}
-                        </td>
-                        <td className="py-3.5 pr-6 text-xs sm:text-sm" style={{ color: 'var(--ink-2)' }}>
-                          {c.scope}
-                        </td>
-                        <td
-                          className="py-3.5 pr-3 text-right whitespace-nowrap font-mono text-xs"
-                          style={{ color: 'var(--ok)' }}
-                        >
-                          {c.guard}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-
-              {tab === 'roadmap' && (
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead>
-                    <tr
-                      className="border-b font-mono text-[11px] uppercase tracking-[0.12em]"
-                      style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
-                    >
-                      <th className="py-3 pr-6 pl-3 font-medium">Line</th>
-                      <th className="py-3 pr-6 font-medium">Stage</th>
-                      <th className="py-3 pr-6 font-medium">Scope</th>
-                      <th className="py-3 pr-3 font-medium">Spec</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                    {roadmapRows.map((r) => (
-                      <tr key={r.ver} className="transition-colors hover:bg-[var(--gold-soft)]/50">
-                        <td
-                          className="py-3.5 pr-6 pl-3 whitespace-nowrap font-mono text-xs font-semibold"
-                          style={{ color: 'var(--ink)' }}
-                        >
-                          {r.ver}
-                        </td>
-                        <td
-                          className="py-3.5 pr-6 whitespace-nowrap font-mono text-[11px]"
-                          style={{ color: r.ver === 'v0.1.11' ? 'var(--ok)' : 'var(--gold)' }}
-                        >
-                          {r.status}
-                        </td>
-                        <td className="py-3.5 pr-6 text-xs sm:text-sm" style={{ color: 'var(--ink-2)' }}>
-                          <div>{r.scope}</div>
-                          {r.gloss && (
-                            <div className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
-                              {r.gloss}
-                            </div>
-                          )}
-                        </td>
-                        <td className="py-3.5 pr-3 whitespace-nowrap font-mono text-xs">
-                          <a
-                            href={r.href}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 hover:underline"
-                            style={{ color: 'var(--gold-bright)' }}
-                          >
-                            <span>{r.doc}</span>
-                            <ArrowUpRight className="h-3 w-3" />
-                          </a>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+              <div className="p-4 sm:p-6" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em]" style={{ color: 'var(--gold-bright)' }}>
+                  {lang === 'id'
+                    ? 'Bedanya dari Alacritty, Kitty, atau Ghostty'
+                    : 'Compared to Alacritty, Kitty, or Ghostty'}
+                </div>
+                <p className="mt-2 text-xs leading-[1.7] sm:text-[13.5px]" style={{ color: 'var(--ink-2)' }}>
+                  {lang === 'id'
+                    ? 'Terminal minimalis memberi shell cepat yang berdiri sendiri. ZERTA memakai alacritty_terminal lalu menambahkan rail telemetri dan file lipat dalam satu binary Rust tanpa Electron — pas kalau malas bolak-balik antara htop, ss, dan file manager.'
+                    : 'Minimal native terminals give you a fast shell on its own. ZERTA builds on alacritty_terminal and adds a collapsible telemetry and file rail in the same zero-Electron Rust binary — handy when you prefer one window over juggling htop, ss, and a file manager.'}
+                </p>
+              </div>
             </div>
           </div>
         </RevealInView>

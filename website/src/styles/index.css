@@ -377,20 +377,6 @@
   animation-duration: 54s;
 }
 
-@keyframes crate-scan-sweep {
-  0% {
-    transform: translate3d(-120%, 0, 0);
-  }
-  100% {
-    transform: translate3d(420%, 0, 0);
-  }
-}
-
-.crate-scan-beam {
-  animation: crate-scan-sweep 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-  will-change: transform;
-}
-
 .marquee-mask:hover .marquee-track,
 .marquee-mask:focus-within .marquee-track {
   animation-play-state: paused;
@@ -687,7 +673,6 @@
   .plate-fade-in,
   .nav-drawer-fade,
   .nav-drawer-slide,
-  .crate-scan-beam,
   .term-blink-cursor {
     animation: none;
   }

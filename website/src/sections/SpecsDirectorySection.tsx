@@ -7,13 +7,18 @@ import { REPO_URL } from '../data/releases'
 
 type MobileSpecTab = 'benchmarks' | 'crates'
 
+const RING_RADIUS = 36
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
+
 export function SpecsDirectorySection() {
   const { lang } = useApp()
   const [mobileTab, setMobileTab] = useState<MobileSpecTab>('benchmarks')
   const [benchSlide, setBenchSlide] = useState(0)
   const [benchPaused, setBenchPaused] = useState(false)
+  const [cratesRevealed, setCratesRevealed] = useState(false)
   const dragStartX = useRef<number | null>(null)
   const resumeTimerRef = useRef<number | null>(null)
+  const specsSectionRef = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     return () => {
@@ -21,6 +26,29 @@ export function SpecsDirectorySection() {
         window.clearTimeout(resumeTimerRef.current)
       }
     }
+  }, [])
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setCratesRevealed(true)
+      return
+    }
+    const target = specsSectionRef.current
+    if (!target || typeof IntersectionObserver === 'undefined') {
+      setCratesRevealed(true)
+      return
+    }
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) {
+          setCratesRevealed(true)
+          io.disconnect()
+        }
+      },
+      { threshold: 0.15 },
+    )
+    io.observe(target)
+    return () => io.disconnect()
   }, [])
 
   useEffect(() => {
@@ -128,6 +156,29 @@ export function SpecsDirectorySection() {
     { num: '07', layer: 'Telemetry', pkg: 'zerta-system-monitor', scope: lang === 'id' ? 'Actor Tokio spawn_blocking, RAM 440-dot, Linux PSS/RSS/Swap' : 'spawn_blocking Tokio actor, 440-dot RAM, Linux PSS/RSS/Swap', guard: '0 unsafe' },
     { num: '08', layer: 'Network', pkg: 'zerta-network-monitor', scope: lang === 'id' ? 'Offline-first stats, /proc/net/tcp* + .mmdb GeoIP lokal, opt-in rustls' : 'Offline-first stats, /proc/net/tcp* + local .mmdb GeoIP, opt-in rustls', guard: '0 unsafe' },
     { num: '09', layer: 'Files', pkg: 'zerta-filesystem', scope: lang === 'id' ? 'notify watcher (10k cap), 1.664 SVG (0.831 µs/file), hayro PDF' : 'notify watcher (10k cap), 1,664 SVGs (0.831 µs/file), hayro PDF', guard: '0 unsafe' },
+  ]
+
+  const crateSafetyGroups = [
+    {
+      label: lang === 'id' ? 'Entry & Core' : 'Entry & Core',
+      ratio: '2/2',
+      delayMs: 80,
+    },
+    {
+      label: lang === 'id' ? 'Security & Config' : 'Security & Config',
+      ratio: '2/2',
+      delayMs: 180,
+    },
+    {
+      label: lang === 'id' ? 'UI & Terminal' : 'UI & Terminal',
+      ratio: '2/2',
+      delayMs: 280,
+    },
+    {
+      label: lang === 'id' ? 'Monitors & Files' : 'Monitors & Files',
+      ratio: '3/3',
+      delayMs: 380,
+    },
   ]
 
   const roadmapNodes: {
@@ -356,100 +407,120 @@ export function SpecsDirectorySection() {
 
   const renderCratesPanel = () => (
     <div className="flex h-full flex-col gap-3.5">
-      {/* Minimalist Lightweight 9-Segment Integrity Bar */}
+      {/* Antares Doctor-style Clean Stroke-Draw Ring (Left) + Animated Safe Lines (Right) */}
       <div
         className="flex flex-1 flex-col justify-between rounded-lg border p-4 sm:p-5"
         style={{
           backgroundColor: 'rgba(6, 6, 8, 0.84)',
-          borderColor: 'rgba(111, 195, 154, 0.22)',
+          borderColor: 'var(--border)',
         }}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <span
-              className="inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[10px]"
-              style={{
-                backgroundColor: 'var(--ok-soft)',
-                borderColor: 'rgba(111, 195, 154, 0.3)',
-                color: 'var(--ok)',
-              }}
+        <div className="flex items-center gap-4 sm:gap-5">
+          {/* Left: Animated Circular Ring (9/9 · 0 UNSAFE) */}
+          <div className="flex shrink-0 flex-col items-center">
+            <svg
+              viewBox="0 0 96 96"
+              className="h-[82px] w-[82px] shrink-0 sm:h-[96px] sm:w-[96px]"
+              role="img"
+              aria-label={
+                lang === 'id'
+                  ? '9 dari 9 crate Rust lolos 0 unsafe'
+                  : '9 of 9 Rust crates verified 0 unsafe'
+              }
             >
-              <ShieldCheck className="h-3 w-3" />
-              <span>#![forbid(unsafe_code)]</span>
-            </span>
-
-            <div className="mt-3 flex items-baseline gap-2.5">
-              <span
-                className="tabular font-mono text-3xl font-semibold leading-none sm:text-[34px]"
-                style={{ color: 'var(--ok)' }}
+              <circle
+                cx="48"
+                cy="48"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="rgba(111, 195, 154, 0.18)"
+                strokeWidth="8.5"
+              />
+              <circle
+                cx="48"
+                cy="48"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="var(--ok)"
+                strokeWidth="8.5"
+                strokeLinecap="round"
+                transform="rotate(-90 48 48)"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                strokeDashoffset={cratesRevealed ? 0 : RING_CIRCUMFERENCE}
+                style={{
+                  transition: 'stroke-dashoffset 0.95s cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+              />
+              <text
+                x="48"
+                y="45"
+                textAnchor="middle"
+                fontFamily="JetBrains Mono, monospace"
+                fontSize="16"
+                fontWeight="700"
+                fill="#f2efe9"
               >
-                0
-              </span>
-              <div>
-                <div className="font-mono text-xs font-semibold uppercase tracking-[0.12em]" style={{ color: 'var(--ink)' }}>
-                  {lang === 'id' ? 'Blok Unsafe' : 'Unsafe Blocks'}
+                9/9
+              </text>
+              <text
+                x="48"
+                y="59"
+                textAnchor="middle"
+                fontFamily="JetBrains Mono, monospace"
+                fontSize="7.5"
+                fontWeight="600"
+                fill="#6fc39a"
+              >
+                0 UNSAFE
+              </text>
+            </svg>
+          </div>
+
+          {/* Right: 4 Animated Safe-Status Horizontal Lines */}
+          <div className="min-w-0 flex-1 space-y-2.5">
+            {crateSafetyGroups.map((g) => (
+              <div key={g.label}>
+                <div className="mb-1 flex items-center justify-between gap-2 font-mono text-[9.5px] sm:text-[10.5px]">
+                  <span className="truncate" style={{ color: 'var(--ink-2)' }}>
+                    {g.label}
+                  </span>
+                  <span className="tabular shrink-0 flex items-center gap-1.5">
+                    <span style={{ color: 'var(--gold-bright)' }}>{g.ratio}</span>
+                    <span style={{ color: 'var(--ok)' }}>SAFE</span>
+                  </span>
                 </div>
-                <div className="font-mono text-[10px]" style={{ color: 'var(--muted)' }}>
-                  9 / 9 crates · 100% safe Rust
+                <div
+                  className="h-1.5 w-full overflow-hidden rounded-full sm:h-2"
+                  style={{ backgroundColor: 'rgba(200, 174, 116, 0.12)' }}
+                >
+                  <div
+                    className="h-full w-full rounded-full"
+                    style={{
+                      backgroundColor: 'var(--ok)',
+                      transformOrigin: 'left',
+                      transform: cratesRevealed ? 'scaleX(1)' : 'scaleX(0)',
+                      transition: `transform 0.65s cubic-bezier(0.22, 1, 0.36, 1) ${g.delayMs}ms`,
+                    }}
+                  />
                 </div>
               </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
-            <span
-              className="rounded border px-2 py-1"
-              style={{ borderColor: 'var(--border)', color: 'var(--gold-bright)' }}
-            >
-              149/149 tests
-            </span>
-            <span
-              className="rounded border px-2 py-1"
-              style={{ borderColor: 'rgba(111, 195, 154, 0.28)', color: 'var(--ok)' }}
-            >
-              0 RustSec
-            </span>
+            ))}
           </div>
         </div>
 
-        {/* 9-Segment Precision Bar with Lightweight GPU Scan Beam */}
-        <div className="mt-4">
-          <div className="relative overflow-hidden rounded-md p-0.5">
-            <div className="grid grid-cols-9 gap-1.5" aria-label="9 safe Rust workspace crates">
-              {crateRows.map((c) => (
-                <div key={c.num} className="space-y-1 text-center">
-                  <div
-                    className="h-2.5 w-full rounded-[3px] border"
-                    style={{
-                      backgroundColor: 'rgba(111, 195, 154, 0.22)',
-                      borderColor: 'rgba(111, 195, 154, 0.48)',
-                    }}
-                    title={`${c.pkg} (${c.guard})`}
-                  />
-                  <div className="font-mono text-[8.5px]" style={{ color: 'var(--muted)' }}>
-                    {c.num}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Subtle single light sweep across the 9 verified crate bars */}
-            <div
-              aria-hidden="true"
-              className="crate-scan-beam pointer-events-none absolute top-0.5 left-0 h-2.5 w-1/4 rounded-full"
-              style={{
-                background:
-                  'linear-gradient(90deg, transparent 0%, rgba(230, 209, 158, 0.65) 50%, transparent 100%)',
-              }}
-            />
-          </div>
+        {/* Clean Footer Metadata Strip */}
+        <div
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 font-mono text-[10px]"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--ok)' }}>
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>#![forbid(unsafe_code)]</span>
+          </span>
+          <span style={{ color: 'var(--muted)' }}>
+            149/149 tests · 0 RustSec
+          </span>
         </div>
-
-        <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
-          {lang === 'id'
-            ? 'Keamanan memori ditegakkan di level compiler pada seluruh 9 crate inti — tanpa blok unsafe.'
-            : 'Compile-time memory safety enforced across all 9 core crates — zero unsafe blocks.'}
-        </p>
       </div>
 
       {/* Running Sponsor-Style Marquee of all 9 Crates */}
@@ -544,7 +615,7 @@ export function SpecsDirectorySection() {
   )
 
   return (
-    <section id="specs" className="relative z-10 pb-14 sm:pb-24">
+    <section ref={specsSectionRef} id="specs" className="relative z-10 pb-14 sm:pb-24">
       <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-10 lg:px-12">
         <RevealInView>
           <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
@@ -599,7 +670,15 @@ export function SpecsDirectorySection() {
                       type="button"
                       role="tab"
                       aria-selected={active}
-                      onClick={() => setMobileTab(t.id)}
+                      onClick={() => {
+                        setMobileTab(t.id)
+                        if (t.id === 'crates') {
+                          setCratesRevealed(false)
+                          window.requestAnimationFrame(() => {
+                            window.requestAnimationFrame(() => setCratesRevealed(true))
+                          })
+                        }
+                      }}
                       className="rounded-md border px-3 py-1.5 text-center font-mono text-[11px] transition-colors cursor-pointer"
                       style={{
                         backgroundColor: active ? 'var(--gold-soft)' : 'transparent',
@@ -763,7 +842,7 @@ export function SpecsDirectorySection() {
             </div>
           </div>
 
-          {/* 3. CONNECTED ROADMAP TIMELINE CARD (Below "What it's built for" — Desktop Horizontal Line + Mobile Vertical Line) */}
+          {/* 3. CONNECTED HORIZONTAL ROADMAP TIMELINE CARD (Below "What it's built for" — Horizontal on BOTH Desktop & Mobile) */}
           <div
             className="studio-plate project-showcase-plate spotlight-surface mt-5 overflow-hidden rounded-xl"
             onMouseMove={handleSpotlight}
@@ -779,6 +858,9 @@ export function SpecsDirectorySection() {
               <span className="flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--ok)' }} />
                 <span>Roadmap</span>
+                <span className="md:hidden" style={{ color: 'var(--muted)' }}>
+                  · {lang === 'id' ? 'Geser →' : 'Swipe →'}
+                </span>
               </span>
               <a
                 href={`${REPO_URL}/tree/main/docs`}
@@ -792,10 +874,10 @@ export function SpecsDirectorySection() {
               </a>
             </div>
 
-            {/* Desktop Horizontal Connected Timeline (md+) */}
-            <div className="hidden p-6 md:block">
-              <div className="relative">
-                {/* Continuous connecting thread ("tali") across all 4 version nodes */}
+            {/* Unified Horizontal Connected Timeline (Desktop full-width + Mobile horizontal scroll) */}
+            <div className="no-scrollbar overflow-x-auto p-5 sm:p-6">
+              <div className="relative min-w-[660px] md:min-w-0">
+                {/* Continuous horizontal connecting thread ("tali") across all 4 version nodes */}
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute top-[9px] right-[12%] left-[12%] h-px"
@@ -838,12 +920,12 @@ export function SpecsDirectorySection() {
                           />
                         </div>
 
-                        <div className="mt-3.5 flex items-center gap-2">
-                          <span className="font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                        <div className="mt-3.5 flex items-center gap-1.5">
+                          <span className="font-mono text-xs font-semibold whitespace-nowrap" style={{ color: 'var(--ink)' }}>
                             {node.ver}
                           </span>
                           <span
-                            className="rounded border px-1.5 py-0.5 font-mono text-[9px]"
+                            className="rounded border px-1.5 py-0.5 font-mono text-[9px] whitespace-nowrap"
                             style={{
                               borderColor: isShipped ? 'rgba(111, 195, 154, 0.34)' : 'var(--border)',
                               backgroundColor: isShipped ? 'var(--ok-soft)' : 'transparent',
@@ -863,89 +945,6 @@ export function SpecsDirectorySection() {
                           target="_blank"
                           rel="noreferrer"
                           className="mt-2.5 inline-flex items-center gap-0.5 font-mono text-[10.5px] hover:underline"
-                          style={{ color: 'var(--gold-bright)' }}
-                        >
-                          <span>{node.doc}</span>
-                          <ArrowUpRight className="h-3 w-3" />
-                        </a>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* Mobile Vertical Connected Timeline (< md) */}
-            <div className="p-4 sm:p-5 md:hidden">
-              <div className="relative pl-7">
-                {/* Vertical connecting thread ("tali") from first node down to last */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-2.5 bottom-4 left-[9px] w-px"
-                  style={{
-                    background:
-                      'linear-gradient(180deg, var(--ok) 0%, var(--gold-bright) 36%, rgba(200, 174, 116, 0.38) 72%, rgba(200, 174, 116, 0.16) 100%)',
-                  }}
-                />
-
-                <div className="space-y-5">
-                  {roadmapNodes.map((node) => {
-                    const isShipped = node.stage === 'shipped'
-                    const isNext = node.stage === 'next'
-                    const dotColor = isShipped
-                      ? 'var(--ok)'
-                      : isNext
-                        ? 'var(--gold-bright)'
-                        : 'var(--gold)'
-                    return (
-                      <div key={node.ver} className="relative">
-                        {/* Node bead sitting on vertical thread */}
-                        <div
-                          className="absolute top-0.5 -left-7 flex h-[19px] w-[19px] items-center justify-center rounded-full border"
-                          style={{
-                            backgroundColor: '#070709',
-                            borderColor: dotColor,
-                            boxShadow: isShipped
-                              ? '0 0 10px rgba(111, 195, 154, 0.4)'
-                              : isNext
-                                ? '0 0 8px rgba(230, 209, 158, 0.3)'
-                                : 'none',
-                          }}
-                        >
-                          <span
-                            className="h-2 w-2 rounded-full"
-                            style={{
-                              backgroundColor: isShipped || isNext ? dotColor : 'transparent',
-                              border: isShipped || isNext ? 'none' : `1px solid ${dotColor}`,
-                            }}
-                          />
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
-                            {node.ver}
-                          </span>
-                          <span
-                            className="rounded border px-1.5 py-0.5 font-mono text-[9.5px]"
-                            style={{
-                              borderColor: isShipped ? 'rgba(111, 195, 154, 0.34)' : 'var(--border)',
-                              backgroundColor: isShipped ? 'var(--ok-soft)' : 'transparent',
-                              color: isShipped ? 'var(--ok)' : 'var(--gold)',
-                            }}
-                          >
-                            {node.status}
-                          </span>
-                        </div>
-
-                        <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
-                          {node.plan}
-                        </p>
-
-                        <a
-                          href={node.href}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="mt-1.5 inline-flex items-center gap-0.5 font-mono text-[10px] hover:underline"
                           style={{ color: 'var(--gold-bright)' }}
                         >
                           <span>{node.doc}</span>

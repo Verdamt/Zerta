@@ -373,6 +373,38 @@
   animation-duration: 38s;
 }
 
+.crates-marquee-track {
+  animation-duration: 54s;
+}
+
+@keyframes unsafe-ring-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes unsafe-ring-pulse {
+  0%,
+  100% {
+    opacity: 0.42;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+.unsafe-ring-orbit {
+  animation: unsafe-ring-orbit 14s linear infinite;
+  transform-origin: center;
+}
+
+.unsafe-ring-pulse {
+  animation: unsafe-ring-pulse 3.2s ease-in-out infinite;
+}
+
 .marquee-mask:hover .marquee-track,
 .marquee-mask:focus-within .marquee-track {
   animation-play-state: paused;
@@ -651,7 +683,9 @@
   }
   .plate-fade-in,
   .nav-drawer-fade,
-  .nav-drawer-slide {
+  .nav-drawer-slide,
+  .unsafe-ring-orbit,
+  .unsafe-ring-pulse {
     animation: none;
   }
   .reveal-in-view {

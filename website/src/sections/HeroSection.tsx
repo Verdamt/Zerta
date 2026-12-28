@@ -103,9 +103,9 @@ export function HeroSection() {
       <ChipDieBackground />
 
       <div className="relative z-10 mx-auto max-w-[1380px] px-5 pt-10 pb-12 sm:px-10 sm:pt-22 sm:pb-24 lg:px-14 lg:pt-26 lg:pb-28">
-        <div className="grid gap-y-7 sm:gap-y-9 lg:grid-cols-12 lg:grid-rows-[auto_auto] lg:gap-x-14 lg:gap-y-10">
+        <div className="grid gap-y-7 sm:gap-y-9 lg:grid-cols-12 lg:grid-rows-[auto_auto_auto] lg:gap-x-14 lg:gap-y-0">
           {/* 1. Left Editorial Typography Column */}
-          <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-1 lg:self-end">
+          <div className="order-1 min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-1 lg:self-end">
             <div className="flex items-center gap-2.5 sm:gap-3.5">
               <span
                 aria-hidden="true"
@@ -153,41 +153,10 @@ export function HeroSection() {
                 ? 'Terminal PTY 5-tab, Inspector Rail lipat, Globe 3D WGSL on-demand, dan viewer file aman dalam satu binary Rust offline-first — tanpa port jaringan dan nol kode unsafe.'
                 : 'A 5-tab PTY terminal, collapsible Inspector Rail, on-demand 3D WGSL globe, and hardened file viewers inside one offline-first Rust binary — zero listening ports, zero unsafe code.'}
             </p>
-
-            {/* Sharp Architectural Action Row */}
-            <div className="mt-7 grid grid-cols-2 gap-2.5 sm:mt-9 sm:flex sm:flex-wrap sm:items-center sm:gap-3.5">
-              <button
-                type="button"
-                onClick={() => scrollToSection('download')}
-                className="group inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-3 text-[12.5px] font-medium transition-opacity hover:opacity-90 cursor-pointer sm:gap-2.5 sm:px-6 sm:py-3.5 sm:text-sm"
-                style={{ backgroundColor: 'var(--btn-bg)', color: 'var(--btn-fg)' }}
-              >
-                <span>
-                  {lang === 'id' ? `Unduh v${WORKSPACE_VERSION}` : `Download v${WORKSPACE_VERSION}`}
-                </span>
-                <ArrowDown className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-y-0.5 sm:h-4 sm:w-4" />
-              </button>
-
-              <a
-                href={REPO_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-3 text-[12.5px] font-medium transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] sm:gap-2 sm:px-5 sm:py-3.5 sm:text-sm"
-                style={{
-                  backgroundColor: 'rgba(10, 10, 12, 0.88)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--ink)',
-                }}
-              >
-                <span className="sm:hidden">GitHub (@Verdamt)</span>
-                <span className="hidden sm:inline">GitHub (Verdamt/Zerta)</span>
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" style={{ color: 'var(--gold)' }} />
-              </a>
-            </div>
           </div>
 
           {/* 2. Observatory Crest Frame — Strictly 2 Plates: 00 INSIGNIA & 01 GUI ICON */}
-          <div className="min-w-0 lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-2 lg:self-center">
+          <div className="order-2 min-w-0 lg:col-span-5 lg:col-start-8 lg:row-start-1 lg:row-span-3 lg:self-center">
             <div className="crest-frame spotlight-surface rounded-xl" onMouseMove={handleSpotlight}>
               <span aria-hidden="true" className="crest-corner crest-corner-tl" />
               <span aria-hidden="true" className="crest-corner crest-corner-tr" />
@@ -310,8 +279,41 @@ export function HeroSection() {
             </div>
           </div>
 
-          {/* 3. Studio Colophon Box */}
-          <div className="min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:self-start">
+          {/* 3. Action Row — below Plate & above Engine/Posture on mobile; directly under copy on desktop */}
+          <div className="order-3 min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-2 lg:mt-9 lg:self-start">
+            <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3.5">
+              <button
+                type="button"
+                onClick={() => scrollToSection('download')}
+                className="group inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-3 text-[12.5px] font-medium transition-opacity hover:opacity-90 cursor-pointer sm:gap-2.5 sm:px-6 sm:py-3.5 sm:text-sm"
+                style={{ backgroundColor: 'var(--btn-bg)', color: 'var(--btn-fg)' }}
+              >
+                <span>
+                  {lang === 'id' ? `Unduh v${WORKSPACE_VERSION}` : `Download v${WORKSPACE_VERSION}`}
+                </span>
+                <ArrowDown className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-y-0.5 sm:h-4 sm:w-4" />
+              </button>
+
+              <a
+                href={REPO_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-3 py-3 text-[12.5px] font-medium transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] sm:gap-2 sm:px-5 sm:py-3.5 sm:text-sm"
+                style={{
+                  backgroundColor: 'rgba(10, 10, 12, 0.88)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--ink)',
+                }}
+              >
+                <span className="sm:hidden">GitHub (@Verdamt)</span>
+                <span className="hidden sm:inline">GitHub (Verdamt/Zerta)</span>
+                <ArrowUpRight className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" style={{ color: 'var(--gold)' }} />
+              </a>
+            </div>
+          </div>
+
+          {/* 4. Studio Colophon Box */}
+          <div className="order-4 min-w-0 lg:col-span-7 lg:col-start-1 lg:row-start-3 lg:mt-10 lg:self-start">
             <div
               className="studio-plate spotlight-surface grid grid-cols-3 divide-x rounded-lg font-mono sm:backdrop-blur-md"
               style={{
@@ -320,29 +322,28 @@ export function HeroSection() {
               }}
               onMouseMove={handleSpotlight}
             >
-              <div className="px-2.5 py-3 sm:px-5 sm:py-4">
+              <div className="px-2 py-3 sm:px-5 sm:py-4">
                 <div className="text-[9px] uppercase tracking-[0.12em] sm:text-[10.5px] sm:tracking-[0.14em]" style={{ color: 'var(--gold)' }}>
                   {lang === 'id' ? 'Mesin' : 'Engine'}
                 </div>
-                <div className="mt-1 whitespace-nowrap text-[11px] font-medium sm:mt-1.5 sm:text-xs" style={{ color: 'var(--ink)' }}>
-                  <span className="sm:hidden">Rust · 9 Crates</span>
-                  <span className="hidden sm:inline">Rust · 9 Crates</span>
+                <div className="mt-1 whitespace-nowrap text-[10px] font-medium tracking-tight sm:mt-1.5 sm:text-xs sm:tracking-normal" style={{ color: 'var(--ink)' }}>
+                  Rust · 9 Crates
                 </div>
               </div>
-              <div className="px-2.5 py-3 sm:px-5 sm:py-4" style={{ borderColor: 'var(--border)' }}>
+              <div className="px-2 py-3 sm:px-5 sm:py-4" style={{ borderColor: 'var(--border)' }}>
                 <div className="text-[9px] uppercase tracking-[0.12em] sm:text-[10.5px] sm:tracking-[0.14em]" style={{ color: 'var(--gold)' }}>
                   {lang === 'id' ? 'Postur' : 'Posture'}
                 </div>
-                <div className="mt-1 whitespace-nowrap text-[11px] font-medium sm:mt-1.5 sm:text-xs" style={{ color: 'var(--ink)' }}>
+                <div className="mt-1 whitespace-nowrap text-[10px] font-medium tracking-tight sm:mt-1.5 sm:text-xs sm:tracking-normal" style={{ color: 'var(--ink)' }}>
                   <span className="sm:hidden">0 Unsafe</span>
                   <span className="hidden sm:inline">0 Unsafe · 0 Ports</span>
                 </div>
               </div>
-              <div className="px-2.5 py-3 sm:px-5 sm:py-4" style={{ borderColor: 'var(--border)' }}>
+              <div className="px-2 py-3 sm:px-5 sm:py-4" style={{ borderColor: 'var(--border)' }}>
                 <div className="text-[9px] uppercase tracking-[0.12em] sm:text-[10.5px] sm:tracking-[0.14em]" style={{ color: 'var(--gold)' }}>
                   {lang === 'id' ? 'Lisensi' : 'License'}
                 </div>
-                <div className="mt-1 whitespace-nowrap text-[11px] font-medium sm:mt-1.5 sm:text-xs" style={{ color: 'var(--ink)' }}>
+                <div className="mt-1 whitespace-nowrap text-[10px] font-medium tracking-tight sm:mt-1.5 sm:text-xs sm:tracking-normal" style={{ color: 'var(--ink)' }}>
                   <span className="sm:hidden">GPL-3.0</span>
                   <span className="hidden sm:inline">GPL-3.0-only</span>
                 </div>

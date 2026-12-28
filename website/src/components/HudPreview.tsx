@@ -13,290 +13,65 @@ import {
 import { OBSIDIAN_GOLD, useApp } from '../context/AppContext'
 import { WORKSPACE_VERSION } from '../data/releases'
 
-type HudTab = 0 | 1 | 2 | 3 | 4
 type RailTab = 'SYS' | 'GLOBE' | 'FILES' | 'RADAR'
 
 type BiText = { en: string; id: string }
 
-type TermLine =
-  | { kind: 'prompt'; cmd: string; cwd?: string }
-  | { kind: 'kv'; key: string; value: BiText; hint?: BiText; tone?: 'accent' | 'ok' | 'muted' }
-  | { kind: 'check'; text: BiText; badge?: string; tone?: 'ok' | 'accent' }
-  | { kind: 'warn'; text: BiText }
-  | { kind: 'undercurl'; text: BiText }
+interface OverviewCard {
+  num: string
+  title: BiText
+  badge: string
+  tone: 'ok' | 'accent'
+  desc: BiText
+}
 
-const TAB_DEFS: {
-  label: string
-  fgProc: string
-  cwd: string
-  summary: BiText
-  lines: TermLine[]
-}[] = [
+const COCKPIT_OVERVIEW: OverviewCard[] = [
   {
-    label: '01 MAIN',
-    fgProc: 'bash',
-    cwd: '~/.config/zerta',
-    summary: {
-      en: 'Config validation & zero listening ports — the shell runs locally inside the app.',
-      id: 'Validasi konfigurasi & nol port terbuka — shell berjalan lokal di dalam aplikasi.',
+    num: '01',
+    title: { en: 'In-Process Shell', id: 'Shell In-Process' },
+    badge: '0 PORTS',
+    tone: 'ok',
+    desc: {
+      en: '5 PTY tabs with TrueColor, wavy undercurl diagnostics, and live theme color sync — no localhost sockets.',
+      id: '5 tab PTY dengan TrueColor, diagnostik undercurl, dan sinkron warna tema langsung — tanpa socket localhost.',
     },
-    lines: [
-      { kind: 'prompt', cmd: 'zerta --check-config', cwd: '~' },
-      {
-        kind: 'kv',
-        key: 'workspace',
-        value: { en: `ZERTA v${WORKSPACE_VERSION} · 9 Rust crates`, id: `ZERTA v${WORKSPACE_VERSION} · 9 crate Rust` },
-        hint: { en: '0 unsafe code', id: '0 kode unsafe' },
-        tone: 'accent',
-      },
-      {
-        kind: 'kv',
-        key: 'layout & theme',
-        value: { en: 'Command · verdamt-obsidian', id: 'Command · verdamt-obsidian' },
-        hint: { en: 'windowed · 17 shortcuts', id: 'windowed · 17 shortcut' },
-      },
-      {
-        kind: 'kv',
-        key: 'gpu & colors',
-        value: { en: '0.4 ms cached GL pre-check', id: 'pra-cek GL cache 0.4 ms' },
-        hint: { en: 'live theme color sync', id: 'sinkron warna tema live' },
-      },
-      { kind: 'prompt', cmd: 'ss -tulnp | grep zerta', cwd: '~' },
-      {
-        kind: 'check',
-        text: {
-          en: '0 listening TCP/UDP ports — PTY runs directly in-process',
-          id: '0 port TCP/UDP terbuka — PTY berjalan langsung in-process',
-        },
-        badge: '0 PORTS',
-        tone: 'ok',
-      },
-      {
-        kind: 'undercurl',
-        text: {
-          en: 'editor diagnostics & full keyboard shortcuts active in PTY',
-          id: 'diagnostik editor & pintasan keyboard lengkap aktif di PTY',
-        },
-      },
-    ],
   },
   {
-    label: '02 BENCH',
-    fgProc: 'phase8_bench',
-    cwd: '~/Zerta',
-    summary: {
-      en: 'Measured render speed and memory footprint on a live Linux Wayland desktop.',
-      id: 'Kecepatan render dan pemakaian memori terukur di desktop Wayland Linux nyata.',
+    num: '02',
+    title: { en: 'Measured Speed', id: 'Kecepatan Terukur' },
+    badge: '0.21 ms',
+    tone: 'accent',
+    desc: {
+      en: '0.21 ms terminal frame, 0.75 ms full 1080p HUD (4.5% of 60 FPS), and 142.8 MiB RSS on live Wayland.',
+      id: 'Frame terminal 0.21 ms, HUD penuh 1080p 0.75 ms (4.5% budget 60 FPS), dan 142.8 MiB RSS di Wayland.',
     },
-    lines: [
-      { kind: 'prompt', cmd: 'cargo run --release --example phase8_bench', cwd: '~/Zerta' },
-      {
-        kind: 'kv',
-        key: 'terminal frame',
-        value: { en: '0.21 ms (p50)', id: '0.21 ms (p50)' },
-        hint: { en: '120×36 cells at 1.25× HiDPI', id: '120×36 sel pada 1.25× HiDPI' },
-        tone: 'accent',
-      },
-      {
-        kind: 'kv',
-        key: 'full 1080p HUD',
-        value: { en: '0.75 ms (p50)', id: '0.75 ms (p50)' },
-        hint: { en: '4.5% of a 60 FPS frame budget', id: '4.5% dari budget frame 60 FPS' },
-        tone: 'accent',
-      },
-      {
-        kind: 'kv',
-        key: 'ANSI throughput',
-        value: { en: '57.4 MiB/s', id: '57.4 MiB/s' },
-        hint: { en: 'TrueColor burst stream', id: 'stream burst TrueColor' },
-      },
-      {
-        kind: 'kv',
-        key: 'file icon lookup',
-        value: { en: '0.831 µs / file', id: '0.831 µs / file' },
-        hint: { en: '1,664 bundled SVG icons', id: '1.664 ikon SVG bawaan' },
-      },
-      {
-        kind: 'check',
-        text: {
-          en: 'Wayland GUI RAM: 142.8 MiB RSS · 137.2 MiB PSS · 0 kB Swap',
-          id: 'RAM GUI Wayland: 142.8 MiB RSS · 137.2 MiB PSS · 0 kB Swap',
-        },
-        badge: 'VERIFIED',
-        tone: 'ok',
-      },
-    ],
   },
   {
-    label: '03 AUDIT',
-    fgProc: 'cargo-test',
-    cwd: '~/Zerta',
-    summary: {
-      en: 'Memory safety, shell quoting, safe file viewers, and CI parser fuzzing.',
-      id: 'Keamanan memori, proteksi quoting shell, viewer file aman, dan fuzzing parser CI.',
+    num: '03',
+    title: { en: 'Memory & File Safety', id: 'Keamanan Memori & File' },
+    badge: '0 UNSAFE',
+    tone: 'ok',
+    desc: {
+      en: 'All 9 crates forbid unsafe Rust, 149/149 tests pass, POSIX path quoting is guarded, and viewers cap file size.',
+      id: 'Seluruh 9 crate tanpa unsafe Rust, 149/149 test lulus, quoting path POSIX aman, dan viewer berbatas ukuran.',
     },
-    lines: [
-      { kind: 'prompt', cmd: 'cargo test --workspace && cargo audit', cwd: '~/Zerta' },
-      {
-        kind: 'check',
-        text: {
-          en: 'Zero unsafe Rust enforced across every crate',
-          id: 'Nol unsafe Rust ditegakkan di seluruh crate',
-        },
-        badge: '9/9 CRATES',
-        tone: 'ok',
-      },
-      {
-        kind: 'check',
-        text: {
-          en: 'File path quoting stays safe in POSIX shells',
-          id: 'Quoting path file aman di seluruh shell POSIX',
-        },
-        badge: 'PASS',
-        tone: 'ok',
-      },
-      {
-        kind: 'check',
-        text: {
-          en: 'Folder click guard blocks cd while a command is busy',
-          id: 'Guard klik folder menahan cd saat perintah sedang berjalan',
-        },
-        badge: 'PASS',
-        tone: 'ok',
-      },
-      {
-        kind: 'check',
-        text: {
-          en: 'Built-in viewers cap file size & block mid-read file swaps',
-          id: 'Viewer bawaan membatasi ukuran & mencegah file berubah saat dibaca',
-        },
-        badge: 'PASS',
-        tone: 'ok',
-      },
-      {
-        kind: 'check',
-        text: {
-          en: 'ANSI parser fuzzing verified in CI (1,000,000 iterations)',
-          id: 'Fuzzing parser ANSI lulus di CI (1.000.000 iterasi)',
-        },
-        badge: '1M ITERS',
-        tone: 'ok',
-      },
-      {
-        kind: 'check',
-        text: {
-          en: '149/149 workspace tests (+12 audio) · 0 RustSec advisories',
-          id: '149/149 test workspace (+12 audio) · 0 advisory RustSec',
-        },
-        badge: 'CLEAN',
-        tone: 'accent',
-      },
-    ],
   },
   {
-    label: '04 PRIVACY',
-    fgProc: 'zerta',
-    cwd: '~',
-    summary: {
-      en: 'Offline-first defaults — no background pings or external lookups unless enabled.',
-      id: 'Default offline ketat — tanpa ping latar belakang atau lookup eksternal kecuali diaktifkan.',
+    num: '04',
+    title: { en: 'Strict Offline-First', id: 'Offline-First Ketat' },
+    badge: 'OFFLINE',
+    tone: 'accent',
+    desc: {
+      en: 'No startup update pings or external IP calls by default — uses local .mmdb GeoIP and redacts crash logs.',
+      id: 'Tanpa ping update atau lookup IP otomatis saat start — memakai GeoIP .mmdb lokal dan menyensor log crash.',
     },
-    lines: [
-      { kind: 'prompt', cmd: 'zerta --print-privacy-report', cwd: '~' },
-      {
-        kind: 'kv',
-        key: 'network posture',
-        value: { en: 'strict offline-first', id: 'strict offline-first' },
-        hint: { en: '0 listening ports', id: '0 port listening' },
-        tone: 'ok',
-      },
-      {
-        kind: 'kv',
-        key: 'ping probe',
-        value: { en: 'disabled (opt-in)', id: 'nonaktif (opt-in)' },
-        hint: { en: 'manual TCP check only', id: 'hanya cek TCP manual' },
-      },
-      {
-        kind: 'kv',
-        key: 'external IP lookup',
-        value: { en: 'disabled (opt-in)', id: 'nonaktif (opt-in)' },
-        hint: { en: 'no auto geolocation calls', id: 'tanpa panggilan lokasi otomatis' },
-      },
-      {
-        kind: 'kv',
-        key: 'update check',
-        value: { en: 'disabled', id: 'nonaktif' },
-        hint: { en: 'zero startup GitHub pings', id: 'nol ping GitHub saat start' },
-      },
-      {
-        kind: 'kv',
-        key: 'GeoIP database',
-        value: { en: 'local .mmdb file only', id: 'file .mmdb lokal saja' },
-        hint: { en: 'maps /proc peers offline', id: 'memetakan peer /proc offline' },
-      },
-      {
-        kind: 'kv',
-        key: 'log redaction',
-        value: { en: 'enabled', id: 'aktif' },
-        hint: { en: 'scrubs secrets in crash logs', id: 'menyensor rahasia di log crash' },
-        tone: 'accent',
-      },
-    ],
-  },
-  {
-    label: '05 v0.2 SPEC',
-    fgProc: 'less',
-    cwd: '~/Zerta/docs',
-    summary: {
-      en: 'Planned next: human approval gates for AI agents, Split Panes, and lineage tracking.',
-      id: 'Rencana berikutnya: gerbang persetujuan agen AI, Split Panes, dan pelacakan lineage.',
-    },
-    lines: [
-      { kind: 'prompt', cmd: 'ls docs/provenance-model.md docs/policy-format.md', cwd: '~/Zerta/docs' },
-      {
-        kind: 'warn',
-        text: {
-          en: 'DRAFT SPEC — planned for 0.2.x+, not shipped in v0.1.11 yet',
-          id: 'DRAF SPESIFIKASI — rencana untuk 0.2.x+, belum ada di binary v0.1.11',
-        },
-      },
-      {
-        kind: 'kv',
-        key: 'v0.2.0 gate',
-        value: {
-          en: 'Claude Code approval prompt over a private 0600 local socket',
-          id: 'Prompt persetujuan Claude Code lewat socket lokal privat 0600',
-        },
-        tone: 'accent',
-      },
-      {
-        kind: 'kv',
-        key: 'v0.2.1–0.2.2',
-        value: {
-          en: 'Agent vs. human command tagging, TOML risk rules & Split Panes',
-          id: 'Label perintah agen vs. manusia, aturan risiko TOML & Split Panes',
-        },
-      },
-      {
-        kind: 'kv',
-        key: 'v0.3.0 Gurita',
-        value: {
-          en: 'Causal lineage graph showing which agent ran each process or file edit',
-          id: 'Graf lineage yang memetakan agen pemicu tiap proses & perubahan file',
-        },
-      },
-      {
-        kind: 'kv',
-        key: 'v0.4.0 sensor',
-        value: {
-          en: 'Optional eBPF helper binary (keeps the 9 core crates 0-unsafe)',
-          id: 'Helper eBPF opsional terpisah (9 crate inti tetap 0-unsafe)',
-        },
-        tone: 'ok',
-      },
-    ],
   },
 ]
+
+const COCKPIT_NEXT_SPEC: BiText = {
+  en: 'Planned for v0.2.x+: local 0600 socket approval gate for Claude Code, Split Panes, and Gurita lineage tracking.',
+  id: 'Rencana v0.2.x+: gerbang persetujuan Claude Code via socket lokal 0600, Split Panes, dan graf lineage Gurita.',
+}
 
 const CONFIG_FILES: { name: string; size: string; kind: string }[] = [
   { name: 'config.toml', size: '2.4K', kind: 'TOML' },
@@ -485,7 +260,6 @@ function ObsidianGlobeCanvas({
 
 export function HudPreview() {
   const { lang, scrollToSection } = useApp()
-  const [activeTab, setActiveTab] = useState<HudTab>(0)
   const [railTab, setRailTab] = useState<RailTab>('GLOBE')
   const [railOpen, setRailOpen] = useState(true)
   const [zenMode, setZenMode] = useState(false)
@@ -500,7 +274,6 @@ export function HudPreview() {
   const clock = useClockString()
 
   const showRail = railOpen && !zenMode
-  const activeTabDef = TAB_DEFS[activeTab]
 
   // Deterministic 220-cell (20x11) visual slice of ZERTA's 440-dot RAM matrix
   const ramDots = useMemo(() => {
@@ -627,12 +400,6 @@ export function HudPreview() {
     )
   }, [zenMode, showRail, paletteQuery, scrollToSection])
 
-  const kvToneColor = (tone?: 'accent' | 'ok' | 'muted') => {
-    if (tone === 'ok') return 'var(--ok)'
-    if (tone === 'accent') return 'var(--accent-bright)'
-    return 'var(--ink)'
-  }
-
   return (
     <div
       className="crest-frame relative overflow-hidden rounded-xl"
@@ -722,59 +489,17 @@ export function HudPreview() {
             </button>
           </div>
 
-          {/* Desktop 5 PTY Tabs inline */}
-          <div className="ml-1.5 hidden items-center gap-1 lg:flex" role="tablist" aria-label="PTY Tabs">
-            {TAB_DEFS.map((t, idx) => {
-              const active = activeTab === idx
-              return (
-                <button
-                  key={t.label}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActiveTab(idx as HudTab)}
-                  className="whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[10px] tracking-[0.06em] transition-colors cursor-pointer"
-                  style={{
-                    backgroundColor: active ? 'var(--accent)' : 'rgba(255,255,255,0.02)',
-                    color: active ? '#050609' : 'var(--ink-2)',
-                    borderColor: active ? 'var(--accent)' : 'var(--border)',
-                    fontWeight: active ? 700 : 400,
-                  }}
-                >
-                  {t.label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* Row 2 (Mobile): Clean single-row horizontal scrollable PTY tabs */}
-        <div
-          className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 lg:hidden"
-          role="tablist"
-          aria-label="PTY Tabs Mobile"
-        >
-          {TAB_DEFS.map((t, idx) => {
-            const active = activeTab === idx
-            return (
-              <button
-                key={t.label}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(idx as HudTab)}
-                className="shrink-0 whitespace-nowrap rounded border px-2.5 py-1 font-mono text-[10px] tracking-[0.05em] transition-colors cursor-pointer"
-                style={{
-                  backgroundColor: active ? 'var(--accent)' : 'rgba(255,255,255,0.02)',
-                  color: active ? '#050609' : 'var(--ink-2)',
-                  borderColor: active ? 'var(--accent)' : 'var(--border)',
-                  fontWeight: active ? 700 : 400,
-                }}
-              >
-                {t.label}
-              </button>
-            )
-          })}
+          {/* Desktop workspace posture label */}
+          <span
+            className="ml-2 hidden rounded border px-2 py-0.5 font-mono text-[10px] tracking-[0.06em] lg:inline-flex"
+            style={{
+              backgroundColor: 'rgba(200, 174, 116, 0.06)',
+              borderColor: 'var(--border)',
+              color: 'var(--ink-2)',
+            }}
+          >
+            {lang === 'id' ? 'Ringkasan Ruang Kerja · PTY In-Process' : 'Workspace Overview · In-Process PTY'}
+          </span>
         </div>
 
         {/* Desktop Right Controls: Clock, 0 Ports, Interactive Command/Rail/Zen/FS/Min */}
@@ -877,180 +602,115 @@ export function HudPreview() {
             showRail ? 'lg:grid-cols-[minmax(0,1fr)_310px]' : 'grid-cols-1'
           }`}
         >
-          {/* Wide Terminal Viewport with Antique-Gold Corner Brackets */}
+          {/* Clean Workspace Overview Card inside Left Cockpit Pane */}
           <div
-            className="hud-corner-frame flex min-h-[290px] min-w-0 flex-col justify-between overflow-hidden rounded-lg border p-3 sm:min-h-[330px] sm:p-4"
+            className="hud-corner-frame flex min-w-0 flex-col justify-between overflow-hidden rounded-lg border p-3.5 sm:min-h-[330px] sm:p-4"
             style={{
               backgroundColor: 'rgba(7, 7, 9, 0.96)',
               borderColor: 'rgba(200, 174, 116, 0.28)',
             }}
           >
             <div className="min-w-0">
-              {/* Sub-header inside PTY pane */}
+              {/* Sub-header inside main pane */}
               <div
-                className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b pb-2 font-mono text-[10px]"
+                className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-2 font-mono text-[10px]"
                 style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--muted)' }}
               >
                 <div className="flex items-center gap-2">
                   <Terminal className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                  <span style={{ color: 'var(--ink-2)' }}>{activeTabDef.label}</span>
-                  <span>·</span>
-                  <span>cwd: {activeTabDef.cwd}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span>fg: {activeTabDef.fgProc}</span>
-                  <span style={{ color: 'var(--accent)' }}>
-                    {zenMode ? 'ZEN 100%' : showRail ? 'COMMAND ~74%' : 'EXPANDED 100%'}
+                  <span style={{ color: 'var(--ink-2)' }}>
+                    {lang === 'id' ? 'RINGKASAN ZERTA' : 'ZERTA AT A GLANCE'}
                   </span>
                 </div>
+                <span style={{ color: 'var(--accent)' }}>
+                  {zenMode ? 'ZEN 100%' : showRail ? 'COMMAND ~74%' : 'EXPANDED 100%'}
+                </span>
               </div>
 
-              {/* Plain-language tab context strip */}
+              {/* Single clean summary container */}
               <div
-                className="mb-3 rounded-md border px-2.5 py-1.5 text-[11px] leading-snug sm:text-xs"
+                className="rounded-lg border p-3 sm:p-4"
                 style={{
-                  backgroundColor: 'rgba(200, 174, 116, 0.055)',
-                  borderColor: 'rgba(200, 174, 116, 0.16)',
-                  color: 'var(--ink-2)',
+                  backgroundColor: 'rgba(12, 12, 15, 0.86)',
+                  borderColor: 'var(--border)',
                 }}
               >
-                {activeTabDef.summary[lang]}
-              </div>
+                <p className="text-xs leading-relaxed sm:text-[13px]" style={{ color: 'var(--ink)' }}>
+                  {lang === 'id'
+                    ? 'Satu jendela Rust native untuk terminal cepat, telemetri sistem live, dan preview file lokal — tanpa Electron, tanpa port terbuka.'
+                    : 'One native Rust window for a fast shell, live system telemetry, and local file previews — zero Electron, zero listening ports.'}
+                </p>
 
-              {/* Clean structured terminal output */}
-              <div className="max-w-full space-y-2 pb-1 font-mono text-[10.5px] leading-relaxed sm:text-[11.5px]">
-                {activeTabDef.lines.map((line, idx) => {
-                  if (line.kind === 'prompt') {
-                    return (
-                      <div key={idx} className={`flex flex-wrap items-baseline gap-1.5 ${idx > 0 ? 'pt-1.5' : ''}`}>
-                        <span style={{ color: 'var(--muted)' }}>
-                          user@linux:{line.cwd ?? activeTabDef.cwd}$
-                        </span>
-                        <span className="font-semibold" style={{ color: 'var(--accent-bright)' }}>
-                          {line.cmd}
-                        </span>
-                      </div>
-                    )
-                  }
-                  if (line.kind === 'warn') {
+                <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {COCKPIT_OVERVIEW.map((item) => {
+                    const color = item.tone === 'ok' ? 'var(--ok)' : 'var(--accent-bright)'
+                    const bg = item.tone === 'ok' ? 'var(--ok-soft)' : 'var(--accent-soft)'
+                    const border =
+                      item.tone === 'ok' ? 'rgba(111, 195, 154, 0.28)' : 'var(--accent-ring)'
                     return (
                       <div
-                        key={idx}
-                        className="rounded border px-2.5 py-1 text-[10.5px]"
+                        key={item.num}
+                        className="rounded-md border p-3"
                         style={{
-                          backgroundColor: 'var(--warn-soft)',
-                          borderColor: 'rgba(224, 164, 88, 0.3)',
-                          color: 'var(--warn)',
+                          backgroundColor: 'rgba(6, 6, 8, 0.82)',
+                          borderColor: 'var(--border-subtle)',
                         }}
                       >
-                        {line.text[lang]}
-                      </div>
-                    )
-                  }
-                  if (line.kind === 'check') {
-                    const color = line.tone === 'accent' ? 'var(--accent-bright)' : 'var(--ok)'
-                    return (
-                      <div
-                        key={idx}
-                        className="flex items-start justify-between gap-2 pl-2"
-                      >
-                        <div className="flex min-w-0 items-start gap-2">
-                          <span className="shrink-0 font-semibold" style={{ color }}>✓</span>
-                          <span style={{ color: line.tone === 'accent' ? 'var(--accent-bright)' : 'var(--ink)' }}>
-                            {line.text[lang]}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium" style={{ color: 'var(--ink)' }}>
+                            {item.title[lang]}
+                          </span>
+                          <span
+                            className="shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-[0.06em]"
+                            style={{ backgroundColor: bg, borderColor: border, color }}
+                          >
+                            {item.badge}
                           </span>
                         </div>
-                        {line.badge && (
-                          <span
-                            className="shrink-0 rounded border px-1.5 py-0.5 text-[9px] tracking-[0.06em]"
-                            style={{
-                              backgroundColor: line.tone === 'accent' ? 'var(--accent-soft)' : 'var(--ok-soft)',
-                              borderColor: line.tone === 'accent' ? 'var(--accent-ring)' : 'rgba(111, 195, 154, 0.28)',
-                              color,
-                            }}
-                          >
-                            {line.badge}
-                          </span>
-                        )}
+                        <p className="mt-1.5 text-[11.5px] leading-relaxed" style={{ color: 'var(--ink-2)' }}>
+                          {item.desc[lang]}
+                        </p>
                       </div>
                     )
-                  }
-                  if (line.kind === 'undercurl') {
-                    return (
-                      <div key={idx} className="pl-2" style={{ color: 'var(--ink-2)' }}>
-                        <span style={{ color: 'var(--muted)' }}>diag: </span>
-                        <span className="term-undercurl" style={{ color: 'var(--ink)' }}>
-                          wavy undercurl
-                        </span>
-                        <span> · {line.text[lang]}</span>
-                      </div>
-                    )
-                  }
-                  return (
-                    <div
-                      key={idx}
-                      className="flex flex-col gap-0.5 pl-2 sm:flex-row sm:items-baseline sm:gap-3"
-                    >
-                      <span className="shrink-0 sm:w-36" style={{ color: 'var(--muted)' }}>
-                        {line.key}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="font-medium" style={{ color: kvToneColor(line.tone) }}>
-                          {line.value[lang]}
-                        </span>
-                        {line.hint && (
-                          <span className="ml-2 text-[10px]" style={{ color: 'var(--muted)' }}>
-                            · {line.hint[lang]}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  )
-                })}
+                  })}
+                </div>
 
-                <div className="flex items-center gap-1.5 pt-2" style={{ color: 'var(--accent-bright)' }}>
-                  <span>user@linux:{activeTabDef.cwd}$</span>
+                {/* Compact v0.2.x next strip */}
+                <div
+                  className="mt-3 flex items-start gap-2 rounded-md border px-3 py-2 text-[11px] leading-relaxed"
+                  style={{
+                    backgroundColor: 'rgba(200, 174, 116, 0.05)',
+                    borderColor: 'rgba(200, 174, 116, 0.18)',
+                    color: 'var(--ink-2)',
+                  }}
+                >
                   <span
-                    className="inline-block h-3.5 w-2 animate-pulse"
-                    style={{ backgroundColor: OBSIDIAN_GOLD.hex }}
-                  />
+                    className="mt-0.5 shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.06em]"
+                    style={{
+                      borderColor: 'rgba(224, 164, 88, 0.34)',
+                      backgroundColor: 'var(--warn-soft)',
+                      color: 'var(--warn)',
+                    }}
+                  >
+                    v0.2.x
+                  </span>
+                  <span>{COCKPIT_NEXT_SPEC[lang]}</span>
                 </div>
               </div>
             </div>
 
-            {/* Interactive Quick Action Bar inside Terminal */}
+            {/* Clean Footer Bar inside Main Pane */}
             <div
-              className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 font-mono text-[10px]"
-              style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)' }}
+              className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 font-mono text-[10px]"
+              style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--muted)' }}
             >
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span style={{ color: 'var(--muted)' }}>
-                  {lang === 'id' ? 'Coba:' : 'Try:'}
-                </span>
-                {[
-                  { label: '--check-config', tab: 0 as HudTab },
-                  { label: 'phase8_bench', tab: 1 as HudTab },
-                  { label: 'cargo test', tab: 2 as HudTab },
-                  { label: 'privacy-report', tab: 3 as HudTab },
-                  { label: 'v0.2 spec', tab: 4 as HudTab },
-                ].map((cmd) => (
-                  <button
-                    key={cmd.label}
-                    type="button"
-                    onClick={() => setActiveTab(cmd.tab)}
-                    className="rounded border px-2 py-0.5 transition-colors hover:bg-[var(--subtle)] cursor-pointer"
-                    style={{
-                      backgroundColor: activeTab === cmd.tab ? 'var(--accent-soft)' : 'transparent',
-                      borderColor: activeTab === cmd.tab ? 'var(--accent-ring)' : 'var(--border)',
-                      color: activeTab === cmd.tab ? 'var(--accent-bright)' : 'var(--ink-2)',
-                    }}
-                  >
-                    {cmd.label}
-                  </button>
-                ))}
-              </div>
-              <span style={{ color: 'var(--muted)' }}>
-                {lang === 'id' ? 'Preview Web Interaktif · Unduh Native untuk PTY Asli' : 'Interactive Web Preview · Download Native for Real PTY'}
+              <span>
+                {lang === 'id'
+                  ? 'Coba panel kanan (SYS · GLOBE · FILES · RADAR) atau tombol RAIL / ZEN'
+                  : 'Try the right rail (SYS · GLOBE · FILES · RADAR) or RAIL / ZEN controls'}
+              </span>
+              <span>
+                {lang === 'id' ? 'Unduh Native untuk PTY Asli' : 'Download Native for Real PTY'}
               </span>
             </div>
           </div>
@@ -1276,7 +936,7 @@ export function HudPreview() {
                       </p>
 
                       {[
-                        { k: 'FG PTY PROCESS', v: activeTabDef.fgProc, c: 'var(--ink)' },
+                        { k: 'FG PTY PROCESS', v: 'bash', c: 'var(--ink)' },
                         { k: 'SHELL CD GUARD', v: 'FAIL-CLOSED', c: 'var(--ok)' },
                         { k: 'PASTE FILTER', v: 'ALLOWLIST', c: 'var(--ok)' },
                         { k: 'LISTENING PORTS', v: '0 TCP / 0 UDP', c: 'var(--ok)' },

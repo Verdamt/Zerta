@@ -29,36 +29,54 @@ const DEMO_COMMANDS_ACT1: {
 }[] = [
   {
     startMs: 2000,
-    charMs: 40,
-    execDelayMs: 220,
+    charMs: 32,
+    execDelayMs: 180,
     cmd: 'ss -tulnp | grep zerta',
     outputs: [
       { text: '0 listening TCP/UDP ports (in-process)', tone: 'ok' },
     ],
   },
   {
-    startMs: 4000,
-    charMs: 40,
-    execDelayMs: 210,
+    startMs: 3450,
+    charMs: 32,
+    execDelayMs: 180,
     cmd: 'hostname && uname -sr',
     outputs: [
       { text: 'zerta-linux · Linux 6.x x86_64', tone: 'muted' },
     ],
   },
   {
-    startMs: 5950,
-    charMs: 42,
-    execDelayMs: 220,
+    startMs: 4850,
+    charMs: 34,
+    execDelayMs: 180,
     cmd: 'zerta --version',
     outputs: [
       { text: `zerta ${WORKSPACE_VERSION} (9 crates · 0 unsafe)`, tone: 'accent' },
     ],
   },
+  {
+    startMs: 6150,
+    charMs: 32,
+    execDelayMs: 180,
+    cmd: 'ls ~/.config/zerta',
+    outputs: [
+      { text: 'config.toml  shortcuts.toml  state.db', tone: 'muted' },
+    ],
+  },
+  {
+    startMs: 7500,
+    charMs: 32,
+    execDelayMs: 180,
+    cmd: 'ps -o rss,comm -p $$',
+    outputs: [
+      { text: '142.8 MiB RSS · 0 kB Swap · zerta', tone: 'ok' },
+    ],
+  },
 ]
 
-const CLEAR_START_MS = 9000
-const CLEAR_CHAR_MS = 75
-const CLEAR_EXEC_DELAY_MS = 280
+const CLEAR_START_MS = 9200
+const CLEAR_CHAR_MS = 65
+const CLEAR_EXEC_DELAY_MS = 240
 
 const DEMO_COMMANDS_ACT2: {
   startMs: number
@@ -68,9 +86,9 @@ const DEMO_COMMANDS_ACT2: {
   outputs: { text: string; tone?: 'ok' | 'accent' | 'muted' }[]
 }[] = [
   {
-    startMs: 10600,
-    charMs: 36,
-    execDelayMs: 220,
+    startMs: 10500,
+    charMs: 30,
+    execDelayMs: 180,
     cmd: 'zerta --print-privacy-report',
     outputs: [
       { text: 'posture=offline-first · 0 listening ports', tone: 'ok' },
@@ -78,12 +96,40 @@ const DEMO_COMMANDS_ACT2: {
     ],
   },
   {
-    startMs: 12900,
-    charMs: 38,
-    execDelayMs: 220,
+    startMs: 12400,
+    charMs: 32,
+    execDelayMs: 180,
     cmd: 'zerta --check-config',
     outputs: [
-      { text: 'theme=verdamt-obsidian · 149/149 tests OK', tone: 'accent' },
+      { text: 'layout=Command · theme=verdamt-obsidian', tone: 'accent' },
+    ],
+  },
+  {
+    startMs: 13950,
+    charMs: 32,
+    execDelayMs: 180,
+    cmd: 'ls assets/themes',
+    outputs: [
+      { text: 'verdamt-obsidian  nord-slate  midnight-amber', tone: 'muted' },
+      { text: 'stealth-mono      crimson-watch', tone: 'muted' },
+    ],
+  },
+  {
+    startMs: 15450,
+    charMs: 30,
+    execDelayMs: 200,
+    cmd: 'cargo test --workspace --quiet',
+    outputs: [
+      { text: '149 passed · 0 failed (+12 audio)', tone: 'ok' },
+    ],
+  },
+  {
+    startMs: 17200,
+    charMs: 32,
+    execDelayMs: 200,
+    cmd: 'cargo audit --quiet',
+    outputs: [
+      { text: '0 RustSec advisories · 9/9 crates 0-unsafe', tone: 'accent' },
     ],
   },
 ]
@@ -290,10 +336,18 @@ export function HudPreview() {
   const [termHistory, setTermHistory] = useState<TermEntry[]>([])
   const [typingCmd, setTypingCmd] = useState('')
   const termContainerRef = useRef<HTMLDivElement | null>(null)
+  const termScrollRef = useRef<HTMLDivElement | null>(null)
   const demoStartedRef = useRef(false)
   const demoDoneRef = useRef(false)
   const demoTimersRef = useRef<number[]>([])
   const clock = useClockString()
+
+  useEffect(() => {
+    const scroller = termScrollRef.current
+    if (scroller) {
+      scroller.scrollTop = scroller.scrollHeight
+    }
+  }, [termHistory, typingCmd])
 
   useEffect(() => {
     const el = termContainerRef.current
@@ -728,8 +782,11 @@ export function HudPreview() {
                 </span>
               </div>
 
-              {/* Clean Live Terminal Output (locked box, zero layout push) */}
-              <div className="no-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto font-mono text-[10.5px] leading-[1.55] sm:text-[12px] sm:leading-relaxed">
+              {/* Clean Live Terminal Output (locked box, auto-scrolls internally with zero layout push) */}
+              <div
+                ref={termScrollRef}
+                className="no-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto font-mono text-[10.5px] leading-[1.55] sm:text-[12px] sm:leading-relaxed"
+              >
                 {showWelcome && (
                   <div style={{ color: 'var(--accent-bright)' }}>
                     Welcome to ZERTA v{WORKSPACE_VERSION} User

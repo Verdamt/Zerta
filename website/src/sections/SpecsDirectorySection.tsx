@@ -1,20 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, ChevronLeft, ChevronRight, ShieldCheck } from 'lucide-react'
 import { RevealInView } from '../components/MotionPrimitives'
 import { handleSpotlight, PedimentRule, SectionEyebrow } from '../components/SiliconPrimitives'
 import { useApp } from '../context/AppContext'
 import { REPO_URL } from '../data/releases'
 
-type SpecTab = 'benchmarks' | 'crates' | 'roadmap'
-
-const CRATE_RING_TICKS = Array.from({ length: 9 }, (_, i) => i * 40)
+type MobileSpecTab = 'benchmarks' | 'crates'
 
 export function SpecsDirectorySection() {
   const { lang } = useApp()
-  const [tab, setTab] = useState<SpecTab>('benchmarks')
+  const [mobileTab, setMobileTab] = useState<MobileSpecTab>('benchmarks')
   const [benchSlide, setBenchSlide] = useState(0)
   const [benchPaused, setBenchPaused] = useState(false)
-  const touchStartX = useRef<number | null>(null)
+  const dragStartX = useRef<number | null>(null)
   const resumeTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -26,15 +24,41 @@ export function SpecsDirectorySection() {
   }, [])
 
   useEffect(() => {
-    if (tab !== 'benchmarks' || benchPaused) return
+    if (benchPaused) return
     if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return
     }
     const id = window.setInterval(() => {
       setBenchSlide((s) => (s + 1) % 3)
-    }, 4000)
+    }, 4500)
     return () => window.clearInterval(id)
-  }, [tab, benchPaused])
+  }, [benchPaused])
+
+  const pauseBriefly = () => {
+    if (resumeTimerRef.current !== null) {
+      window.clearTimeout(resumeTimerRef.current)
+    }
+    setBenchPaused(true)
+    resumeTimerRef.current = window.setTimeout(() => {
+      setBenchPaused(false)
+      resumeTimerRef.current = null
+    }, 5500)
+  }
+
+  const goPrevBench = () => {
+    pauseBriefly()
+    setBenchSlide((s) => (s + 2) % 3)
+  }
+
+  const goNextBench = () => {
+    pauseBriefly()
+    setBenchSlide((s) => (s + 1) % 3)
+  }
+
+  const goToBench = (idx: number) => {
+    pauseBriefly()
+    setBenchSlide(idx)
+  }
 
   const benchCards = [
     {
@@ -88,7 +112,7 @@ export function SpecsDirectorySection() {
   ]
 
   const safetyBench = {
-    metric: lang === 'id' ? 'Port Jaringan, Unsafe & Pra-Probe' : 'Net Ports, Unsafe Code & Pre-Probe',
+    metric: lang === 'id' ? 'Port Jaringan, Unsafe & Pra-Probe' : 'Net Ports, Unsafe & Pre-Probe',
     zerta: '0 Ports · 0 Unsafe',
     ref: '0.0.0.0:3000..3005 WS',
     note: '149/149 tests · 0 RustSec · <1 ms drm_preprobe',
@@ -106,79 +130,418 @@ export function SpecsDirectorySection() {
     { num: '09', layer: 'Files', pkg: 'zerta-filesystem', scope: lang === 'id' ? 'notify watcher (10k cap), 1.664 SVG (0.831 µs/file), hayro PDF' : 'notify watcher (10k cap), 1,664 SVGs (0.831 µs/file), hayro PDF', guard: '0 unsafe' },
   ]
 
-  const roadmapRows: {
+  const roadmapNodes: {
     ver: string
+    stage: 'shipped' | 'next' | 'planned' | 'horizon'
     status: string
-    scope: string
-    gloss?: string
+    plan: string
     doc: string
     href: string
   }[] = [
     {
       ver: 'v0.1.11',
+      stage: 'shipped',
       status: lang === 'id' ? 'RILIS' : 'SHIPPED',
-      scope:
-        lang === 'id'
-          ? 'Fondasi 9 crate, OSC 4/10/11/12, undercurl, PSS selektif, 149/149 test'
-          : '9-crate foundation, OSC 4/10/11/12, undercurl, selective PSS, 149/149 tests',
+      plan: lang === 'id'
+        ? 'Fondasi 9 crate 0-unsafe, PTY in-process & 149/149 test.'
+        : '9-crate 0-unsafe foundation, in-process PTY & 149/149 tests.',
       doc: 'CHANGELOG.md',
       href: `${REPO_URL}/blob/main/CHANGELOG.md`,
     },
     {
       ver: 'v0.2.0',
-      status: lang === 'id' ? 'BERIKUTNYA' : 'NEXT · SPEC',
-      scope:
-        lang === 'id'
-          ? 'Unix socket 0600 (SO_PEERCRED) + Gerbang hook Claude Code PreToolUse + Timeline'
-          : 'Local 0600 Unix socket (SO_PEERCRED) + Claude Code PreToolUse gate + Timeline',
-      gloss:
-        lang === 'id'
-          ? 'Menahan panggilan tool Claude Code berisiko lewat socket lokal privat 0600 untuk meminta persetujuan eksplisit operator sebelum dieksekusi.'
-          : 'Pauses risky Claude Code tool calls inside ZERTA over a private 0600 local socket so you can approve or deny them before execution.',
+      stage: 'next',
+      status: lang === 'id' ? 'BERIKUTNYA' : 'NEXT',
+      plan: lang === 'id'
+        ? 'Socket lokal 0600 & gerbang persetujuan Claude Code.'
+        : 'Local 0600 socket & Claude Code approval gate.',
       doc: 'provenance-model.md',
       href: `${REPO_URL}/blob/main/docs/provenance-model.md`,
     },
     {
       ver: 'v0.2.1–0.2.2',
+      stage: 'planned',
       status: lang === 'id' ? 'TERENCANA' : 'PLANNED',
-      scope:
-        lang === 'id'
-          ? 'Attribution 3-sinyal + OSC 133 + TOML risk policy + Split Panes + Kitty CSI u'
-          : '3-signal attribution + OSC 133 + TOML risk policy + Split Panes + Kitty CSI u',
+      plan: lang === 'id'
+        ? 'Atribusi 3-sinyal, kebijakan risiko TOML & Split Panes.'
+        : '3-signal attribution, TOML risk policy & Split Panes.',
       doc: 'policy-format.md',
       href: `${REPO_URL}/blob/main/docs/policy-format.md`,
     },
     {
       ver: 'v0.3.0–0.4.0',
+      stage: 'horizon',
       status: 'HORIZON',
-      scope:
-        lang === 'id'
-          ? 'Graf lineage Gurita, IPtoASN offline, helper zerta-sensor eBPF opt-in (ADR-001)'
-          : 'Gurita lineage graph, offline IPtoASN, opt-in zerta-sensor eBPF helper (ADR-001)',
-      gloss:
-        lang === 'id'
-          ? 'Graf Gurita memetakan pohon sebab-akibat dari tiap agen AI ke subproses, penulisan file, dan koneksi jaringan yang dipicunya dalam satu sesi.'
-          : 'Gurita maps the causal tree from each AI agent to every subprocess, file write, and network connection it triggers in a session.',
+      plan: lang === 'id'
+        ? 'Graf lineage Gurita & helper sensor eBPF opt-in.'
+        : 'Gurita lineage graph & opt-in eBPF sensor helper.',
       doc: 'ebpf-architecture-adr.md',
       href: `${REPO_URL}/blob/main/docs/ebpf-architecture-adr.md`,
     },
   ]
 
-  const tabItems: { id: SpecTab; label: string; shortLabel: string }[] = [
-    { id: 'benchmarks', label: lang === 'id' ? 'Benchmark' : 'Benchmarks', shortLabel: lang === 'id' ? 'Benchmark' : 'Benchmarks' },
-    { id: 'crates', label: lang === 'id' ? '9 Crate Rust' : '9 Rust Crates', shortLabel: '9 Crates' },
-    { id: 'roadmap', label: 'Roadmap 0.2.x', shortLabel: 'Roadmap' },
-  ]
+  const renderBenchCarousel = (compactHeader = false) => (
+    <div className="flex h-full flex-col justify-between space-y-3.5">
+      <div
+        className="overflow-hidden rounded-lg border select-none"
+        style={{
+          backgroundColor: 'rgba(6, 6, 8, 0.84)',
+          borderColor: 'var(--border)',
+          touchAction: 'pan-y',
+        }}
+        onMouseEnter={() => setBenchPaused(true)}
+        onMouseLeave={() => setBenchPaused(false)}
+        onPointerDown={(e) => {
+          dragStartX.current = e.clientX
+          if (e.pointerType === 'touch') pauseBriefly()
+        }}
+        onPointerUp={(e) => {
+          const startX = dragStartX.current
+          dragStartX.current = null
+          if (startX === null) return
+          const dx = e.clientX - startX
+          if (dx < -36) goNextBench()
+          else if (dx > 36) goPrevBench()
+        }}
+        onPointerCancel={() => {
+          dragStartX.current = null
+        }}
+      >
+        {/* Slide Header with Pair Indicator + Dots + Prev/Next Buttons */}
+        <div
+          className="flex items-center justify-between gap-2 border-b px-3.5 py-2.5 font-mono text-[10px]"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            backgroundColor: 'rgba(10, 10, 12, 0.92)',
+          }}
+        >
+          <span className="flex items-center gap-2" style={{ color: 'var(--gold-bright)' }}>
+            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--gold-bright)' }} />
+            <span>{benchPairs[benchSlide].label} / 06</span>
+            {!compactHeader && (
+              <span className="hidden xl:inline" style={{ color: 'var(--muted)' }}>
+                · {lang === 'id' ? 'Geser atau klik panah' : 'Swipe or use arrows'}
+              </span>
+            )}
+          </span>
 
-  const docHref =
-    tab === 'benchmarks'
-      ? `${REPO_URL}/blob/main/benchmarks/RESULTS.md`
-      : tab === 'crates'
-        ? `${REPO_URL}/blob/main/SECURITY.md`
-        : `${REPO_URL}/tree/main/docs`
+          <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5" role="tablist" aria-label="Benchmark slides">
+              {benchPairs.map((pair, idx) => (
+                <button
+                  key={pair.label}
+                  type="button"
+                  role="tab"
+                  aria-selected={benchSlide === idx}
+                  aria-label={`Benchmarks ${pair.label}`}
+                  onClick={() => goToBench(idx)}
+                  className="h-1.5 rounded-full transition-all cursor-pointer"
+                  style={{
+                    width: benchSlide === idx ? '18px' : '6px',
+                    backgroundColor: benchSlide === idx ? 'var(--gold-bright)' : 'rgba(200, 174, 116, 0.28)',
+                  }}
+                />
+              ))}
+            </div>
 
-  const docLabel =
-    tab === 'benchmarks' ? 'benchmarks/RESULTS.md' : tab === 'crates' ? 'SECURITY.md' : 'docs/ blueprints'
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={goPrevBench}
+                aria-label={lang === 'id' ? 'Slide benchmark sebelumnya' : 'Previous benchmark slide'}
+                className="inline-flex h-6 w-6 items-center justify-center rounded border transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] cursor-pointer"
+                style={{ borderColor: 'var(--border)', color: 'var(--ink-2)' }}
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={goNextBench}
+                aria-label={lang === 'id' ? 'Slide benchmark berikutnya' : 'Next benchmark slide'}
+                className="inline-flex h-6 w-6 items-center justify-center rounded border transition-colors hover:border-[var(--gold)] hover:bg-[var(--gold-soft)] cursor-pointer"
+                style={{ borderColor: 'var(--border)', color: 'var(--ink-2)' }}
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Sliding 2-Metric Track */}
+        <div className="overflow-hidden">
+          <div
+            className="flex transition-transform duration-500 ease-out"
+            style={{ transform: `translate3d(-${benchSlide * 100}%, 0, 0)` }}
+          >
+            {benchPairs.map((pair) => (
+              <div
+                key={pair.label}
+                className="w-full shrink-0 divide-y"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                {pair.items.map((row) => (
+                  <div key={row.num} className="p-4 sm:px-5 sm:py-4">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
+                      <span style={{ color: 'var(--muted)' }}>{row.num}</span>
+                      <span
+                        className="truncate rounded border px-1.5 py-0.5 text-[9.5px]"
+                        style={{
+                          backgroundColor: 'rgba(255, 255, 255, 0.02)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--muted)',
+                        }}
+                      >
+                        vs {row.ref}
+                      </span>
+                    </div>
+                    <div className="mt-2 text-xs font-medium" style={{ color: 'var(--ink-2)' }}>
+                      {row.metric}
+                    </div>
+                    <div
+                      className="tabular mt-1 font-mono text-xl font-semibold tracking-tight sm:text-[22px]"
+                      style={{ color: 'var(--gold-bright)' }}
+                    >
+                      {row.zerta}
+                    </div>
+                    <div className="mt-2 font-mono text-[10.5px]" style={{ color: 'var(--muted)' }}>
+                      {row.note}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Compact Safety & Startup Guarantee Bar */}
+      <div
+        className="rounded-lg border px-3.5 py-3"
+        style={{
+          backgroundColor: 'rgba(111, 195, 154, 0.05)',
+          borderColor: 'rgba(111, 195, 154, 0.24)',
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: 'var(--ok)' }} />
+            <span className="text-xs font-medium" style={{ color: 'var(--ink)' }}>
+              {safetyBench.metric}
+            </span>
+          </div>
+          <span
+            className="rounded border px-2 py-0.5 font-mono text-[10.5px] font-semibold"
+            style={{
+              backgroundColor: 'var(--ok-soft)',
+              borderColor: 'rgba(111, 195, 154, 0.3)',
+              color: 'var(--ok)',
+            }}
+          >
+            {safetyBench.zerta}
+          </span>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-mono text-[10px]">
+          <span style={{ color: 'var(--ink-2)' }}>{safetyBench.note}</span>
+          <span style={{ color: 'var(--muted)' }}>vs {safetyBench.ref}</span>
+        </div>
+      </div>
+
+      <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+        {lang === 'id'
+          ? 'Pembanding (vs) mengukur ZERTA terhadap workstation Electron / xterm.js WebSocket (mis. eDEX-UI).'
+          : 'Comparison labels (vs) measure ZERTA against Electron / xterm.js WebSocket workstations (e.g. eDEX-UI).'}
+      </p>
+    </div>
+  )
+
+  const renderCratesPanel = () => (
+    <div className="flex h-full flex-col gap-3.5">
+      {/* Minimalist Lightweight 9-Segment Integrity Bar */}
+      <div
+        className="flex flex-1 flex-col justify-between rounded-lg border p-4 sm:p-5"
+        style={{
+          backgroundColor: 'rgba(6, 6, 8, 0.84)',
+          borderColor: 'rgba(111, 195, 154, 0.22)',
+        }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <span
+              className="inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[10px]"
+              style={{
+                backgroundColor: 'var(--ok-soft)',
+                borderColor: 'rgba(111, 195, 154, 0.3)',
+                color: 'var(--ok)',
+              }}
+            >
+              <ShieldCheck className="h-3 w-3" />
+              <span>#![forbid(unsafe_code)]</span>
+            </span>
+
+            <div className="mt-3 flex items-baseline gap-2.5">
+              <span
+                className="tabular font-mono text-3xl font-semibold leading-none sm:text-[34px]"
+                style={{ color: 'var(--ok)' }}
+              >
+                0
+              </span>
+              <div>
+                <div className="font-mono text-xs font-semibold uppercase tracking-[0.12em]" style={{ color: 'var(--ink)' }}>
+                  {lang === 'id' ? 'Blok Unsafe' : 'Unsafe Blocks'}
+                </div>
+                <div className="font-mono text-[10px]" style={{ color: 'var(--muted)' }}>
+                  9 / 9 crates · 100% safe Rust
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+            <span
+              className="rounded border px-2 py-1"
+              style={{ borderColor: 'var(--border)', color: 'var(--gold-bright)' }}
+            >
+              149/149 tests
+            </span>
+            <span
+              className="rounded border px-2 py-1"
+              style={{ borderColor: 'rgba(111, 195, 154, 0.28)', color: 'var(--ok)' }}
+            >
+              0 RustSec
+            </span>
+          </div>
+        </div>
+
+        {/* 9-Segment Precision Bar with Lightweight GPU Scan Beam */}
+        <div className="mt-4">
+          <div className="relative overflow-hidden rounded-md p-0.5">
+            <div className="grid grid-cols-9 gap-1.5" aria-label="9 safe Rust workspace crates">
+              {crateRows.map((c) => (
+                <div key={c.num} className="space-y-1 text-center">
+                  <div
+                    className="h-2.5 w-full rounded-[3px] border"
+                    style={{
+                      backgroundColor: 'rgba(111, 195, 154, 0.22)',
+                      borderColor: 'rgba(111, 195, 154, 0.48)',
+                    }}
+                    title={`${c.pkg} (${c.guard})`}
+                  />
+                  <div className="font-mono text-[8.5px]" style={{ color: 'var(--muted)' }}>
+                    {c.num}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Subtle single light sweep across the 9 verified crate bars */}
+            <div
+              aria-hidden="true"
+              className="crate-scan-beam pointer-events-none absolute top-0.5 left-0 h-2.5 w-1/4 rounded-full"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(230, 209, 158, 0.65) 50%, transparent 100%)',
+              }}
+            />
+          </div>
+        </div>
+
+        <p className="mt-3 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
+          {lang === 'id'
+            ? 'Keamanan memori ditegakkan di level compiler pada seluruh 9 crate inti — tanpa blok unsafe.'
+            : 'Compile-time memory safety enforced across all 9 core crates — zero unsafe blocks.'}
+        </p>
+      </div>
+
+      {/* Running Sponsor-Style Marquee of all 9 Crates */}
+      <div
+        className="overflow-hidden rounded-lg border"
+        style={{
+          backgroundColor: 'rgba(6, 6, 8, 0.84)',
+          borderColor: 'var(--border)',
+        }}
+      >
+        <div
+          className="flex items-center justify-between gap-2 border-b px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.16em]"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            backgroundColor: 'rgba(10, 10, 12, 0.92)',
+            color: 'var(--ink-2)',
+          }}
+        >
+          <span className="flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--gold-bright)' }} />
+            <span>{lang === 'id' ? '9 Crate Workspace' : '9 Workspace Crates'}</span>
+          </span>
+          <span style={{ color: 'var(--ok)' }}>ALL 0 UNSAFE</span>
+        </div>
+
+        <div className="ticker-surface marquee-mask w-full min-w-0" aria-label="9 Rust workspace crates">
+          <div className="marquee-track crates-marquee-track">
+            {[0, 1].map((half) => (
+              <div
+                key={half}
+                className="flex shrink-0 items-stretch"
+                aria-hidden={half === 1 ? true : undefined}
+              >
+                {crateRows.map((c) => (
+                  <div key={`${half}-${c.pkg}`} className="flex shrink-0 items-center">
+                    <div className="ticker-item flex items-center gap-4 px-5 py-4 sm:px-6 sm:py-4.5">
+                      <div className="whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 font-mono text-[9.5px]">
+                          <span style={{ color: 'var(--muted)' }}>{c.num}</span>
+                          <span
+                            className="rounded border px-1.5 py-0.5 uppercase tracking-[0.06em]"
+                            style={{ borderColor: 'var(--border-subtle)', color: 'var(--ink-2)' }}
+                          >
+                            {c.layer}
+                          </span>
+                          <span
+                            className="rounded border px-1.5 py-0.5"
+                            style={{
+                              backgroundColor: 'var(--ok-soft)',
+                              borderColor: 'rgba(111, 195, 154, 0.28)',
+                              color: 'var(--ok)',
+                            }}
+                          >
+                            {c.guard}
+                          </span>
+                        </div>
+                        <div
+                          className="mt-1.5 font-mono text-sm font-semibold"
+                          style={{ color: 'var(--gold-bright)' }}
+                        >
+                          {c.pkg}
+                        </div>
+                      </div>
+
+                      <span
+                        aria-hidden="true"
+                        className="h-9 w-px shrink-0"
+                        style={{ backgroundColor: 'var(--border)' }}
+                      />
+
+                      <div
+                        className="max-w-[260px] text-xs leading-snug sm:max-w-[300px]"
+                        style={{ color: 'var(--ink-2)' }}
+                      >
+                        {c.scope}
+                      </div>
+                    </div>
+
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 shrink-0 rotate-45"
+                      style={{ backgroundColor: 'var(--gold)', opacity: 0.55 }}
+                    />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 
   return (
     <section id="specs" className="relative z-10 pb-14 sm:pb-24">
@@ -211,29 +574,33 @@ export function SpecsDirectorySection() {
             <PedimentRule />
           </div>
 
+          {/* 1. MEASURED NUMBERS CARD — Desktop: 2 Side-by-Side Containers (Left: Benchmarks | Right: 9 Crates); Mobile: 2 Tabs */}
           <div
             className="studio-plate project-showcase-plate spotlight-surface mt-8 overflow-hidden rounded-xl sm:mt-10"
             onMouseMove={handleSpotlight}
           >
-            {/* 3-Tab Directory Header */}
+            {/* Mobile / Tablet 2-Tab Header (< lg) */}
             <div
-              className="flex flex-col gap-3 border-b px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+              className="flex items-center justify-between gap-3 border-b px-3.5 py-3 lg:hidden"
               style={{
                 borderColor: 'var(--border)',
-                backgroundColor: 'rgba(6, 6, 8, 0.82)',
+                backgroundColor: 'rgba(6, 6, 8, 0.84)',
               }}
             >
-              <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:items-center" role="tablist">
-                {tabItems.map((t) => {
-                  const active = tab === t.id
+              <div className="grid w-full grid-cols-2 gap-1.5 sm:flex sm:w-auto" role="tablist">
+                {[
+                  { id: 'benchmarks' as const, label: lang === 'id' ? 'Benchmark' : 'Benchmarks' },
+                  { id: 'crates' as const, label: lang === 'id' ? '9 Crate Rust' : '9 Rust Crates' },
+                ].map((t) => {
+                  const active = mobileTab === t.id
                   return (
                     <button
                       key={t.id}
                       type="button"
                       role="tab"
                       aria-selected={active}
-                      onClick={() => setTab(t.id)}
-                      className="rounded-md border px-2 py-1.5 text-center font-mono text-[11px] transition-colors cursor-pointer sm:px-3"
+                      onClick={() => setMobileTab(t.id)}
+                      className="rounded-md border px-3 py-1.5 text-center font-mono text-[11px] transition-colors cursor-pointer"
                       style={{
                         backgroundColor: active ? 'var(--gold-soft)' : 'transparent',
                         borderColor: active ? 'var(--gold-ring)' : 'transparent',
@@ -241,527 +608,110 @@ export function SpecsDirectorySection() {
                         fontWeight: active ? 600 : 400,
                       }}
                     >
-                      <span className="sm:hidden">{t.shortLabel}</span>
-                      <span className="hidden sm:inline">{t.label}</span>
+                      {t.label}
                     </button>
                   )
                 })}
               </div>
 
               <a
-                href={docHref}
+                href={
+                  mobileTab === 'benchmarks'
+                    ? `${REPO_URL}/blob/main/benchmarks/RESULTS.md`
+                    : `${REPO_URL}/blob/main/SECURITY.md`
+                }
                 target="_blank"
                 rel="noreferrer"
-                className="hidden items-center gap-1 font-mono text-[11px] transition-colors hover:text-[var(--gold-bright)] sm:inline-flex"
+                className="hidden shrink-0 items-center gap-1 font-mono text-[11px] hover:underline sm:inline-flex"
                 style={{ color: 'var(--muted)' }}
               >
-                <span>{docLabel}</span>
+                <span>{mobileTab === 'benchmarks' ? 'RESULTS.md' : 'SECURITY.md'}</span>
                 <ArrowUpRight className="h-3 w-3" />
               </a>
             </div>
 
-            <div className="p-4 sm:p-6">
-              {/* TAB 1: BENCHMARKS — Mobile Auto-Swipe Pair Card (1-2 -> 3-4 -> 5-6) + Desktop 3×2 Grid */}
-              {tab === 'benchmarks' && (
-                <div className="space-y-3.5">
-                  {/* Mobile sequential 2-in-1 auto-swipe card */}
-                  <div
-                    className="overflow-hidden rounded-lg border sm:hidden"
-                    style={{
-                      backgroundColor: 'rgba(6, 6, 8, 0.84)',
-                      borderColor: 'var(--border)',
-                    }}
-                    onTouchStart={(e) => {
-                      touchStartX.current = e.touches[0]?.clientX ?? null
-                      if (resumeTimerRef.current !== null) {
-                        window.clearTimeout(resumeTimerRef.current)
-                        resumeTimerRef.current = null
-                      }
-                      setBenchPaused(true)
-                    }}
-                    onTouchEnd={(e) => {
-                      const startX = touchStartX.current
-                      const endX = e.changedTouches[0]?.clientX ?? null
-                      if (startX !== null && endX !== null) {
-                        const dx = endX - startX
-                        if (dx < -36) setBenchSlide((s) => (s + 1) % 3)
-                        else if (dx > 36) setBenchSlide((s) => (s + 2) % 3)
-                      }
-                      touchStartX.current = null
-                      resumeTimerRef.current = window.setTimeout(() => {
-                        setBenchPaused(false)
-                        resumeTimerRef.current = null
-                      }, 2500)
-                    }}
-                  >
-                    <div
-                      className="flex items-center justify-between border-b px-3.5 py-2 font-mono text-[10px]"
-                      style={{
-                        borderColor: 'var(--border-subtle)',
-                        backgroundColor: 'rgba(10, 10, 12, 0.9)',
-                      }}
-                    >
-                      <span className="flex items-center gap-2" style={{ color: 'var(--gold-bright)' }}>
-                        <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--gold-bright)' }} />
-                        <span>{benchPairs[benchSlide].label} / 06</span>
-                      </span>
-                      <div className="flex items-center gap-1.5" role="tablist" aria-label="Benchmark slides">
-                        {benchPairs.map((pair, idx) => (
-                          <button
-                            key={pair.label}
-                            type="button"
-                            role="tab"
-                            aria-selected={benchSlide === idx}
-                            aria-label={`Benchmarks ${pair.label}`}
-                            onClick={() => setBenchSlide(idx)}
-                            className="h-1.5 rounded-full transition-all cursor-pointer"
-                            style={{
-                              width: benchSlide === idx ? '18px' : '6px',
-                              backgroundColor: benchSlide === idx ? 'var(--gold-bright)' : 'rgba(200, 174, 116, 0.28)',
-                            }}
-                          />
-                        ))}
-                      </div>
-                    </div>
+            {/* Mobile / Tablet Active Panel (< lg) */}
+            <div className="p-4 sm:p-5 lg:hidden">
+              {mobileTab === 'benchmarks' ? renderBenchCarousel(true) : renderCratesPanel()}
 
-                    <div className="overflow-hidden">
-                      <div
-                        className="flex transition-transform duration-500 ease-out"
-                        style={{ transform: `translate3d(-${benchSlide * 100}%, 0, 0)` }}
-                      >
-                        {benchPairs.map((pair) => (
-                          <div
-                            key={pair.label}
-                            className="w-full shrink-0 divide-y"
-                            style={{ borderColor: 'var(--border-subtle)' }}
-                          >
-                            {pair.items.map((row) => (
-                              <div key={row.num} className="p-4">
-                                <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                                  <span style={{ color: 'var(--muted)' }}>{row.num}</span>
-                                  <span
-                                    className="truncate rounded border px-1.5 py-0.5 text-[9.5px]"
-                                    style={{
-                                      backgroundColor: 'rgba(255, 255, 255, 0.02)',
-                                      borderColor: 'var(--border-subtle)',
-                                      color: 'var(--muted)',
-                                    }}
-                                  >
-                                    vs {row.ref}
-                                  </span>
-                                </div>
-                                <div className="mt-2 text-xs font-medium" style={{ color: 'var(--ink-2)' }}>
-                                  {row.metric}
-                                </div>
-                                <div
-                                  className="tabular mt-1 font-mono text-xl font-semibold tracking-tight"
-                                  style={{ color: 'var(--gold-bright)' }}
-                                >
-                                  {row.zerta}
-                                </div>
-                                <div className="mt-2 font-mono text-[10.5px]" style={{ color: 'var(--muted)' }}>
-                                  {row.note}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Desktop & Tablet 3×2 Metric Grid */}
-                  <div className="hidden grid-cols-2 gap-3 sm:grid lg:grid-cols-3">
-                    {benchCards.map((row) => (
-                      <div
-                        key={row.metric}
-                        className="flex flex-col justify-between rounded-lg border p-4 transition-colors hover:border-[var(--gold-ring)]"
-                        style={{
-                          backgroundColor: 'rgba(6, 6, 8, 0.78)',
-                          borderColor: 'var(--border)',
-                        }}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-2 font-mono text-[10px]">
-                            <span style={{ color: 'var(--muted)' }}>{row.num}</span>
-                            <span
-                              className="truncate rounded border px-1.5 py-0.5 text-[9.5px]"
-                              style={{
-                                backgroundColor: 'rgba(255, 255, 255, 0.02)',
-                                borderColor: 'var(--border-subtle)',
-                                color: 'var(--muted)',
-                              }}
-                            >
-                              vs {row.ref}
-                            </span>
-                          </div>
-
-                          <div className="mt-2.5 text-xs font-medium" style={{ color: 'var(--ink-2)' }}>
-                            {row.metric}
-                          </div>
-
-                          <div
-                            className="tabular mt-1 font-mono text-xl font-semibold tracking-tight sm:text-[22px]"
-                            style={{ color: 'var(--gold-bright)' }}
-                          >
-                            {row.zerta}
-                          </div>
-                        </div>
-
-                        <div
-                          className="mt-3.5 border-t pt-2.5 font-mono text-[10.5px]"
-                          style={{ borderColor: 'var(--border-subtle)', color: 'var(--muted)' }}
-                        >
-                          {row.note}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Full-width Safety & Startup Guarantee Bar */}
-                  <div
-                    className="flex flex-col justify-between gap-2.5 rounded-lg border px-4 py-3.5 sm:flex-row sm:items-center"
-                    style={{
-                      backgroundColor: 'rgba(111, 195, 154, 0.05)',
-                      borderColor: 'rgba(111, 195, 154, 0.24)',
-                    }}
-                  >
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: 'var(--ok)' }} />
-                      <span className="text-xs font-medium" style={{ color: 'var(--ink)' }}>
-                        {safetyBench.metric}
-                      </span>
-                      <span
-                        className="rounded border px-2 py-0.5 font-mono text-[11px] font-semibold"
-                        style={{
-                          backgroundColor: 'var(--ok-soft)',
-                          borderColor: 'rgba(111, 195, 154, 0.3)',
-                          color: 'var(--ok)',
-                        }}
-                      >
-                        {safetyBench.zerta}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[10.5px]">
-                      <span style={{ color: 'var(--ink-2)' }}>{safetyBench.note}</span>
-                      <span style={{ color: 'var(--muted)' }}>vs {safetyBench.ref}</span>
-                    </div>
-                  </div>
-
-                  <p className="pt-1 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
-                    {lang === 'id'
-                      ? 'Kolom pembanding (vs) mengukur ZERTA terhadap workstation Electron / xterm.js WebSocket (mis. eDEX-UI).'
-                      : 'Comparison labels (vs) measure ZERTA against Electron / xterm.js WebSocket workstations (e.g. eDEX-UI).'}
-                  </p>
-                </div>
-              )}
-
-              {/* TAB 2: 9 RUST CRATES — 2-Card Layout: Top Animated Circular 0-Unsafe Graph + Bottom Running Sponsor Marquee */}
-              {tab === 'crates' && (
-                <div className="space-y-4">
-                  {/* Card 1: Animated Circular Graph — 0 Unsafe across 9/9 Crates */}
-                  <div
-                    className="flex flex-col items-center gap-5 rounded-lg border p-5 sm:flex-row sm:items-center sm:gap-8 sm:p-6"
-                    style={{
-                      backgroundColor: 'rgba(6, 6, 8, 0.82)',
-                      borderColor: 'rgba(111, 195, 154, 0.24)',
-                    }}
-                  >
-                    {/* Animated Circular Radial Gauge */}
-                    <div className="relative flex h-36 w-36 shrink-0 items-center justify-center">
-                      <svg
-                        viewBox="0 0 144 144"
-                        className="h-full w-full"
-                        role="img"
-                        aria-label={lang === 'id' ? 'Grafik lingkaran 0 unsafe pada 9 dari 9 crate Rust' : 'Circular graph showing 0 unsafe across 9 of 9 Rust crates'}
-                      >
-                        {/* Outer ambient dashed orbit */}
-                        <circle
-                          cx="72"
-                          cy="72"
-                          r="64"
-                          fill="none"
-                          stroke="rgba(200, 174, 116, 0.2)"
-                          strokeWidth="1"
-                          strokeDasharray="3 6"
-                          className="unsafe-ring-orbit"
-                        />
-
-                        {/* 9 radial ticks representing the 9 workspace crates */}
-                        {CRATE_RING_TICKS.map((deg) => (
-                          <line
-                            key={deg}
-                            x1="72"
-                            y1="10"
-                            x2="72"
-                            y2="15"
-                            stroke="rgba(200, 174, 116, 0.52)"
-                            strokeWidth="1.2"
-                            transform={`rotate(${deg} 72 72)`}
-                          />
-                        ))}
-
-                        {/* Base track circle */}
-                        <circle
-                          cx="72"
-                          cy="72"
-                          r="52"
-                          fill="none"
-                          stroke="rgba(111, 195, 154, 0.14)"
-                          strokeWidth="6"
-                        />
-
-                        {/* Soft pulsing safety aura */}
-                        <circle
-                          cx="72"
-                          cy="72"
-                          r="52"
-                          fill="none"
-                          stroke="rgba(111, 195, 154, 0.34)"
-                          strokeWidth="10"
-                          className="unsafe-ring-pulse"
-                        />
-
-                        {/* Full 100% safe emerald gauge ring */}
-                        <circle
-                          cx="72"
-                          cy="72"
-                          r="52"
-                          fill="none"
-                          stroke="var(--ok)"
-                          strokeWidth="5.5"
-                          strokeLinecap="round"
-                        />
-
-                        {/* Animated orbiting gold telemetry dot */}
-                        <g className="unsafe-ring-orbit">
-                          <circle cx="72" cy="20" r="3.4" fill="var(--gold-bright)" />
-                        </g>
-                      </svg>
-
-                      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center font-mono">
-                        <span className="tabular text-2xl font-semibold leading-none" style={{ color: 'var(--ok)' }}>
-                          0
-                        </span>
-                        <span
-                          className="mt-1 text-[9.5px] font-semibold uppercase tracking-[0.16em]"
-                          style={{ color: 'var(--ink)' }}
-                        >
-                          UNSAFE
-                        </span>
-                        <span className="mt-0.5 text-[9px]" style={{ color: 'var(--muted)' }}>
-                          9 / 9 CRATES
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Right / Bottom Guarantee Breakdown */}
-                    <div className="min-w-0 flex-1 text-center sm:text-left">
-                      <span
-                        className="inline-flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[10px]"
-                        style={{
-                          backgroundColor: 'var(--ok-soft)',
-                          borderColor: 'rgba(111, 195, 154, 0.3)',
-                          color: 'var(--ok)',
-                        }}
-                      >
-                        <ShieldCheck className="h-3 w-3" />
-                        <span>#![forbid(unsafe_code)]</span>
-                      </span>
-
-                      <h3 className="mt-2.5 text-base font-semibold sm:text-lg" style={{ color: 'var(--ink)' }}>
-                        {lang === 'id'
-                          ? '100% Rust aman di seluruh 9 crate workspace'
-                          : '100% safe Rust across all 9 workspace crates'}
-                      </h3>
-
-                      <p className="mt-1.5 text-xs leading-relaxed sm:text-[13px]" style={{ color: 'var(--ink-2)' }}>
-                        {lang === 'id'
-                          ? 'Larangan blok unsafe ditegakkan di tingkat compiler pada seluruh crate inti, dilengkapi 149/149 test workspace (+12 audio) dan 0 advisory RustSec.'
-                          : 'Compile-time safe Rust is enforced across every core crate, backed by 149/149 workspace tests (+12 audio) and 0 RustSec advisories.'}
-                      </p>
-
-                      <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 font-mono text-[10.5px] sm:justify-start">
-                        <span
-                          className="rounded border px-2.5 py-1"
-                          style={{ borderColor: 'var(--border)', color: 'var(--gold-bright)' }}
-                        >
-                          9 / 9 Crates
-                        </span>
-                        <span
-                          className="rounded border px-2.5 py-1"
-                          style={{ borderColor: 'rgba(111, 195, 154, 0.3)', color: 'var(--ok)' }}
-                        >
-                          0 Unsafe Blocks
-                        </span>
-                        <span
-                          className="rounded border px-2.5 py-1"
-                          style={{ borderColor: 'var(--border)', color: 'var(--ink-2)' }}
-                        >
-                          0 RustSec
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Card 2: Running Sponsor-Style Marquee of all 9 Crates */}
-                  <div
-                    className="overflow-hidden rounded-lg border"
-                    style={{
-                      backgroundColor: 'rgba(6, 6, 8, 0.82)',
-                      borderColor: 'var(--border)',
-                    }}
-                  >
-                    <div
-                      className="flex items-center justify-between gap-2 border-b px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.16em]"
-                      style={{
-                        borderColor: 'var(--border-subtle)',
-                        backgroundColor: 'rgba(10, 10, 12, 0.88)',
-                        color: 'var(--ink-2)',
-                      }}
-                    >
-                      <span className="flex items-center gap-2">
-                        <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--gold-bright)' }} />
-                        <span>{lang === 'id' ? '9 Crate Workspace' : '9 Workspace Crates'}</span>
-                      </span>
-                      <span style={{ color: 'var(--ok)' }}>ALL 0 UNSAFE</span>
-                    </div>
-
-                    <div className="ticker-surface marquee-mask w-full min-w-0" aria-label="9 Rust workspace crates">
-                      <div className="marquee-track crates-marquee-track">
-                        {[0, 1].map((half) => (
-                          <div
-                            key={half}
-                            className="flex shrink-0 items-stretch"
-                            aria-hidden={half === 1 ? true : undefined}
-                          >
-                            {crateRows.map((c) => (
-                              <div key={`${half}-${c.pkg}`} className="flex shrink-0 items-center">
-                                <div className="ticker-item flex items-center gap-4 px-5 py-4 sm:px-7 sm:py-5">
-                                  <div className="whitespace-nowrap">
-                                    <div className="flex items-center gap-2 font-mono text-[9.5px]">
-                                      <span style={{ color: 'var(--muted)' }}>{c.num}</span>
-                                      <span
-                                        className="rounded border px-1.5 py-0.5 uppercase tracking-[0.06em]"
-                                        style={{ borderColor: 'var(--border-subtle)', color: 'var(--ink-2)' }}
-                                      >
-                                        {c.layer}
-                                      </span>
-                                      <span
-                                        className="rounded border px-1.5 py-0.5"
-                                        style={{
-                                          backgroundColor: 'var(--ok-soft)',
-                                          borderColor: 'rgba(111, 195, 154, 0.28)',
-                                          color: 'var(--ok)',
-                                        }}
-                                      >
-                                        {c.guard}
-                                      </span>
-                                    </div>
-                                    <div
-                                      className="mt-1.5 font-mono text-sm font-semibold"
-                                      style={{ color: 'var(--gold-bright)' }}
-                                    >
-                                      {c.pkg}
-                                    </div>
-                                  </div>
-
-                                  <span
-                                    aria-hidden="true"
-                                    className="h-9 w-px shrink-0"
-                                    style={{ backgroundColor: 'var(--border)' }}
-                                  />
-
-                                  <div
-                                    className="max-w-[270px] text-xs leading-snug sm:max-w-[320px]"
-                                    style={{ color: 'var(--ink-2)' }}
-                                  >
-                                    {c.scope}
-                                  </div>
-                                </div>
-
-                                <span
-                                  aria-hidden="true"
-                                  className="h-1.5 w-1.5 shrink-0 rotate-45"
-                                  style={{ backgroundColor: 'var(--gold)', opacity: 0.55 }}
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 3: ROADMAP 0.2.x — Responsive Structured Rows */}
-              {tab === 'roadmap' && (
-                <div className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                  {roadmapRows.map((r) => (
-                    <div
-                      key={r.ver}
-                      className="flex flex-col gap-2 py-3.5 first:pt-1 last:pb-1 md:flex-row md:items-start md:justify-between md:gap-6"
-                    >
-                      <div className="flex shrink-0 items-center gap-3 md:w-48">
-                        <span className="font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
-                          {r.ver}
-                        </span>
-                        <span
-                          className="rounded border px-1.5 py-0.5 font-mono text-[10px]"
-                          style={{
-                            borderColor: r.ver === 'v0.1.11' ? 'rgba(111, 195, 154, 0.3)' : 'var(--border)',
-                            backgroundColor: r.ver === 'v0.1.11' ? 'var(--ok-soft)' : 'transparent',
-                            color: r.ver === 'v0.1.11' ? 'var(--ok)' : 'var(--gold)',
-                          }}
-                        >
-                          {r.status}
-                        </span>
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs leading-relaxed sm:text-sm" style={{ color: 'var(--ink-2)' }}>
-                          {r.scope}
-                        </div>
-                        {r.gloss && (
-                          <div className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
-                            {r.gloss}
-                          </div>
-                        )}
-                      </div>
-
-                      <a
-                        href={r.href}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex shrink-0 items-center gap-1 self-start font-mono text-[11px] hover:underline"
-                        style={{ color: 'var(--gold-bright)' }}
-                      >
-                        <span>{r.doc}</span>
-                        <ArrowUpRight className="h-3 w-3" />
-                      </a>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Mobile source doc link */}
               <div className="mt-4 border-t pt-3 text-right sm:hidden" style={{ borderColor: 'var(--border-subtle)' }}>
                 <a
-                  href={docHref}
+                  href={
+                    mobileTab === 'benchmarks'
+                      ? `${REPO_URL}/blob/main/benchmarks/RESULTS.md`
+                      : `${REPO_URL}/blob/main/SECURITY.md`
+                  }
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 font-mono text-[11px]"
                   style={{ color: 'var(--gold)' }}
                 >
-                  <span>{docLabel}</span>
+                  <span>{mobileTab === 'benchmarks' ? 'benchmarks/RESULTS.md' : 'SECURITY.md'}</span>
                   <ArrowUpRight className="h-3 w-3" />
                 </a>
               </div>
             </div>
+
+            {/* Desktop Unified Split Card (lg+): Left = Benchmarks | Right = 9 Rust Crates */}
+            <div className="hidden lg:block">
+              <div
+                className="grid grid-cols-2 divide-x border-b"
+                style={{
+                  borderColor: 'var(--border)',
+                  backgroundColor: 'rgba(6, 6, 8, 0.84)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 px-6 py-3 font-mono text-[10.5px]">
+                  <span className="flex items-center gap-2 uppercase tracking-[0.16em]" style={{ color: 'var(--gold-bright)' }}>
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--gold-bright)' }} />
+                    <span>{lang === 'id' ? 'Benchmark' : 'Benchmarks'}</span>
+                  </span>
+                  <a
+                    href={`${REPO_URL}/blob/main/benchmarks/RESULTS.md`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 transition-colors hover:text-[var(--gold-bright)]"
+                    style={{ color: 'var(--muted)' }}
+                  >
+                    <span>benchmarks/RESULTS.md</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                </div>
+
+                <div
+                  className="flex items-center justify-between gap-2 px-6 py-3 font-mono text-[10.5px]"
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  <span className="flex items-center gap-2 uppercase tracking-[0.16em]" style={{ color: 'var(--gold-bright)' }}>
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--ok)' }} />
+                    <span>{lang === 'id' ? '9 Crate Rust' : '9 Rust Crates'}</span>
+                  </span>
+                  <a
+                    href={`${REPO_URL}/blob/main/SECURITY.md`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 transition-colors hover:text-[var(--gold-bright)]"
+                    style={{ color: 'var(--muted)' }}
+                  >
+                    <span>SECURITY.md</span>
+                    <ArrowUpRight className="h-3 w-3" />
+                  </a>
+                </div>
+              </div>
+
+              <div
+                className="grid grid-cols-2 divide-x"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <div className="min-w-0 p-6">{renderBenchCarousel(false)}</div>
+                <div className="min-w-0 p-6" style={{ borderColor: 'var(--border-subtle)' }}>
+                  {renderCratesPanel()}
+                </div>
+              </div>
+            </div>
           </div>
 
-          {/* Concise bottom card: What it's built for (Who it's for + vs Alacritty/Kitty/Ghostty) */}
+          {/* 2. WHAT IT'S BUILT FOR CARD */}
           <div
             className="studio-plate project-showcase-plate spotlight-surface mt-5 overflow-hidden rounded-xl"
             onMouseMove={handleSpotlight}
@@ -809,6 +759,202 @@ export function SpecsDirectorySection() {
                     ? 'Terminal minimalis memberi shell cepat yang berdiri sendiri. ZERTA memakai alacritty_terminal lalu menambahkan rail telemetri dan file lipat dalam satu binary Rust tanpa Electron — pas kalau malas bolak-balik antara htop, ss, dan file manager.'
                     : 'Minimal native terminals give you a fast shell on its own. ZERTA builds on alacritty_terminal and adds a collapsible telemetry and file rail in the same zero-Electron Rust binary — handy when you prefer one window over juggling htop, ss, and a file manager.'}
                 </p>
+              </div>
+            </div>
+          </div>
+
+          {/* 3. CONNECTED ROADMAP TIMELINE CARD (Below "What it's built for" — Desktop Horizontal Line + Mobile Vertical Line) */}
+          <div
+            className="studio-plate project-showcase-plate spotlight-surface mt-5 overflow-hidden rounded-xl"
+            onMouseMove={handleSpotlight}
+          >
+            <div
+              className="flex items-center justify-between gap-2 border-b px-4 py-2.5 font-mono text-[10px] uppercase tracking-[0.18em] sm:px-6"
+              style={{
+                borderColor: 'var(--border)',
+                backgroundColor: 'rgba(6, 6, 8, 0.82)',
+                color: 'var(--ink-2)',
+              }}
+            >
+              <span className="flex items-center gap-2">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: 'var(--ok)' }} />
+                <span>Roadmap</span>
+              </span>
+              <a
+                href={`${REPO_URL}/tree/main/docs`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 transition-colors hover:text-[var(--gold-bright)]"
+                style={{ color: 'var(--muted)' }}
+              >
+                <span>docs/</span>
+                <ArrowUpRight className="h-3 w-3" />
+              </a>
+            </div>
+
+            {/* Desktop Horizontal Connected Timeline (md+) */}
+            <div className="hidden p-6 md:block">
+              <div className="relative">
+                {/* Continuous connecting thread ("tali") across all 4 version nodes */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[9px] right-[12%] left-[12%] h-px"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, var(--ok) 0%, var(--gold-bright) 36%, rgba(200, 174, 116, 0.38) 72%, rgba(200, 174, 116, 0.18) 100%)',
+                  }}
+                />
+
+                <div className="relative grid grid-cols-4 gap-5">
+                  {roadmapNodes.map((node) => {
+                    const isShipped = node.stage === 'shipped'
+                    const isNext = node.stage === 'next'
+                    const dotColor = isShipped
+                      ? 'var(--ok)'
+                      : isNext
+                        ? 'var(--gold-bright)'
+                        : 'var(--gold)'
+                    return (
+                      <div key={node.ver} className="flex flex-col items-center text-center">
+                        {/* Node bead sitting directly on the connecting line */}
+                        <div
+                          className="relative z-10 flex h-[19px] w-[19px] items-center justify-center rounded-full border"
+                          style={{
+                            backgroundColor: '#070709',
+                            borderColor: dotColor,
+                            boxShadow: isShipped
+                              ? '0 0 12px rgba(111, 195, 154, 0.45)'
+                              : isNext
+                                ? '0 0 10px rgba(230, 209, 158, 0.35)'
+                                : 'none',
+                          }}
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{
+                              backgroundColor: isShipped || isNext ? dotColor : 'transparent',
+                              border: isShipped || isNext ? 'none' : `1px solid ${dotColor}`,
+                            }}
+                          />
+                        </div>
+
+                        <div className="mt-3.5 flex items-center gap-2">
+                          <span className="font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                            {node.ver}
+                          </span>
+                          <span
+                            className="rounded border px-1.5 py-0.5 font-mono text-[9px]"
+                            style={{
+                              borderColor: isShipped ? 'rgba(111, 195, 154, 0.34)' : 'var(--border)',
+                              backgroundColor: isShipped ? 'var(--ok-soft)' : 'transparent',
+                              color: isShipped ? 'var(--ok)' : 'var(--gold)',
+                            }}
+                          >
+                            {node.status}
+                          </span>
+                        </div>
+
+                        <p className="mt-2 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
+                          {node.plan}
+                        </p>
+
+                        <a
+                          href={node.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-2.5 inline-flex items-center gap-0.5 font-mono text-[10.5px] hover:underline"
+                          style={{ color: 'var(--gold-bright)' }}
+                        >
+                          <span>{node.doc}</span>
+                          <ArrowUpRight className="h-3 w-3" />
+                        </a>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile Vertical Connected Timeline (< md) */}
+            <div className="p-4 sm:p-5 md:hidden">
+              <div className="relative pl-7">
+                {/* Vertical connecting thread ("tali") from first node down to last */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-2.5 bottom-4 left-[9px] w-px"
+                  style={{
+                    background:
+                      'linear-gradient(180deg, var(--ok) 0%, var(--gold-bright) 36%, rgba(200, 174, 116, 0.38) 72%, rgba(200, 174, 116, 0.16) 100%)',
+                  }}
+                />
+
+                <div className="space-y-5">
+                  {roadmapNodes.map((node) => {
+                    const isShipped = node.stage === 'shipped'
+                    const isNext = node.stage === 'next'
+                    const dotColor = isShipped
+                      ? 'var(--ok)'
+                      : isNext
+                        ? 'var(--gold-bright)'
+                        : 'var(--gold)'
+                    return (
+                      <div key={node.ver} className="relative">
+                        {/* Node bead sitting on vertical thread */}
+                        <div
+                          className="absolute top-0.5 -left-7 flex h-[19px] w-[19px] items-center justify-center rounded-full border"
+                          style={{
+                            backgroundColor: '#070709',
+                            borderColor: dotColor,
+                            boxShadow: isShipped
+                              ? '0 0 10px rgba(111, 195, 154, 0.4)'
+                              : isNext
+                                ? '0 0 8px rgba(230, 209, 158, 0.3)'
+                                : 'none',
+                          }}
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{
+                              backgroundColor: isShipped || isNext ? dotColor : 'transparent',
+                              border: isShipped || isNext ? 'none' : `1px solid ${dotColor}`,
+                            }}
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                            {node.ver}
+                          </span>
+                          <span
+                            className="rounded border px-1.5 py-0.5 font-mono text-[9.5px]"
+                            style={{
+                              borderColor: isShipped ? 'rgba(111, 195, 154, 0.34)' : 'var(--border)',
+                              backgroundColor: isShipped ? 'var(--ok-soft)' : 'transparent',
+                              color: isShipped ? 'var(--ok)' : 'var(--gold)',
+                            }}
+                          >
+                            {node.status}
+                          </span>
+                        </div>
+
+                        <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
+                          {node.plan}
+                        </p>
+
+                        <a
+                          href={node.href}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-1.5 inline-flex items-center gap-0.5 font-mono text-[10px] hover:underline"
+                          style={{ color: 'var(--gold-bright)' }}
+                        >
+                          <span>{node.doc}</span>
+                          <ArrowUpRight className="h-3 w-3" />
+                        </a>
+                      </div>
+                    )
+                  })}
+                </div>
               </div>
             </div>
           </div>

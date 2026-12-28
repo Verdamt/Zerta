@@ -377,32 +377,18 @@
   animation-duration: 54s;
 }
 
-@keyframes unsafe-ring-orbit {
-  from {
-    transform: rotate(0deg);
+@keyframes crate-scan-sweep {
+  0% {
+    transform: translate3d(-120%, 0, 0);
   }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes unsafe-ring-pulse {
-  0%,
   100% {
-    opacity: 0.42;
-  }
-  50% {
-    opacity: 0.92;
+    transform: translate3d(420%, 0, 0);
   }
 }
 
-.unsafe-ring-orbit {
-  animation: unsafe-ring-orbit 14s linear infinite;
-  transform-origin: center;
-}
-
-.unsafe-ring-pulse {
-  animation: unsafe-ring-pulse 3.2s ease-in-out infinite;
+.crate-scan-beam {
+  animation: crate-scan-sweep 4.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
 }
 
 .marquee-mask:hover .marquee-track,
@@ -701,8 +687,7 @@
   .plate-fade-in,
   .nav-drawer-fade,
   .nav-drawer-slide,
-  .unsafe-ring-orbit,
-  .unsafe-ring-pulse,
+  .crate-scan-beam,
   .term-blink-cursor {
     animation: none;
   }

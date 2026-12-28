@@ -6,7 +6,6 @@ import {
   pick,
   SECTION_NAV,
   SECTION_ORDER,
-  SECTION_ROMAN,
   type SectionId,
 } from '../i18n/translations'
 import { ScrollProgressBar } from './MotionPrimitives'
@@ -150,14 +149,6 @@ export function Navbar() {
                       />
                     </span>
                   )}
-                  <span
-                    className="font-mono text-[10px] tracking-[0.12em]"
-                    style={{
-                      color: active ? 'var(--gold-bright)' : 'var(--muted)',
-                    }}
-                  >
-                    {SECTION_ROMAN[id]}
-                  </span>
                   <span>{pick(SECTION_NAV[id], lang)}</span>
                 </a>
               )
@@ -255,7 +246,6 @@ export function Navbar() {
                 </span>
               </div>
 
-              {/* 2x2 Smoked Antique-Gold Glass Section Grid */}
               <div className="relative z-10 grid grid-cols-2 gap-2.5">
                 {SECTION_ORDER.map((id) => {
                   const active = activeSection === id
@@ -267,32 +257,23 @@ export function Navbar() {
                         e.preventDefault()
                         handleNav(id)
                       }}
-                      className={`flex flex-col justify-between rounded-xl p-3 transition-all ${
+                      className={`flex items-center justify-between rounded-xl px-3.5 py-3 transition-all ${
                         active ? 'nav-gold-glass-tile-active' : 'nav-gold-glass-tile'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span
-                          className="font-mono text-[10.5px] font-semibold tracking-[0.14em]"
-                          style={{ color: active ? 'var(--gold-bright)' : 'var(--gold)' }}
-                        >
-                          {SECTION_ROMAN[id]}
-                        </span>
-                        <span
-                          aria-hidden="true"
-                          className="h-1.5 w-1.5 rotate-45 border"
-                          style={{
-                            backgroundColor: active ? 'var(--gold-bright)' : 'transparent',
-                            borderColor: active ? 'var(--gold-bright)' : 'rgba(200, 174, 116, 0.42)',
-                          }}
-                        />
-                      </div>
                       <span
-                        className="mt-2.5 text-sm font-medium"
+                        className="text-sm font-medium"
                         style={{ color: active ? 'var(--ink)' : '#d6d0c5' }}
                       >
                         {pick(SECTION_NAV[id], lang)}
                       </span>
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{
+                          backgroundColor: active ? 'var(--gold-bright)' : 'rgba(200, 174, 116, 0.35)',
+                        }}
+                      />
                     </a>
                   )
                 })}

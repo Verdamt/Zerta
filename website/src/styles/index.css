@@ -1,11 +1,6 @@
 @import "tailwindcss";
 
-/* ============================================================================
-   ZERTA · Pure Obsidian Black & Antique Gold Design System
-   VERDAMT Portal architectural language re-forged strictly in pitch-black
-   (#050507 / #0a0a0c) and gleaming antique gold (#c8ae74 / #e3ce9d).
-   Zero navy/blue tint. Zero neon slop.
-   ============================================================================ */
+/* ZERTA obsidian and gold theme tokens */
 
 :root {
   --bg: #050507;
@@ -126,9 +121,7 @@
   }
 }
 
-/* ============================================================================
-   Pure Obsidian Black & Antique Gold Portal Surfaces
-   ============================================================================ */
+/* Surface panels and frame styles */
 
 .hero-architectural {
   position: relative;
@@ -448,9 +441,7 @@
   }
 }
 
-/* ============================================================================
-   Obsidian Navbar + 60%-Transparent Gold Glassmorphism Mobile Drawer
-   ============================================================================ */
+/* Navbar and mobile drawer */
 
 .nav-obsidian {
   background-color: rgba(5, 5, 7, 0.93);

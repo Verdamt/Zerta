@@ -6,29 +6,21 @@ export function handleSpotlight(e: MouseEvent<HTMLElement>) {
   e.currentTarget.style.setProperty('--my', `${e.clientY - rect.top}px`)
 }
 
-export function SectionEyebrow({ index, label }: { index: string; label: string }) {
+export function SectionEyebrow({ label }: { index?: string; label: string }) {
   return (
-    <div className="inline-flex items-center justify-center gap-2 font-mono text-[10px] tracking-[0.16em] uppercase sm:gap-3 sm:text-[11px] sm:tracking-[0.22em]">
+    <div className="inline-flex items-center justify-center gap-2.5 font-mono text-[10px] tracking-[0.18em] uppercase sm:text-[11px] sm:tracking-[0.22em]">
       <span
         aria-hidden="true"
-        className="h-px w-4 shrink-0 sm:w-7"
-        style={{ backgroundColor: 'rgba(200, 174, 116, 0.5)' }}
-      />
-      <span className="shrink-0" style={{ color: 'var(--gold-bright)' }}>
-        {index}
-      </span>
-      <span
-        aria-hidden="true"
-        className="h-1.5 w-1.5 shrink-0 rotate-45 border"
-        style={{ backgroundColor: '#040406', borderColor: 'var(--gold-bright)' }}
+        className="h-px w-5 shrink-0 sm:w-7"
+        style={{ backgroundColor: 'rgba(200, 174, 116, 0.44)' }}
       />
       <span className="whitespace-nowrap" style={{ color: 'var(--ink)' }}>
         {label}
       </span>
       <span
         aria-hidden="true"
-        className="h-px w-4 shrink-0 sm:w-7"
-        style={{ backgroundColor: 'rgba(200, 174, 116, 0.5)' }}
+        className="h-px w-5 shrink-0 sm:w-7"
+        style={{ backgroundColor: 'rgba(200, 174, 116, 0.44)' }}
       />
     </div>
   )

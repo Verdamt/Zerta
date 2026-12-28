@@ -88,8 +88,8 @@ export function Footer() {
           style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
         >
           {lang === 'id'
-            ? 'ZERTA adalah proyek open-source Rust-native (9 crate, 0 unsafe code, 0 port jaringan listening) di bawah VERDAMT. Situs statis tanpa pelacakan atau analitik.'
-            : 'ZERTA is an auditable Rust-native open-source project (9 crates, 0 unsafe code, 0 listening network ports) under VERDAMT. Static site with zero analytics or tracking.'}
+            ? 'ZERTA adalah terminal open-source Rust-native untuk Linux x86_64 (GPL-3.0, 9 crate, 0 kode unsafe, 0 port jaringan listening) di bawah VERDAMT. Situs statis tanpa analitik atau panggilan API runtime.'
+            : 'ZERTA is a public open-source Rust terminal for Linux x86_64 (GPL-3.0, 9 crates, 0 unsafe code, 0 listening ports) under VERDAMT. Static site with zero analytics or runtime API fetches.'}
         </p>
       </div>
     </footer>

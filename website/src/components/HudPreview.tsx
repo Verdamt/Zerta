@@ -364,7 +364,7 @@ export function HudPreview() {
       },
       {
         id: 'rail-sys',
-        label: 'Inspector Tab: SYS (CPU / 440-dot RAM / PSS)',
+        label: 'Inspector Tab: SYS (CPU / Memory / Top Processes)',
         hint: 'Rail',
         run: () => {
           setZenMode(false)
@@ -374,7 +374,7 @@ export function HudPreview() {
       },
       {
         id: 'rail-globe',
-        label: 'Inspector Tab: GLOBE (3D WGSL + /proc/net/tcp)',
+        label: 'Inspector Tab: GLOBE (3D WGSL + /proc TCP peers)',
         hint: 'Rail',
         run: () => {
           setZenMode(false)
@@ -899,6 +899,12 @@ export function HudPreview() {
                         />
                       </div>
 
+                      <p className="font-sans text-[10.5px] leading-snug" style={{ color: 'var(--ink-2)' }}>
+                        {lang === 'id'
+                          ? 'Memetakan peer TCP lokal aktif dari /proc memakai database GeoIP .mmdb offline — bukan sekadar hiasan.'
+                          : 'Maps active local TCP peers from /proc using an offline .mmdb GeoIP database — functional visibility, not decorative.'}
+                      </p>
+
                       <div className="border-t pt-2" style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)' }}>
                         <div className="mb-1 flex justify-between" style={{ color: 'var(--muted)' }}>
                           <span>ACTIVE TCP PEERS (/proc)</span>
@@ -956,9 +962,16 @@ export function HudPreview() {
                       </div>
 
                       <div className="border-t pt-2 text-[9.5px]" style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--muted)' }}>
-                        <div>{lang === 'id' ? 'Viewer bawaan aman (atomic save · anti-TOCTOU).' : 'Hardened built-in viewers (atomic save · anti-TOCTOU).'}</div>
+                        <div>
+                          {lang === 'id'
+                            ? 'Viewer bawaan aman (teks, gambar, SVG, PDF) dengan batas ukuran.'
+                            : 'Hardened built-in viewers (text, image, SVG, PDF) with size caps.'}
+                        </div>
                         <div className="mt-1.5 flex flex-wrap gap-1">
-                          {['1,664 SVGs', '64MiB Img', 'hayro PDF'].map((badge) => (
+                          {(lang === 'id'
+                            ? ['Teks', 'Gambar / SVG', 'PDF Native']
+                            : ['Text', 'Image / SVG', 'Native PDF']
+                          ).map((badge) => (
                             <span
                               key={badge}
                               className="rounded border px-1.5 py-0.5"
@@ -978,6 +991,12 @@ export function HudPreview() {
                         <span>SECURITY COCKPIT POSTURE</span>
                         <span style={{ color: 'var(--ok)' }}>NOMINAL</span>
                       </div>
+
+                      <p className="font-sans text-[10.5px] leading-snug" style={{ color: 'var(--ink-2)' }}>
+                        {lang === 'id'
+                          ? 'Memantau proses shell aktif dan guardrail offline secara langsung.'
+                          : 'Tracks the active foreground shell process and live offline guardrails.'}
+                      </p>
 
                       {[
                         { k: 'FG PTY PROCESS', v: activeTabDef.fgProc, c: 'var(--ink)' },

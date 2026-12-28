@@ -43,26 +43,39 @@ export function SpecsDirectorySection() {
       note: '1M-iter CI fuzzing verified',
     },
     {
+      metric: lang === 'id' ? 'Ikon File & Viewer' : 'File Icons & Viewers',
+      zerta: '0.831 µs/file',
+      ref: 'Electron JS file tree',
+      note: '1,664 SVGs · hayro PDF · TOCTOU-safe',
+    },
+    {
       metric: lang === 'id' ? 'Port Jaringan & Unsafe' : 'Net Ports & Unsafe Code',
       zerta: '0 Ports · 0 Unsafe',
       ref: '0.0.0.0:3000..3005 WS',
-      note: '149/149 tests · 0 RustSec',
+      note: '149/149 tests · 0 RustSec · <1 ms drm_preprobe',
     },
   ]
 
   const crateRows = [
-    { pkg: 'zerta-app', scope: lang === 'id' ? 'CLI, panic hook teredaksi, pra-probe DRM <1ms' : 'CLI, redacted panic hook, <1ms DRM pre-probe', guard: '0 unsafe' },
+    { pkg: 'zerta-app', scope: lang === 'id' ? 'CLI, panic hook teredaksi, pra-probe DRM <1ms (drm_preprobe)' : 'CLI, redacted panic hook, <1ms DRM pre-probe (drm_preprobe)', guard: '0 unsafe' },
     { pkg: 'zerta-core', scope: lang === 'id' ? 'colorFilter 12-op, SQLite StateDb, AudioService' : '12-op colorFilter, bundled SQLite StateDb, Audio', guard: '0 unsafe' },
     { pkg: 'zerta-security', scope: lang === 'id' ? 'POSIX quoting, TOCTOU guard, PrivacyPolicy, redaksi' : 'POSIX quoting, TOCTOU guard, PrivacyPolicy, redaction', guard: '0 unsafe' },
     { pkg: 'zerta-configuration', scope: lang === 'id' ? 'TOML config, 5 tema, shortcut parser, atomic 0600' : 'TOML config, 5 themes, shortcut parser, atomic 0600', guard: '0 unsafe' },
     { pkg: 'zerta-ui', scope: lang === 'id' ? 'HUD Obsidian, HiDPI snap, undercurl, Globe 3D WGSL' : 'Obsidian HUD, HiDPI snap, undercurl, 3D WGSL Globe', guard: '0 unsafe' },
-    { pkg: 'zerta-terminal', scope: lang === 'id' ? '5 tab PTY, OSC 4/10/11/12, CSI 14t, pgrp teardown' : '5 PTY tabs, OSC 4/10/11/12, CSI 14t, pgrp teardown', guard: '0 unsafe' },
-    { pkg: 'zerta-system-monitor', scope: lang === 'id' ? 'Actor Tokio spawn_blocking, RAM 440-dot, Linux PSS' : 'spawn_blocking Tokio actor, 440-dot RAM, Linux PSS', guard: '0 unsafe' },
-    { pkg: 'zerta-network-monitor', scope: lang === 'id' ? 'Offline-first stats, /proc/net/tcp*, opt-in rustls' : 'Offline-first stats, /proc/net/tcp*, opt-in rustls', guard: '0 unsafe' },
-    { pkg: 'zerta-filesystem', scope: lang === 'id' ? 'notify watcher (10k cap), 1.664 SVG, hayro PDF' : 'notify watcher (10k cap), 1,664 SVGs, hayro PDF', guard: '0 unsafe' },
+    { pkg: 'zerta-terminal', scope: lang === 'id' ? '5 tab PTY, OSC 4/10/11/12, decset_1004, CSI 14t, pgrp teardown' : '5 PTY tabs, OSC 4/10/11/12, decset_1004, CSI 14t, pgrp teardown', guard: '0 unsafe' },
+    { pkg: 'zerta-system-monitor', scope: lang === 'id' ? 'Actor Tokio spawn_blocking, RAM 440-dot, Linux PSS/RSS/Swap' : 'spawn_blocking Tokio actor, 440-dot RAM, Linux PSS/RSS/Swap', guard: '0 unsafe' },
+    { pkg: 'zerta-network-monitor', scope: lang === 'id' ? 'Offline-first stats, /proc/net/tcp* + .mmdb GeoIP lokal, opt-in rustls' : 'Offline-first stats, /proc/net/tcp* + local .mmdb GeoIP, opt-in rustls', guard: '0 unsafe' },
+    { pkg: 'zerta-filesystem', scope: lang === 'id' ? 'notify watcher (10k cap), 1.664 SVG (0.831 µs/file), hayro PDF' : 'notify watcher (10k cap), 1,664 SVGs (0.831 µs/file), hayro PDF', guard: '0 unsafe' },
   ]
 
-  const roadmapRows = [
+  const roadmapRows: {
+    ver: string
+    status: string
+    scope: string
+    gloss?: string
+    doc: string
+    href: string
+  }[] = [
     {
       ver: 'v0.1.11',
       status: lang === 'id' ? 'RILIS' : 'SHIPPED',
@@ -80,6 +93,10 @@ export function SpecsDirectorySection() {
         lang === 'id'
           ? 'Unix socket 0600 (SO_PEERCRED) + Gerbang hook Claude Code PreToolUse + Timeline'
           : 'Local 0600 Unix socket (SO_PEERCRED) + Claude Code PreToolUse gate + Timeline',
+      gloss:
+        lang === 'id'
+          ? 'Menahan panggilan tool Claude Code berisiko lewat socket lokal privat 0600 untuk meminta persetujuan eksplisit operator sebelum dieksekusi.'
+          : 'Pauses risky Claude Code tool calls inside ZERTA over a private 0600 local socket so you can approve or deny them before execution.',
       doc: 'provenance-model.md',
       href: `${REPO_URL}/blob/main/docs/provenance-model.md`,
     },
@@ -100,6 +117,10 @@ export function SpecsDirectorySection() {
         lang === 'id'
           ? 'Graf lineage Gurita, IPtoASN offline, helper zerta-sensor eBPF opt-in (ADR-001)'
           : 'Gurita lineage graph, offline IPtoASN, opt-in zerta-sensor eBPF helper (ADR-001)',
+      gloss:
+        lang === 'id'
+          ? 'Graf Gurita memetakan pohon sebab-akibat dari tiap agen AI ke subproses, penulisan file, dan koneksi jaringan yang dipicunya dalam satu sesi.'
+          : 'Gurita maps the causal tree from each AI agent to every subprocess, file write, and network connection it triggers in a session.',
       doc: 'ebpf-architecture-adr.md',
       href: `${REPO_URL}/blob/main/docs/ebpf-architecture-adr.md`,
     },
@@ -127,8 +148,7 @@ export function SpecsDirectorySection() {
         <RevealInView>
           <div className="mx-auto flex max-w-2xl flex-col items-center text-center">
             <SectionEyebrow
-              index="III"
-              label={lang === 'id' ? 'Arsitektur & Bukti Terukur' : 'Architecture & Benchmarks'}
+              label={lang === 'id' ? 'Arsitektur & Benchmark' : 'Architecture & Benchmarks'}
             />
             <h2
               className="font-editorial mt-5 text-3xl font-normal leading-[1.08] sm:text-4xl lg:text-[3.05rem]"
@@ -136,16 +156,16 @@ export function SpecsDirectorySection() {
             >
               {lang === 'id' ? (
                 <>
-                  Diaudit sejak desain.{' '}
+                  Angka terukur, struktur crate,{' '}
                   <em className="italic" style={{ color: 'var(--gold-bright)' }}>
-                    Diukur di perangkat nyata.
+                    dan rencana berikutnya.
                   </em>
                 </>
               ) : (
                 <>
-                  Audited by design.{' '}
+                  Measured numbers, crate layout,{' '}
                   <em className="italic" style={{ color: 'var(--gold-bright)' }}>
-                    Measured on real hardware.
+                    and what&apos;s next.
                   </em>
                 </>
               )}
@@ -268,8 +288,21 @@ export function SpecsDirectorySection() {
                     <p className="mt-1.5 text-xs leading-relaxed" style={{ color: 'var(--ink-2)' }}>
                       {r.scope}
                     </p>
+                    {r.gloss && (
+                      <p className="mt-1 text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+                        {r.gloss}
+                      </p>
+                    )}
                   </div>
                 ))}
+
+              {tab === 'benchmarks' && (
+                <p className="py-3 text-[11px] leading-relaxed" style={{ color: 'var(--muted)' }}>
+                  {lang === 'id'
+                    ? 'Kolom referensi membandingkan ZERTA dengan workstation Electron / xterm.js WebSocket. Dibanding terminal native minimalis (Alacritty, Kitty, Ghostty), ZERTA menyatukan Inspector Rail, telemetri lokal, dan viewer file aman dalam satu jendela offline-first.'
+                    : 'Reference column compares against Electron / xterm.js WebSocket workstations. Unlike minimal native terminals (Alacritty, Kitty, Ghostty), ZERTA integrates a collapsible Inspector Rail, local telemetry, and built-in file viewers in one offline-first window.'}
+                </p>
+              )}
 
               <div className="py-3 text-right">
                 <a
@@ -322,6 +355,17 @@ export function SpecsDirectorySection() {
                     ))}
                   </tbody>
                 </table>
+              )}
+
+              {tab === 'benchmarks' && (
+                <p
+                  className="mt-3 border-t px-3 pt-3 pb-1 text-xs leading-relaxed"
+                  style={{ borderColor: 'var(--border-subtle)', color: 'var(--muted)' }}
+                >
+                  {lang === 'id'
+                    ? 'Kolom referensi membandingkan ZERTA dengan workstation berbasis Electron / xterm.js WebSocket (mis. eDEX-UI). Berbeda dari terminal native minimalis (Alacritty, Kitty, Ghostty), ZERTA menyatukan Inspector Rail lipat, telemetri lokal, dan viewer file bawaan dalam satu jendela offline-first.'
+                    : 'Reference column compares ZERTA against Electron / xterm.js WebSocket workstations (e.g. eDEX-UI). Unlike minimal native terminals (Alacritty, Kitty, Ghostty), ZERTA integrates a collapsible Inspector Rail, local telemetry, and built-in file viewers in one offline-first window.'}
+                </p>
               )}
 
               {tab === 'crates' && (
@@ -389,7 +433,12 @@ export function SpecsDirectorySection() {
                           {r.status}
                         </td>
                         <td className="py-3.5 pr-6 text-xs sm:text-sm" style={{ color: 'var(--ink-2)' }}>
-                          {r.scope}
+                          <div>{r.scope}</div>
+                          {r.gloss && (
+                            <div className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--muted)' }}>
+                              {r.gloss}
+                            </div>
+                          )}
                         </td>
                         <td className="py-3.5 pr-3 whitespace-nowrap font-mono text-xs">
                           <a

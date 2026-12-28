@@ -1,29 +1,17 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ArrowUpRight, Check, Copy, Download, Terminal } from 'lucide-react'
 import { RevealInView } from '../components/MotionPrimitives'
 import { handleSpotlight, PedimentRule, SectionEyebrow } from '../components/SiliconPrimitives'
 import { useApp } from '../context/AppContext'
-import {
-  AUR_DOCS_URL,
-  FALLBACK_RELEASE,
-  fetchLatestRelease,
-  type ReleaseInfo,
-  REPO_URL,
-} from '../data/releases'
+import { AUR_DOCS_URL, REPO_URL, STATIC_RELEASE } from '../data/releases'
 
 type InstallTab = 'deb' | 'tarball' | 'appimage' | 'aur' | 'source'
 
 export function DownloadPlateSection() {
   const { lang } = useApp()
-  const [release, setRelease] = useState<ReleaseInfo>(FALLBACK_RELEASE)
+  const release = STATIC_RELEASE
   const [tab, setTab] = useState<InstallTab>('deb')
   const [copied, setCopied] = useState(false)
-
-  useEffect(() => {
-    const ac = new AbortController()
-    fetchLatestRelease(ac.signal).then(setRelease)
-    return () => ac.abort()
-  }, [])
 
   const cleanVer = release.tag.replace(/^v/, '')
 
@@ -99,7 +87,6 @@ cargo build --release --features audio --bin zerta
             <span aria-hidden="true" className="crest-corner crest-corner-br" />
 
             <SectionEyebrow
-              index="IV"
               label={lang === 'id' ? 'Unduh untuk Linux' : 'Install for Linux'}
             />
 
@@ -109,16 +96,16 @@ cargo build --release --features audio --bin zerta
             >
               {lang === 'id' ? (
                 <>
-                  ZERTA {release.tag} —{' '}
+                  Pasang ZERTA {release.tag}{' '}
                   <em className="italic" style={{ color: 'var(--gold-bright)' }}>
-                    siap dalam hitungan detik.
+                    di Linux x86_64.
                   </em>
                 </>
               ) : (
                 <>
-                  ZERTA {release.tag} —{' '}
+                  Install ZERTA {release.tag}{' '}
                   <em className="italic" style={{ color: 'var(--gold-bright)' }}>
-                    ready in seconds.
+                    on Linux x86_64.
                   </em>
                 </>
               )}

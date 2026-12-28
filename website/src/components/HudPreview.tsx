@@ -20,7 +20,7 @@ interface TermEntry {
   outputs: { text: string; tone?: 'ok' | 'accent' | 'muted' }[]
 }
 
-const DEMO_COMMANDS: {
+const DEMO_COMMANDS_ACT1: {
   startMs: number
   charMs: number
   execDelayMs: number
@@ -33,7 +33,7 @@ const DEMO_COMMANDS: {
     execDelayMs: 220,
     cmd: 'ss -tulnp | grep zerta',
     outputs: [
-      { text: '(0 listening TCP/UDP ports — in-process PTY verified)', tone: 'ok' },
+      { text: '0 listening TCP/UDP ports (in-process)', tone: 'ok' },
     ],
   },
   {
@@ -42,8 +42,7 @@ const DEMO_COMMANDS: {
     execDelayMs: 210,
     cmd: 'hostname && uname -sr',
     outputs: [
-      { text: 'zerta-linux', tone: 'muted' },
-      { text: 'Linux 6.x x86_64', tone: 'muted' },
+      { text: 'zerta-linux · Linux 6.x x86_64', tone: 'muted' },
     ],
   },
   {
@@ -52,7 +51,7 @@ const DEMO_COMMANDS: {
     execDelayMs: 220,
     cmd: 'zerta --version',
     outputs: [
-      { text: `zerta ${WORKSPACE_VERSION} (9 Rust crates · 0 unsafe)`, tone: 'accent' },
+      { text: `zerta ${WORKSPACE_VERSION} (9 crates · 0 unsafe)`, tone: 'accent' },
     ],
   },
 ]
@@ -60,6 +59,34 @@ const DEMO_COMMANDS: {
 const CLEAR_START_MS = 9000
 const CLEAR_CHAR_MS = 75
 const CLEAR_EXEC_DELAY_MS = 280
+
+const DEMO_COMMANDS_ACT2: {
+  startMs: number
+  charMs: number
+  execDelayMs: number
+  cmd: string
+  outputs: { text: string; tone?: 'ok' | 'accent' | 'muted' }[]
+}[] = [
+  {
+    startMs: 10600,
+    charMs: 36,
+    execDelayMs: 220,
+    cmd: 'zerta --print-privacy-report',
+    outputs: [
+      { text: 'posture=offline-first · 0 listening ports', tone: 'ok' },
+      { text: 'update_check=off · geoip=local .mmdb', tone: 'muted' },
+    ],
+  },
+  {
+    startMs: 12900,
+    charMs: 38,
+    execDelayMs: 220,
+    cmd: 'zerta --check-config',
+    outputs: [
+      { text: 'theme=verdamt-obsidian · 149/149 tests OK', tone: 'accent' },
+    ],
+  },
+]
 
 const CONFIG_FILES: { name: string; size: string; kind: string }[] = [
   { name: 'config.toml', size: '2.4K', kind: 'TOML' },
@@ -281,17 +308,25 @@ export function HudPreview() {
       if (demoStartedRef.current || demoDoneRef.current) return
       demoStartedRef.current = true
 
-      for (const step of DEMO_COMMANDS) {
-        for (let i = 1; i <= step.cmd.length; i++) {
-          const slice = step.cmd.slice(0, i)
-          schedule(() => setTypingCmd(slice), step.startMs + i * step.charMs)
-        }
-        const execAt = step.startMs + step.cmd.length * step.charMs + step.execDelayMs
-        schedule(() => {
-          setTypingCmd('')
-          setTermHistory((prev) => [...prev, { cmd: step.cmd, outputs: step.outputs }])
-        }, execAt)
+      const scheduleSteps = (steps: typeof DEMO_COMMANDS_ACT1, markDoneOnLast = false) => {
+        steps.forEach((step, idx) => {
+          for (let i = 1; i <= step.cmd.length; i++) {
+            const slice = step.cmd.slice(0, i)
+            schedule(() => setTypingCmd(slice), step.startMs + i * step.charMs)
+          }
+          const execAt = step.startMs + step.cmd.length * step.charMs + step.execDelayMs
+          schedule(() => {
+            setTypingCmd('')
+            setTermHistory((prev) => [...prev, { cmd: step.cmd, outputs: step.outputs }])
+            if (markDoneOnLast && idx === steps.length - 1) {
+              demoDoneRef.current = true
+            }
+          }, execAt)
+        })
       }
+
+      // Act 1: 2s idle -> 7s commands -> clear
+      scheduleSteps(DEMO_COMMANDS_ACT1)
 
       const clearCmd = 'clear'
       for (let i = 1; i <= clearCmd.length; i++) {
@@ -303,8 +338,10 @@ export function HudPreview() {
         setTypingCmd('')
         setTermHistory([])
         setShowWelcome(false)
-        demoDoneRef.current = true
       }, clearExecAt)
+
+      // Act 2: different commands after clear, stay on screen (no clear, no loop)
+      scheduleSteps(DEMO_COMMANDS_ACT2, true)
     }
 
     const io =
@@ -667,19 +704,19 @@ export function HudPreview() {
             showRail ? 'lg:grid-cols-[minmax(0,1fr)_310px]' : 'grid-cols-1'
           }`}
         >
-          {/* Terminal Card inside Left Cockpit Pane */}
+          {/* Terminal Card inside Left Cockpit Pane (fixed height prevents any vertical shift) */}
           <div
             ref={termContainerRef}
-            className="hud-corner-frame flex min-h-[280px] min-w-0 flex-col justify-between overflow-hidden rounded-lg border p-3.5 sm:min-h-[330px] sm:p-4"
+            className="hud-corner-frame flex h-[320px] min-w-0 flex-col justify-between overflow-hidden rounded-lg border p-3.5 sm:h-[360px] sm:p-4 lg:h-[380px]"
             style={{
               backgroundColor: 'rgba(7, 7, 9, 0.96)',
               borderColor: 'rgba(200, 174, 116, 0.28)',
             }}
           >
-            <div className="min-w-0">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {/* Sub-header inside Terminal pane */}
               <div
-                className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-2 font-mono text-[10px]"
+                className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b pb-2 font-mono text-[10px]"
                 style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--muted)' }}
               >
                 <div className="flex items-center gap-2">
@@ -691,8 +728,8 @@ export function HudPreview() {
                 </span>
               </div>
 
-              {/* Clean Live Terminal Output */}
-              <div className="max-w-full space-y-2 font-mono text-[11px] leading-relaxed sm:text-[12.5px]">
+              {/* Clean Live Terminal Output (locked box, zero layout push) */}
+              <div className="no-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto font-mono text-[10.5px] leading-[1.55] sm:text-[12px] sm:leading-relaxed">
                 {showWelcome && (
                   <div style={{ color: 'var(--accent-bright)' }}>
                     Welcome to ZERTA v{WORKSPACE_VERSION} User
@@ -700,7 +737,7 @@ export function HudPreview() {
                 )}
 
                 {termHistory.map((entry, idx) => (
-                  <div key={`${entry.cmd}-${idx}`} className="space-y-1">
+                  <div key={`${entry.cmd}-${idx}`} className="space-y-0.5">
                     <div className="flex flex-wrap items-baseline gap-1.5 break-all">
                       <span style={{ color: 'var(--muted)' }}>user@linux $</span>
                       <span style={{ color: 'var(--ink)' }}>{entry.cmd}</span>
@@ -737,18 +774,18 @@ export function HudPreview() {
               </div>
             </div>
 
-            {/* Clean Footer Bar inside Terminal Pane */}
+            {/* Clean Single-Row Footer Bar inside Terminal Pane */}
             <div
-              className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 font-mono text-[10px]"
+              className="mt-3 flex shrink-0 items-center justify-between gap-2 border-t pt-2.5 font-mono text-[10px]"
               style={{ borderColor: 'rgba(var(--accent-rgb), 0.14)', color: 'var(--muted)' }}
             >
-              <span>
+              <span className="truncate">
                 {lang === 'id'
-                  ? 'In-Process PTY · 0 Port Terbuka'
-                  : 'In-Process PTY · 0 Listening Ports'}
+                  ? 'PTY In-Process · 0 Port'
+                  : 'In-Process PTY · 0 Ports'}
               </span>
-              <span>
-                {lang === 'id' ? 'Unduh Native untuk PTY Asli' : 'Download Native for Real PTY'}
+              <span className="shrink-0 whitespace-nowrap">
+                {lang === 'id' ? 'Unduh Native (Linux)' : 'Native Linux PTY'}
               </span>
             </div>
           </div>
